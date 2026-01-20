@@ -1,0 +1,46 @@
+# ===== Build artifacts =====
+build/
+build-*/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+*.ninja
+*.o
+*.obj
+*.so
+*.a
+*.out
+
+# ===== Executables =====
+main
+*.exe
+
+# ===== Logs =====
+*.log
+
+# ===== Editor / IDE =====
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ===== OS junk =====
+.DS_Store
+Thumbs.db
+
+# ===== Python (future central pipeline) =====
+__pycache__/
+*.pyc
+.venv/
+env/
+venv/
+
+# ===== Dataset / generated data =====
+data/
+outputs/
+recordings/
+
+.cache/
