@@ -12,7 +12,13 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(GST REQUIRED gstreamer-1.0 gstreamer-app-1.0)
 
 # Build your executable from C file
-add_executable(main src/main.c)
+add_executable(main
+  src/main.c
+  src/streaming/streaming.c
+  src/input/keyboard.c
+  src/debug/latency.c
+  src/app/app.c
+)
 
 # Tell the compiler where headers are
 target_include_directories(main PRIVATE ${GST_INCLUDE_DIRS})

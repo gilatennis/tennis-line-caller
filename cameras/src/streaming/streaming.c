@@ -1,0 +1,46 @@
+#include <gst/gst.h>
+
+GstElement* streaming_init(const char *host, int port) {
+  gchar *pipeline_desc = g_strdup_printf(
+    // Webcam
+    "v4l2src device=/dev/video0 ! "
+    "video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! "
+
+    // Raspberry Pi Camera module ov9281
+    // "libcamerasrc awb-enable=false ! "
+    // "video/x-raw,format=NV12,width=1280,height=720,framerate=60/1 ! "
+
+    "tee name=t "
+
+    "t. ! queue leaky=downstream max-size-buffers=1 ! "
+    "appsink name=sink emit-signals=true sync=false max-buffers=1 drop=true "
+
+    "t. ! queue ! videoconvert ! "
+    "x264enc tune=zerolatency speed-preset=ultrafast "
+    "key-int-max=30 bframes=0 bitrate=2000 ! "
+    "rtph264pay config-interval=1 pt=96 ! "
+
+    // INFO: we can later change the host and port at runtime using
+    // GstElement *udpsink = gst_bin_get_by_name(GST_BIN(pipeline), "udp_out");
+    // g_object_set(udpsink, "host", host, "port", port, NULL);
+    "udpsink name=udp_out host=%s port=%d sync=false",
+    host,
+    port
+  );
+
+  GstElement *pipeline = gst_parse_launch(pipeline_desc, NULL);
+  g_free(pipeline_desc);
+
+  return pipeline;
+}
+
+// TODO: cleanup functions?
+
+void set_pipeline_state(GstElement *pipeline, GstState state) {
+  GstStateChangeReturn ret = gst_element_set_state(pipeline, state);
+  g_print("set_state(%s) -> %d\n",
+          (state == GST_STATE_PLAYING) ? "PLAYING" :
+          (state == GST_STATE_NULL)    ? "NULL" : "OTHER",
+          ret);
+}
+

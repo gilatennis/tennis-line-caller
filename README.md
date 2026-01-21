@@ -36,6 +36,10 @@ $ cmake --build ./cameras/build
 
 # TODOs
 
+- [x] camera program loop
+  - [x] idle
+  - [ ] receive start streaming signal
+
 - [ ] manual camera board identifier : camera_id and udp PORT
 - [ ] manual camera board static IP assignment
 - [ ] compile_cameras_program script 
@@ -44,10 +48,6 @@ $ cmake --build ./cameras/build
   - [ ] push new code to raspberry pi
   - [ ] build on the pi
   - [ ] restart / run via systemd
-
-- [ ] camera program loop
-  - [ ] idle
-  - [ ] receive start streaming signal
 
 - [ ] processing program
   - [ ] detect all cameras
