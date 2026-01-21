@@ -41,10 +41,13 @@ static gboolean on_stdin_ready(GIOChannel *source, GIOCondition cond, gpointer d
 
   if (strcmp(line, "play") == 0) {
     app_handle_command(ctx, APP_CMD_PLAY);
+
   } else if (strcmp(line, "stop") == 0) {
     app_handle_command(ctx, APP_CMD_STOP);
+
   } else if (strcmp(line, "quit") == 0) {
     app_handle_command(ctx, APP_CMD_QUIT);
+
   } else if (line[0] != '\0') {
     g_print("unknown command: '%s' ", line);
   }

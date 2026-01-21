@@ -38,7 +38,7 @@ $ cmake --build ./cameras/build
 
 - [x] camera program loop
   - [x] idle
-  - [ ] receive start streaming signal
+  - [x] receive start streaming signal via UDP
 
 - [ ] manual camera board identifier : camera_id and udp PORT
 - [ ] manual camera board static IP assignment
