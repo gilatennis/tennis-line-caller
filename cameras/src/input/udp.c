@@ -88,6 +88,9 @@ UdpInput *udp_attach(AppContext *ctx, int port) {
                         (GSourceFunc)on_udp_readable,
                         udp,
                         NULL);
+
+  // need to attach source to main loop,
+  // which will monitor the socket
   g_source_attach(udp->source, NULL);
 
   g_print("UDP input listening on port %d\n", port);
