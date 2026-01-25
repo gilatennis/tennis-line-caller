@@ -33,6 +33,24 @@ compile the program in the build directory
 $ cmake --build ./cameras/build
 ```
 
+# Raspberry Pi Setup
+
+## Wifi :
+Use the following repository to easily setup wifi on a headless raspberry pi board
+https://github.com/Woody4618/raspberrypi-bookworm-headless-wifi-setup
+
+
+## Static IP Assignment:
+```sh
+# "tennis-line-caller is technically the connection profile,
+# almost always the name of the wifi connection"
+$ sudo nmcli connection modify "tennis-line-caller" \
+  ipv4.method manual \
+  ipv4.addresses 192.168.0.200/24 \ # pi-camera-0 -> 200, pi-camera-1 -> 201, etc.. pi-camera-5 -> 205
+  ipv4.gateway 192.168.0.1 \
+  ipv4.dns "192.168.0.1 8.8.8.8"
+```
+
 
 # TODOs
 
@@ -40,13 +58,19 @@ $ cmake --build ./cameras/build
   - [x] idle
   - [x] receive start streaming signal via UDP
 
-- [ ] manual camera board identifier : camera_id and udp PORT
-- [ ] manual camera board static IP assignment
-- [ ] compile_cameras_program script 
+- [ ] manual camera board setup :
+  - [x] static IP assignment via nmcli
+  - [x] camera_id and udp PORT
+    - [x] pi-camera-0
+    - [x] pi-camera-1
+    - [x] pi-camera-2
+    - [ ] pi-camera-3
+    - [ ] pi-camera-4
+    - [ ] pi-camera-5
 
-- [ ] camera program deploy script
-  - [ ] push new code to raspberry pi
-  - [ ] build on the pi
+- [ ] deploy_cameras.sh
+  - [x] push new code to raspberry pi
+  - [x] build on the pi
   - [ ] restart / run via systemd
 
 - [ ] processing program

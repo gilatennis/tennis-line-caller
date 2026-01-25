@@ -1,0 +1,94 @@
+#!/bin/bash
+
+CAMERAS=$(jq -r '.cameras' system_config.json)
+# echo $CAMERAS
+
+# EOF has to be first column, no indentation, else will error
+install_packages() {
+  # TODO: add error handling if no internet
+  ip=$1
+  ssh kevin@"$ip" <<'EOF'
+echo "Connected to $(hostname)"
+set -e
+
+REQUIRED_PACKAGES=(
+  cmake
+  ninja-build
+  pkgconf
+  clang
+  gstreamer1.0-tools
+  gstreamer1.0-plugins-base
+  gstreamer1.0-plugins-good
+  gstreamer1.0-plugins-bad
+  gstreamer1.0-plugins-ugly
+  libgstreamer1.0-dev
+  libgstreamer-plugins-base1.0-dev
+)
+
+is_installed() {
+  dpkg -s "$1" >/dev/null 2>&1
+}
+
+missing=()
+for pkg in "${REQUIRED_PACKAGES[@]}"; do
+  if ! is_installed "$pkg"; then
+    missing+=("$pkg")
+  fi
+done
+
+if [ ${#missing[@]} -eq 0 ]; then
+  echo "All dependencies already installed."
+else
+  echo "Installing missing dependencies:"
+  printf '  - %s\n' "${missing[@]}"
+  sudo apt update
+  sudo apt install -y "${missing[@]}"
+fi
+EOF
+}
+
+build_binary() {
+  ip=$1
+  ssh kevin@"$ip" <<'EOF'
+echo "Connected to $(hostname)"
+set -e
+rm -rf ./cameras/build
+cmake -S ./cameras -B ./cameras/build -G Ninja
+cmake --build ./cameras/build
+EOF
+}
+
+echo "$CAMERAS" | jq -c '.[]' | while read -r obj; do
+  # Extract values
+  id=$(echo "$obj" | jq -r '.id')
+  position=$(echo "$obj" | jq -r '.position')
+  port=$(echo "$obj" | jq -r '.port')
+  ip=$(echo "$obj" | jq -r '.ip')
+  hostname=$(echo "$obj" | jq -r '.hostname')
+
+  # TODO: do some validations
+
+  if [[ "$ip" != "null" ]]; then
+    if ! ping -c 1 -W 1 "$ip" >/dev/null 2>&1; then
+      echo "$hostname at $ip is NOT reachable"
+      continue
+    fi
+
+    # Perform actions
+    echo "Processing camera: ID=$id, Position=$position, Port=$port, IP=$ip, Hostname=$hostname"
+
+    echo "Copying source code"
+    scp -r ./cameras kevin@"$ip":/home/kevin >/dev/null 2>&1
+
+    echo "Installing packages"
+    install_packages "$ip"
+
+    echo "Building binary"
+    build_binary "$ip"
+
+    echo "Camera $id - Deployment completed.."
+    echo "  "
+    echo "  "
+  fi
+
+done
