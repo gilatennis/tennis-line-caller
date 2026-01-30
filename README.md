@@ -11,7 +11,8 @@ $ sudo apt install -y \
   gstreamer1.0-plugins-bad \
   gstreamer1.0-plugins-ugly \
   libgstreamer1.0-dev \
-  libgstreamer-plugins-base1.0-dev
+  libgstreamer-plugins-base1.0-dev \
+  libcjson1 libcjson-dev
 ```
 
 
@@ -70,6 +71,7 @@ $ sudo nmcli connection modify "tennis-line-caller" \
 
 - [ ] deploy_cameras.sh
   - [x] push new code to raspberry pi
+  - [x] setup config file on each camera
   - [x] build on the pi
   - [ ] restart / run via systemd
 

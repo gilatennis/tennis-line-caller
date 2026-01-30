@@ -9,12 +9,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(PkgConfig REQUIRED)
 
 # GStreamer core + app library (appsink/appsrc)
-pkg_check_modules(GST REQUIRED gstreamer-1.0 gstreamer-app-1.0 glib-2.0 gio-2.0)
+pkg_check_modules(GST REQUIRED gstreamer-1.0 gstreamer-app-1.0 glib-2.0 gio-2.0 libconfig libcjson)
 
 # Build your executable from C file
 add_executable(main
   src/main.c
   src/app/app.c
+  src/config/config.c
   src/streaming/streaming.c
   src/input/keyboard.c
   src/input/udp.c

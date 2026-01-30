@@ -1,19 +1,31 @@
 #include "app.h"
+#include "glib.h"
 #include "gst/gstelement.h"
 #include <gst/gst.h>
 #include "../streaming/streaming.h"
+#include "gst/gstobject.h"
 
-// FIXME:
-// this is the central processing computer's IP
-// this should be retrieved via config somehow
-const char *IP_ARCH_PC = "192.168.18.46";
-const char *IP_MACBOOK = "192.168.18.239";
-
-// FIXME: this should be different for each pi
-const int port = 5000;
+// INFO:
+// central processing computer's IP
+// const char *IP_ARCH_PC = "192.168.18.46";
+// const char *IP_MACBOOK = "192.168.18.239";
 
 AppContext *app_init() {
-  GstElement *pipeline = streaming_init(IP_MACBOOK, port);
+  Config *config = g_new0(Config, 1);
+  int config_loaded = load_config(config);
+  if (!config_loaded) {
+    g_printerr("failed to load config \n");
+    cleanup_config(config);
+    exit(1);
+  }
+  g_print("-------------------------\n");
+  g_print("application config loaded \n");
+  g_print("config->central_node_ip = %s \n", config->central_node_ip);
+  g_print("config->camera_stream_port = %d \n", config->camera_stream_port);
+  g_print("config->camera_control_port = %d \n", config->camera_control_port);
+  g_print("-------------------------\n\n\n");
+
+  GstElement *pipeline = streaming_init(config->central_node_ip, config->camera_stream_port);
   GstBus *bus = gst_element_get_bus(pipeline);
   GMainLoop *main_loop = g_main_loop_new(NULL, FALSE);
 
@@ -21,6 +33,7 @@ AppContext *app_init() {
   ctx->pipeline = pipeline;
   ctx->bus = bus;
   ctx->main_loop = main_loop;
+  ctx->config = config;
 
   // TODO: handle error from bus
 

@@ -1,48 +1,54 @@
 {
   "central_node": {
-    "ip": "192.168.18.206",
+    "ip": "192.168.18.63",
     "name": "central-processing"
   },
   "cameras": [
     {
       "id": 0,
       "position": "BASELINE_NEAR",
-      "port": 5000,
+      "stream_port": 5000,
+      "control_port": 6000,
       "ip": "192.168.18.200",
       "hostname": "pi-camera-0"
     },
     {
       "id": 1,
       "position": "BASELINE_FAR",
-      "port": 5001,
+      "stream_port": 5001,
+      "control_port": 6000,
       "ip": "192.168.18.201",
       "hostname": "pi-camera-1"
     },
     {
       "id": 2,
       "position": "NET_NEAR_LEFT",
-      "port": 5002,
+      "stream_port": 5002,
+      "control_port": 6000,
       "ip": "192.168.18.202",
       "hostname": "pi-camera-2"
     },
     {
       "id": 3,
       "position": "NET_NEAR_RIGHT",
-      "port": 5003,
+      "stream_port": 5003,
+      "control_port": 6000,
       "ip": "192.168.18.203",
       "hostname": "pi-camera-3"
     },
     {
       "id": 4,
       "position": "NET_FAR_LEFT",
-      "port": 5004,
+      "stream_port": 5004,
+      "control_port": 6000,
       "ip": "192.168.18.204",
       "hostname": "pi-camera-4"
     },
     {
       "id": 5,
       "position": "NET_FAR_RIGHT",
-      "port": 5005,
+      "stream_port": 5005,
+      "control_port": 6000,
       "ip": "192.168.18.205",
       "hostname": "pi-camera-5"
     }

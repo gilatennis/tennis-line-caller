@@ -2,11 +2,13 @@
 
 #include <glib.h>
 #include <gst/gst.h>
+#include "../config/config.h"
 
 typedef struct {
   GstElement *pipeline;
   GMainLoop *main_loop;
   GstBus *bus;
+  Config *config;
 } AppContext;
 
 typedef enum {

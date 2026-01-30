@@ -10,7 +10,8 @@ int main(int argc, char *argv[]) {
 
   // Listen to keyboard input
   KeyboardInput *kbd = keyboard_attach(ctx);
-  UdpInput *udp = udp_attach(ctx, 6000);
+  // Listen to udp input
+  UdpInput *udp = udp_attach(ctx, ctx->config->camera_control_port);
 
   // This is blocking
   g_main_loop_run(ctx->main_loop);

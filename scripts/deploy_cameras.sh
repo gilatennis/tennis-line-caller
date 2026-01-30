@@ -23,6 +23,8 @@ REQUIRED_PACKAGES=(
   gstreamer1.0-plugins-ugly
   libgstreamer1.0-dev
   libgstreamer-plugins-base1.0-dev
+  libconfig-dev
+  libcjson1 libcjson-dev
 )
 
 is_installed() {
@@ -58,6 +60,17 @@ cmake --build ./cameras/build
 EOF
 }
 
+setup_config_files() {
+  ip=$1
+  camera_id=$2
+  scp system_config.json kevin@"$ip":/home/kevin >/dev/null 2>&1
+  ssh kevin@"$ip" <<EOF
+echo "Connected to \$(hostname)"
+set -e
+echo "CAMERA_ID=$camera_id" > camera.conf
+EOF
+}
+
 echo "$CAMERAS" | jq -c '.[]' | while read -r obj; do
   # Extract values
   id=$(echo "$obj" | jq -r '.id')
@@ -79,6 +92,9 @@ echo "$CAMERAS" | jq -c '.[]' | while read -r obj; do
 
     echo "Copying source code"
     scp -r ./cameras kevin@"$ip":/home/kevin >/dev/null 2>&1
+
+    echo "Setting up config files"
+    setup_config_files "$ip" "$id"
 
     echo "Installing packages"
     install_packages "$ip"
