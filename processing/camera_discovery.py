@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import List, Optional
 from pathlib import Path
+import socket
 
 
 @dataclass
@@ -50,7 +51,20 @@ class CameraDiscovery:
       with open(self.config_path, 'r') as f:
         config = json.load(f)
       
+      # INFO: this should be this machine's IP running this script
       self.central_node_ip = config.get('central_node', {}).get('ip')
+
+      # Validate central_node_ip matches this machine's IP
+      s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+      s.connect(('8.8.8.8', 1))
+      local_ip_address = s.getsockname()[0]
+      if local_ip_address != self.central_node_ip:
+        raise RuntimeError(
+          f"IP mismatch: config central_node_ip ({self.central_node_ip}) "
+          f"does not match this machine's IP ({local_ip_address}). "
+          f"Cameras central_node_ip is out of sync."
+        )
+
       
       for cam in config.get('cameras', []):
         camera = CameraInfo(

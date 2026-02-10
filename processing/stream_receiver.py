@@ -130,32 +130,24 @@ class StreamReceiver:
     """Run the GStreamer pipeline in a separate thread."""
     self.pipeline.set_state(Gst.State.PLAYING)
     
-    # Run GLib main loop for this pipeline
-    from gi.repository import GLib
-    loop = GLib.MainLoop()
-    
-    # Connect bus messages
+    # Get bus for error handling (without GLib main loop to avoid Qt conflicts)
     bus = self.pipeline.get_bus()
-    bus.add_signal_watch()
     
-    def on_message(bus, message):
-      if message.type == Gst.MessageType.ERROR:
-        err, debug = message.parse_error()
-        print(f"Camera {self.camera.id} GStreamer error: {err}")
-        loop.quit()
-      elif message.type == Gst.MessageType.EOS:
-        print(f"Camera {self.camera.id} end of stream")
-        loop.quit()
+    # Store running state
+    self._pipeline_running = True
     
-    bus.connect("message", on_message)
-    
-    # Store loop reference so we can quit it
-    self._main_loop = loop
-    
-    try:
-      loop.run()
-    except Exception as e:
-      print(f"Pipeline loop error for camera {self.camera.id}: {e}")
+    # Poll for messages periodically without blocking the thread completely
+    while self._pipeline_running and self.is_running:
+      msg = bus.timed_pop_filtered(100 * Gst.MSECOND, 
+        Gst.MessageType.ERROR | Gst.MessageType.EOS)
+      if msg:
+        if msg.type == Gst.MessageType.ERROR:
+          err, debug = msg.parse_error()
+          print(f"Camera {self.camera.id} GStreamer error: {err}")
+          break
+        elif msg.type == Gst.MessageType.EOS:
+          print(f"Camera {self.camera.id} end of stream")
+          break
   
   def start(self) -> None:
     """Start receiving stream."""
@@ -175,10 +167,7 @@ class StreamReceiver:
       return
     
     self.is_running = False
-    
-    # Stop the main loop
-    if hasattr(self, '_main_loop'):
-      self._main_loop.quit()
+    self._pipeline_running = False
     
     # Stop pipeline
     if self.pipeline:

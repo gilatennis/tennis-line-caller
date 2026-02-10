@@ -20,10 +20,13 @@ Controls:
   r - Force rediscovery of cameras
 """
 
+import os
+os.environ['QT_QPA_PLATFORM'] = 'xcb'  # Force X11 backend to avoid Wayland issues
+
 import sys
 import signal
 import time
-import threading
+import threading #FIXME: not used
 from typing import Optional
 
 from camera_discovery import CameraDiscovery, CameraInfo
@@ -76,7 +79,9 @@ class ProcessingProgram:
     print("\n" + "="*60)
     print("Tennis Line Caller - Processing Program")
     print("="*60)
-    print("\nControls:")
+    print("\nIMPORTANT: Click on the video window to give it focus")
+    print("before using keyboard commands!\n")
+    print("Controls:")
     print("  q - Quit")
     print("  s - Stop all cameras")
     print("  p - Play/start all cameras")
@@ -86,6 +91,8 @@ class ProcessingProgram:
     print("\n" + "="*60 + "\n")
   
   def discover_cameras(self) -> None:
+    assert self.discovery is not None
+
     """Perform camera discovery."""
     print("\n--- Discovering cameras ---")
     self.available_cameras = self.discovery.discover()
@@ -96,6 +103,9 @@ class ProcessingProgram:
       print(f"Found {len(self.available_cameras)} available cameras")
   
   def start_streaming(self) -> None:
+    assert self.discovery is not None
+    assert self.controller is not None
+
     """Start streaming from all available cameras."""
     if self.is_streaming:
       print("Already streaming")
@@ -178,7 +188,7 @@ class ProcessingProgram:
       if self.display:
         key = self.display.show(frames)
         
-        # Handle keyboard input
+        # Handle keyboard input (key will be 255 if no key pressed)
         if key == ord('q'):
           print("\nQuit requested")
           break

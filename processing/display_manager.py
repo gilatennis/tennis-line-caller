@@ -43,12 +43,21 @@ class DisplayManager:
     # Placeholder for offline cameras
     self._placeholder = None
     
+    # Frame counter for showing focus hint
+    self._frame_count = 0
+    
     self._init_window()
   
   def _init_window(self) -> None:
     """Initialize OpenCV window."""
     cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(self.window_name, self.target_width, self.target_height)
+    # Try to bring window to front for keyboard focus
+    try:
+      cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
+      cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 0)
+    except:
+      pass
     self.is_running = True
     print(f"Display window created: {self.window_name}")
   
@@ -96,6 +105,7 @@ class DisplayManager:
       f"(cell: {self.cell_width}x{self.cell_height})")
   
   def _create_placeholder(self, camera_id: int, position: str) -> np.ndarray:
+    assert self._placeholder is not None
     """Create placeholder image for offline camera."""
     img = self._placeholder.copy()
     
@@ -163,7 +173,21 @@ class DisplayManager:
         0.6, self.text_color, 2)
     
     return frame
-  
+
+  def _show_focus_for_keyboard_hint(self, grid):
+    hint_text = "CLICK WINDOW FOR KEYBOARD FOCUS"
+    (text_width, text_height), _ = cv2.getTextSize(
+      hint_text, cv2.FONT_HERSHEY_SIMPLEX, 1.0, 2
+    )
+    x = (self.target_width - text_width) // 2
+    y = self.target_height - 50
+    # Draw background rectangle
+    cv2.rectangle(grid, (x - 10, y - text_height - 10), 
+            (x + text_width + 10, y + 10), (0, 0, 0), -1)
+    cv2.putText(grid, hint_text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 
+          1.0, (0, 255, 255), 2)
+    self._frame_count += 1
+
   def render(self, frames: Dict[int, Optional[np.ndarray]]) -> np.ndarray:
     """
     Render all frames in grid layout.
@@ -206,6 +230,10 @@ class DisplayManager:
     for col in range(1, self.grid_cols):
       x = col * self.cell_width
       cv2.line(grid, (x, 0), (x, self.target_height), (128, 128, 128), 2)
+    
+    # Show focus hint for first 5 seconds (at 30fps = 150 frames)
+    if self._frame_count < 150:
+      self._show_focus_for_keyboard_hint(grid)
     
     return grid
   
