@@ -49,12 +49,18 @@ python main.py
 
 ### Controls
 
+**Important**: Click on the video window first to give it keyboard focus before using these commands.
+
 - `q` - Quit the program
 - `s` - Stop all cameras
 - `p` - Play/start all cameras (if stopped)
 - `d` - Toggle discovery status display
 - `r` - Force rediscovery of cameras
 - `h` - Show help
+
+### Wayland Compatibility
+
+If you're running on a Wayland display server and encounter Qt platform plugin errors, the program automatically forces the X11 backend. No manual configuration is needed.
 
 ## How It Works
 
@@ -99,6 +105,8 @@ Cameras are configured in `../system_config.json`:
 }
 ```
 
+**Note**: The program validates that the `central_node.ip` matches this machine's actual IP address on startup. If there's a mismatch, the program will exit with an error to prevent camera configuration issues.
+
 ## Grid Layout
 
 The display automatically adjusts based on the number of cameras:
@@ -109,6 +117,27 @@ The display automatically adjusts based on the number of cameras:
 - 5-6 cameras: 2x3 grid
 
 Offline cameras show a placeholder with "OFFLINE" status.
+
+## Troubleshooting
+
+### Keyboard commands not working
+Click on the video window to give it focus before using keyboard commands. A hint message appears at the bottom of the window for the first 5 seconds.
+
+### "IP mismatch" error on startup
+The `central_node.ip` in `system_config.json` must match this machine's actual IP address. Update the config file with the correct IP or use a tool like `hostname -I` to find your current IP.
+
+### Qt platform plugin errors
+If you see errors about "Could not find the Qt platform plugin", the program should automatically handle this by forcing the X11 backend. If issues persist, try setting the environment variable manually:
+```bash
+export QT_QPA_PLATFORM=xcb
+python main.py
+```
+
+### Window is unresponsive
+If the display window freezes or doesn't respond:
+1. Click on the window to ensure it has focus
+2. Try pressing 'q' to quit gracefully
+3. If still stuck, use Ctrl+C in the terminal or `kill -9 <pid>` to force quit
 
 ## Future Enhancements
 
