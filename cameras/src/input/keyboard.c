@@ -8,8 +8,7 @@ static gboolean on_stdin_ready(GIOChannel *source, GIOCondition cond, gpointer d
   AppContext *ctx = (AppContext *)data;
 
   if (cond & (G_IO_HUP | G_IO_ERR | G_IO_NVAL)) {
-    g_print("sstdin closed/error; quitting\n");
-    g_main_loop_quit(ctx->main_loop);
+    g_print("stdin closed/error; keyboard input disabled\n");
     return G_SOURCE_REMOVE;
   }
 
@@ -26,9 +25,8 @@ static gboolean on_stdin_ready(GIOChannel *source, GIOCondition cond, gpointer d
   }
 
   if (status == G_IO_STATUS_EOF) {
-    g_print("stdin EOF; quitting\n");
+    g_print("stdin EOF; keyboard input disabled\n");
     g_free(line);
-    g_main_loop_quit(ctx->main_loop);
     return G_SOURCE_REMOVE;
   }
 

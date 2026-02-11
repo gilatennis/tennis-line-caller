@@ -133,6 +133,21 @@ export QT_QPA_PLATFORM=xcb
 python main.py
 ```
 
+### PyGObject `libffi` error on macOS
+If you see an `ImportError` about `libffi.7.dylib` not found when importing `gi`, this is caused by `pkg-config` resolving `libffi` from the GStreamer framework (`/Library/Frameworks/GStreamer.framework`) instead of Homebrew's version. The bundled GStreamer `libffi` is outdated (version 7) while Homebrew provides version 8.
+
+Fix by reinstalling PyGObject with Homebrew's `libffi` taking priority:
+```bash
+PKG_CONFIG_PATH="/opt/homebrew/Cellar/libffi/$(brew list --versions libffi | awk '{print $2}')/lib/pkgconfig:$PKG_CONFIG_PATH" \
+  pip install --force-reinstall --no-cache-dir PyGObject
+```
+
+You can verify the fix by checking that `libffi.8` is linked:
+```bash
+otool -L $(python -c "import gi; print(gi._gi.__file__)") | grep ffi
+# Should show: /opt/homebrew/opt/libffi/lib/libffi.8.dylib
+```
+
 ### Window is unresponsive
 If the display window freezes or doesn't respond:
 1. Click on the window to ensure it has focus

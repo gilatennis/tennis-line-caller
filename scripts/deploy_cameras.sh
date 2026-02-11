@@ -21,6 +21,7 @@ REQUIRED_PACKAGES=(
   gstreamer1.0-plugins-good
   gstreamer1.0-plugins-bad
   gstreamer1.0-plugins-ugly
+  gstreamer1.0-libcamera
   libgstreamer1.0-dev
   libgstreamer-plugins-base1.0-dev
   libconfig-dev
@@ -57,6 +58,18 @@ set -e
 rm -rf ./cameras/build
 cmake -S ./cameras -B ./cameras/build -G Ninja
 cmake --build ./cameras/build
+EOF
+}
+
+install_service() {
+  ip=$1
+  ssh kevin@"$ip" <<'EOF'
+echo "Connected to $(hostname)"
+set -e
+sudo cp /home/kevin/cameras/tennis-camera.service /etc/systemd/system/tennis-camera.service
+sudo systemctl daemon-reload
+sudo systemctl enable tennis-camera
+sudo systemctl restart tennis-camera
 EOF
 }
 
@@ -101,6 +114,9 @@ echo "$CAMERAS" | jq -c '.[]' | while read -r obj; do
 
     echo "Building binary"
     build_binary "$ip"
+
+    echo "Installing systemd service"
+    install_service "$ip"
 
     echo "Camera $id - Deployment completed.."
     echo "  "
