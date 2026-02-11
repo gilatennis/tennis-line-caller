@@ -62,6 +62,7 @@ class ProcessingProgram:
     self.is_running = False
     self.is_streaming = False
     self.show_discovery_status = False
+    self.stopped_by_user = False  # Flag to prevent auto-restart after 's' command
     self.available_cameras: list[CameraInfo] = []
     
     # Setup signal handlers
@@ -191,18 +192,24 @@ class ProcessingProgram:
         # Handle keyboard input (key will be 255 if no key pressed)
         if key == ord('q'):
           print("\nQuit requested")
+          self.is_running = False  # Signal to quit the entire program
           break
         elif key == ord('s'):
-          print("\nStop requested")
+          print("\nStop requested - cameras stopped, waiting for command...")
+          self.stopped_by_user = True  # Set flag to prevent auto-restart
           self.stop_streaming()
-          break
+          return  # Return to main loop in stopped state
         elif key == ord('p'):
           print("\nPlay requested (already playing)")
         elif key == ord('d'):
           self.show_discovery_status = not self.show_discovery_status
           print(f"\nDiscovery status display: {'ON' if self.show_discovery_status else 'OFF'}")
+          # Show discovery status immediately
+          if self.discovery:
+            self.discovery.print_status()
         elif key == ord('r'):
           print("\nRediscovery requested")
+          self.stopped_by_user = False  # Clear flag to allow auto-discovery
           self.stop_streaming()
           break
         elif key == ord('h'):
@@ -242,7 +249,31 @@ class ProcessingProgram:
             self.run_display_loop()
             
             # After display loop exits, we're not streaming anymore
-            # Loop back to discovery
+            # Check if we should quit
+            if not self.is_running:
+              break
+            # Check if we should stay in stopped state (user pressed 's')
+            if self.stopped_by_user:
+              print("\nCameras stopped. Commands: [r]ediscover, [q]uit")
+              # Wait for user input from stdin
+              while self.is_running and not self.is_streaming:
+                try:
+                  cmd = input("Enter command: ").strip().lower()
+                  if cmd == 'q':
+                    self.is_running = False
+                    break
+                  elif cmd == 'r':
+                    self.stopped_by_user = False  # Clear flag to allow discovery
+                    break
+                  elif cmd == 'h':
+                    print("Commands: [r]ediscover, [q]uit")
+                  else:
+                    print("Unknown command. Use 'r' to rediscover or 'q' to quit.")
+                except EOFError:
+                  break
+                except KeyboardInterrupt:
+                  self.is_running = False
+                  break
           else:
             print("No cameras available. Retrying in 5 seconds...")
             print("(Press Ctrl+C to quit)")

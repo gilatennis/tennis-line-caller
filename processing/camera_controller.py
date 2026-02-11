@@ -35,6 +35,7 @@ class CameraController:
     Returns:
       True if command sent successfully
     """
+    assert self._socket is not None
     try:
       message = command.encode('utf-8')
       self._socket.sendto(message, (camera.ip, camera.control_port))

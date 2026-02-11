@@ -3,12 +3,12 @@
 GstElement* streaming_init(const char *host, int port) {
   gchar *pipeline_desc = g_strdup_printf(
     // Webcam
-    "v4l2src device=/dev/video0 ! "
-    "video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! "
+    // "v4l2src device=/dev/video0 ! "
+    // "video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! "
 
     // Raspberry Pi Camera module ov9281
-    // "libcamerasrc awb-enable=false ! "
-    // "video/x-raw,format=NV12,width=1280,height=720,framerate=60/1 ! "
+    "libcamerasrc awb-enable=false ! "
+    "video/x-raw,format=NV12,width=1280,height=720,framerate=60/1 ! "
 
     "tee name=t "
 
