@@ -118,6 +118,21 @@ The display automatically adjusts based on the number of cameras:
 
 Offline cameras show a placeholder with "OFFLINE" status.
 
+## Pyright Setup
+
+`pyrightconfig.json` is gitignored because the `venvPath` differs between machines (e.g. `/Users/...` on macOS vs `/home/...` on Linux). Create a local `processing/pyrightconfig.json` with your correct path:
+```json
+{
+  "venvPath": "/path/to/.pyenv/versions",
+  "venv": "tennis-analysis-env",
+  "pythonVersion": "3.11"
+}
+```
+Also install the type stubs for PyGObject:
+```bash
+pip install PyGObject-stubs
+```
+
 ## Troubleshooting
 
 ### Keyboard commands not working

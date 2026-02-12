@@ -18,6 +18,7 @@ Controls:
   p - Play/start all cameras
   d - Toggle discovery status display
   r - Force rediscovery of cameras
+  R - Toggle recording (Shift+R)
 """
 
 import os
@@ -33,6 +34,7 @@ from camera_discovery import CameraDiscovery, CameraInfo
 from camera_controller import CameraController
 from stream_receiver import MultiStreamReceiver
 from display_manager import DisplayManager
+from recorder import RecordingManager
 
 
 class ProcessingProgram:
@@ -57,6 +59,7 @@ class ProcessingProgram:
     self.controller: Optional[CameraController] = None
     self.receiver: Optional[MultiStreamReceiver] = None
     self.display: Optional[DisplayManager] = None
+    self.recording_manager = RecordingManager()
     
     # State
     self.is_running = False
@@ -88,6 +91,7 @@ class ProcessingProgram:
     print("  p - Play/start all cameras")
     print("  d - Toggle discovery status display")
     print("  r - Force rediscovery of cameras")
+    print("  R - Toggle recording (Shift+R)")
     print("  h - Show this help")
     print("\n" + "="*60 + "\n")
   
@@ -146,9 +150,15 @@ class ProcessingProgram:
     """Stop streaming from all cameras."""
     if not self.is_streaming:
       return
-    
+
     print("\n--- Stopping streaming ---")
-    
+
+    # Stop recording if active
+    if self.recording_manager.is_recording:
+      self.recording_manager.stop_recording()
+      if self.display:
+        self.display.set_recording_state(False)
+
     # Send stop command
     if self.controller and self.available_cameras:
       print("Sending 'stop' command to cameras...")
@@ -185,10 +195,17 @@ class ProcessingProgram:
       else:
         frames = {}
       
+      # Write frames to recorder if active
+      if self.recording_manager.is_recording:
+        self.recording_manager.write_frames(frames)
+
       # Display frames
       if self.display:
-        key = self.display.show(frames)
-        
+        recording_elapsed = None
+        if self.recording_manager.is_recording:
+          recording_elapsed = self.recording_manager.get_elapsed_time()
+        key = self.display.show(frames, recording_elapsed=recording_elapsed)
+
         # Handle keyboard input (key will be 255 if no key pressed)
         if key == ord('q'):
           print("\nQuit requested")
@@ -212,6 +229,15 @@ class ProcessingProgram:
           self.stopped_by_user = False  # Clear flag to allow auto-discovery
           self.stop_streaming()
           break
+        elif key == ord('R'):
+          if self.recording_manager.is_recording:
+            self.recording_manager.stop_recording()
+            self.display.set_recording_state(False)
+          else:
+            self.recording_manager.start_recording(
+              self.available_cameras, fps=self.display_fps
+            )
+            self.display.set_recording_state(True)
         elif key == ord('h'):
           self._print_help()
       

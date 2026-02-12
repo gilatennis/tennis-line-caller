@@ -45,6 +45,10 @@ class DisplayManager:
     
     # Frame counter for showing focus hint
     self._frame_count = 0
+
+    # Recording state
+    self.is_recording = False
+    self._recording_blink_counter = 0
     
     self._init_window()
   
@@ -174,6 +178,39 @@ class DisplayManager:
     
     return frame
 
+  def set_recording_state(self, is_recording: bool) -> None:
+    """Update the recording state for the UI indicator."""
+    self.is_recording = is_recording
+    self._recording_blink_counter = 0
+
+  def _draw_recording_indicator(self, grid: np.ndarray, elapsed: float) -> None:
+    """Draw blinking red dot + REC + elapsed time at top-right of grid."""
+    self._recording_blink_counter += 1
+    show_dot = (self._recording_blink_counter % 30) < 20  # blink pattern
+
+    minutes = int(elapsed) // 60
+    seconds = int(elapsed) % 60
+    rec_text = f"REC {minutes:02d}:{seconds:02d}"
+
+    (text_width, text_height), _ = cv2.getTextSize(
+      rec_text, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2
+    )
+
+    x = self.target_width - text_width - 50
+    y = 35
+
+    # Background
+    cv2.rectangle(grid, (x - 30, y - text_height - 10),
+            (x + text_width + 10, y + 10), (0, 0, 0), -1)
+
+    # Blinking red dot
+    if show_dot:
+      cv2.circle(grid, (x - 15, y - text_height // 2), 8, (0, 0, 255), -1)
+
+    # REC text
+    cv2.putText(grid, rec_text, (x, y), cv2.FONT_HERSHEY_SIMPLEX,
+          0.8, (0, 0, 255), 2)
+
   def _show_focus_for_keyboard_hint(self, grid):
     hint_text = "CLICK WINDOW FOR KEYBOARD FOCUS"
     (text_width, text_height), _ = cv2.getTextSize(
@@ -188,13 +225,15 @@ class DisplayManager:
           1.0, (0, 255, 255), 2)
     self._frame_count += 1
 
-  def render(self, frames: Dict[int, Optional[np.ndarray]]) -> np.ndarray:
+  def render(self, frames: Dict[int, Optional[np.ndarray]],
+        recording_elapsed: Optional[float] = None) -> np.ndarray:
     """
     Render all frames in grid layout.
-    
+
     Args:
       frames: Dictionary mapping camera_id to frame (or None)
-      
+      recording_elapsed: If recording, seconds elapsed (draws indicator)
+
     Returns:
       Combined grid image
     """
@@ -234,20 +273,26 @@ class DisplayManager:
     # Show focus hint for first 5 seconds (at 30fps = 150 frames)
     if self._frame_count < 150:
       self._show_focus_for_keyboard_hint(grid)
-    
+
+    # Recording indicator
+    if self.is_recording and recording_elapsed is not None:
+      self._draw_recording_indicator(grid, recording_elapsed)
+
     return grid
   
-  def show(self, frames: Dict[int, Optional[np.ndarray]]) -> int:
+  def show(self, frames: Dict[int, Optional[np.ndarray]],
+       recording_elapsed: Optional[float] = None) -> int:
     """
     Render and display frames. Returns key pressed.
-    
+
     Args:
       frames: Dictionary mapping camera_id to frame
-      
+      recording_elapsed: If recording, seconds elapsed (draws indicator)
+
     Returns:
       Key code from cv2.waitKey
     """
-    grid = self.render(frames)
+    grid = self.render(frames, recording_elapsed=recording_elapsed)
     cv2.imshow(self.window_name, grid)
     return cv2.waitKey(1) & 0xFF
   

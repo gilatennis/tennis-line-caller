@@ -7,7 +7,7 @@ from gi.repository import Gst, GstApp
 import numpy as np
 import threading
 import queue
-from typing import Optional, Callable
+from typing import Optional, Callable, cast
 from dataclasses import dataclass
 from camera_discovery import CameraInfo
 
@@ -58,11 +58,11 @@ class StreamReceiver:
       "appsink name=sink emit-signals=true max-buffers=2 drop=true"
     )
     
-    self.pipeline = Gst.parse_launch(pipeline_str)
+    self.pipeline = cast(Gst.Pipeline, Gst.parse_launch(pipeline_str))
     if not self.pipeline:
       raise RuntimeError(f"Failed to create pipeline for camera {self.camera.id}")
     
-    self.appsink = self.pipeline.get_by_name("sink")
+    self.appsink = cast(GstApp.AppSink, self.pipeline.get_by_name("sink"))
     if not self.appsink:
       raise RuntimeError(f"Failed to get appsink for camera {self.camera.id}")
     
@@ -78,7 +78,10 @@ class StreamReceiver:
       
       buffer = sample.get_buffer()
       caps = sample.get_caps()
-      
+
+      if not buffer or not caps:
+        return Gst.FlowReturn.ERROR
+
       # Get buffer data
       success, mapinfo = buffer.map(Gst.MapFlags.READ)
       if not success:
@@ -89,6 +92,11 @@ class StreamReceiver:
         structure = caps.get_structure(0)
         width = structure.get_value("width")
         height = structure.get_value("height")
+        if width is None or height is None:
+          return Gst.FlowReturn.ERROR
+
+        width = int(width)
+        height = int(height)
         
         # Convert to numpy array
         frame_data = np.frombuffer(mapinfo.data, dtype=np.uint8)
@@ -127,6 +135,8 @@ class StreamReceiver:
       return Gst.FlowReturn.ERROR
   
   def _run_pipeline(self) -> None:
+    assert self.pipeline is not None
+
     """Run the GStreamer pipeline in a separate thread."""
     self.pipeline.set_state(Gst.State.PLAYING)
     

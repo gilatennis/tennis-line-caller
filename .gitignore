@@ -37,6 +37,7 @@ __pycache__/
 .venv/
 env/
 venv/
+pyrightconfig.json
 
 # ===== Dataset / generated data =====
 data/
