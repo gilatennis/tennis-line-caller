@@ -7,17 +7,21 @@ GstElement* streaming_init(const char *host, int port) {
     // "video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! "
 
     // Raspberry Pi Camera module ov9281
-    "libcamerasrc awb-enable=false ! "
-    "video/x-raw,format=NV12,width=1280,height=720,framerate=60/1 ! "
+    // ae-enable=false: disable auto-exposure for consistent manual control
+    // exposure-time=2000: 2000us (1/500s) -- short enough to freeze tennis ball motion
+    // analogue-gain=15: compensate for short exposure in indoor lighting
+    "libcamerasrc awb-enable=false ae-enable=false exposure-time=2000 analogue-gain=15 ! "
+    "video/x-raw,format=NV12,width=1280,height=720,framerate=90/1 ! "
 
     "tee name=t "
 
     "t. ! queue leaky=downstream max-size-buffers=1 ! "
     "appsink name=sink emit-signals=true sync=false max-buffers=1 drop=true "
 
-    "t. ! queue ! videoconvert ! "
+    "t. ! queue leaky=downstream max-size-buffers=2 ! "
+    "videoconvert ! "
     "x264enc tune=zerolatency speed-preset=ultrafast "
-    "key-int-max=30 bframes=0 bitrate=2000 ! "
+    "key-int-max=45 bframes=0 bitrate=2000 ! "
     "rtph264pay config-interval=1 pt=96 ! "
 
     // INFO: we can later change the host and port at runtime using

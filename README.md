@@ -70,15 +70,15 @@ $ sudo nmcli connection modify "tennis-line-caller" \
     - [ ] pi-camera-4
     - [ ] pi-camera-5
 
-- [ ] deploy_cameras.sh
+- [x] deploy_cameras.sh
   - [x] push new code to raspberry pi
   - [x] setup config file on each camera
   - [x] build on the pi
-  - [ ] restart / run via systemd
+  - [x] restart / run via systemd
 
-- [ ] processing program
-  - [ ] detect all cameras
-  - [ ] receive all camera streams
+- [x] processing program
+  - [x] detect all cameras
+  - [x] receive all camera streams
 
 - [ ] camera setup program
   - [ ] auto-discover + enrollment (pairing)

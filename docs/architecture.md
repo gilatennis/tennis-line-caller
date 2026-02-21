@@ -18,36 +18,41 @@ Each Raspberry Pi handles only capture and transport, not heavy vision inference
 ### Camera Capture Parameters (Locked In)
 
 Resolution   : 1280×720
-Frame rate   : 60 fps
+Frame rate   : 90 fps
 Pixel format : NV12
 AWB          : Disabled
-Latency      : ~23 ms (measured)
+Exposure     : 2000 us (1/500s), manual
+Gain         : 15x analogue
 
 Rationale:
 - 720p provides sufficient spatial detail for ball + line
-- 60 fps avoids deep ISP buffering seen at 90/120 fps
+- 90 fps balances temporal resolution with Pi CPU encoding capacity
 - NV12 is native ISP output (zero-copy friendly)
 - Disabling AWB removes temporal buffering
+- Manual exposure (1/500s) freezes tennis ball motion; global shutter
+  eliminates rolling shutter distortion but does NOT eliminate motion blur
 
 ---
 
 ### Raspberry Pi GStreamer Pipeline (Reference)
 ```sh
-libcamerasrc awb-enable=false !
-video/x-raw,format=NV12,width=1280,height=720,framerate=60/1 !
+libcamerasrc awb-enable=false ae-enable=false exposure-time=2000 analogue-gain=15 !
+video/x-raw,format=NV12,width=1280,height=720,framerate=90/1 !
 tee name=t
 
 t. ! queue leaky=downstream max-size-buffers=1 !
      appsink name=decision_sink sync=false drop=true max-buffers=1
 
-t. ! queue !
+t. ! queue leaky=downstream max-size-buffers=2 !
+     videoconvert !
      x264enc tune=zerolatency speed-preset=ultrafast \
-             key-int-max=30 bframes=0 bitrate=6000 !
+             key-int-max=45 bframes=0 bitrate=2000 !
      rtph264pay config-interval=1 pt=96 !
-     udpsink host=<CENTRAL_IP> port=<PORT> sync=false async=false
+     udpsink host=<CENTRAL_IP> port=<PORT> sync=false
 ```
 
 Key properties:
+- Leaky queues on both branches prevent backpressure
 - Decision path is never blocked by streaming
 - Encoding and network are fully decoupled
 - Edge latency is minimized and deterministic
@@ -58,11 +63,11 @@ Key properties:
 
 Protocol : RTP over UDP
 Codec    : H.264 (low latency)
-Bitrate  : ~6–8 Mbps per camera
-Total BW : ~40–50 Mbps for 6 cameras
+Bitrate  : 2 Mbps per camera (x264enc bitrate=2000)
+Total BW : ~13 Mbps for 6 cameras (including RTP/UDP overhead)
 
-Network bandwidth is not a bottleneck
-(Gigabit Ethernet or good Wi-Fi is sufficient).
+Network bandwidth is not a bottleneck.
+Even 2.4 GHz WiFi 4 (~50 Mbps real-world) has ~4x headroom.
 
 ---
 
@@ -72,7 +77,7 @@ GPU : AMD Radeon RX 6700 XT
 OS  : Linux
 Decode: Hardware H.264 (VCN / VAAPI)
 
-The RX 6700 XT can easily decode 6× 720p60 streams.
+The RX 6700 XT can easily decode 6× 720p90 streams.
 The bottleneck is inference strategy, not raw compute.
 
 ---
@@ -81,7 +86,7 @@ The bottleneck is inference strategy, not raw compute.
 
 Naive approach:
 
-  6 cameras × 60 fps = 360 YOLO inferences/sec  (not realistic)
+  6 cameras × 90 fps = 540 YOLO inferences/sec  (not realistic)
 
 Problems:
 - Unnecessary GPU load
@@ -130,8 +135,8 @@ Players:
 
 YOLO runs selectively, not continuously.
 
-Capture                : 60 fps
-Ball-candidate filter  : 30–60 fps
+Capture                : 90 fps
+Ball-candidate filter  : 45–90 fps
 YOLO inference         : ~10–20 fps per camera (average)
 
 Total YOLO load:
@@ -143,7 +148,7 @@ This is well within RX 6700 XT capability.
 
 ## 8. End-to-End Latency Budget
 
-Camera capture (Pi) : ~23 ms
+Camera capture (Pi) : ~11.1 ms (at 90fps)
 Network + decode    : ~10 ms
 CPU pre-filter      : ~1 ms
 YOLO inference      : ~5–10 ms

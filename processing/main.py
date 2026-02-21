@@ -18,11 +18,11 @@ Controls:
   p - Play/start all cameras
   d - Toggle discovery status display
   r - Force rediscovery of cameras
-  R - Toggle recording (Shift+R)
+  c - Toggle recording
 """
 
 import os
-os.environ['QT_QPA_PLATFORM'] = 'xcb'  # Force X11 backend to avoid Wayland issues
+# os.environ['QT_QPA_PLATFORM'] = 'xcb'  # Force X11 backend to avoid Wayland issues
 
 import sys
 import signal
@@ -42,7 +42,7 @@ class ProcessingProgram:
   
   def __init__(self, 
         discovery_interval: float = 5.0,
-        display_fps: int = 30):
+         display_fps: int = 90):
     """
     Initialize processing program.
     
@@ -91,7 +91,7 @@ class ProcessingProgram:
     print("  p - Play/start all cameras")
     print("  d - Toggle discovery status display")
     print("  r - Force rediscovery of cameras")
-    print("  R - Toggle recording (Shift+R)")
+    print("  c - Toggle recording")
     print("  h - Show this help")
     print("\n" + "="*60 + "\n")
   
@@ -229,7 +229,7 @@ class ProcessingProgram:
           self.stopped_by_user = False  # Clear flag to allow auto-discovery
           self.stop_streaming()
           break
-        elif key == ord('R'):
+        elif key == ord('c'):
           if self.recording_manager.is_recording:
             self.recording_manager.stop_recording()
             self.display.set_recording_state(False)

@@ -45,14 +45,15 @@ Modes available on Raspberry Pi (check with `libcamera-hello --list-cameras`):
 As defined in `cameras/src/streaming/streaming.c`:
 
 ```
-libcamerasrc awb-enable=false !
-video/x-raw,format=NV12,width=1280,height=720,framerate=60/1 !
+libcamerasrc awb-enable=false ae-enable=false exposure-time=2000 analogue-gain=15 !
+video/x-raw,format=NV12,width=1280,height=720,framerate=90/1 !
 tee name=t
   t. ! queue leaky=downstream max-size-buffers=1 !
        appsink name=sink emit-signals=true sync=false max-buffers=1 drop=true
-  t. ! queue ! videoconvert !
+  t. ! queue leaky=downstream max-size-buffers=2 !
+       videoconvert !
        x264enc tune=zerolatency speed-preset=ultrafast
-         key-int-max=30 bframes=0 bitrate=2000 !
+         key-int-max=45 bframes=0 bitrate=2000 !
        rtph264pay config-interval=1 pt=96 !
        udpsink name=udp_out host=<central_ip> port=<stream_port> sync=false
 ```
@@ -68,7 +69,7 @@ rest of the pipeline.
 | `format`    | NV12          | NV12, YUV420                | NV12 is standard for Pi ISP output       |
 | `width`     | 1280          | 1280, 640                   |                                          |
 | `height`    | 720           | 800, 720, 480, 400          | 720 crops 40 lines vs native 800         |
-| `framerate` | 60/1          | 120/1, 60/1, 30/1           | Up to 120fps at 1280px, 180fps at 640px  |
+| `framerate` | 90/1          | 120/1, 90/1, 60/1, 30/1     | Up to 120fps at 1280px, 180fps at 640px  |
 
 
 ## Exposure & Gain Controls
@@ -86,14 +87,18 @@ Set directly in the pipeline string (e.g., `libcamerasrc property=value`):
 | Property         | Type  | Current | Description                              |
 |------------------|-------|---------|------------------------------------------|
 | `awb-enable`     | bool  | false   | Auto White Balance -- **disable for OV9281** (monochrome sensor) |
-| `ae-enable`      | bool  | (auto)  | Auto Exposure + Auto Gain -- set `false` for manual control |
-| `exposure-value` | float | (auto)  | EV compensation (log2). Only effective when AE is enabled. 0.0 = no change, +1.0 = 2x brighter |
+| `ae-enable`      | bool  | false   | Auto Exposure + Auto Gain -- disabled for manual control |
+| `exposure-time`  | int   | 2000    | Exposure time in microseconds. 2000 us = 1/500s -- short enough to freeze tennis ball motion |
+| `analogue-gain`  | float | 15      | Analogue gain multiplier (1.0-15.5). Compensates for short exposure in indoor lighting |
+| `exposure-value` | float | (n/a)   | EV compensation (log2). Only effective when AE is enabled. Not used with manual exposure |
 | `camera-name`    | string| (auto)  | Select camera by name when multiple cameras are connected |
 
 ### libcamera API Controls
 
-These require programmatic access (libcamera C++ API, `cam` tool, or picamera2).
-They cannot be set directly as `libcamerasrc` pipeline string properties.
+These can be set as `libcamerasrc` element properties in the pipeline string using
+kebab-case names (e.g., `exposure-time`, `analogue-gain`). Modern versions of the
+GStreamer libcamera plugin dynamically expose all libcamera controls as GObject
+properties. They can also be set programmatically via the libcamera C++ API.
 
 | Control              | Type       | Range / Values                  | Description                              |
 |----------------------|------------|---------------------------------|------------------------------------------|
@@ -134,8 +139,8 @@ H.264 encoding via `x264enc`, then packetized for RTP/UDP streaming to the centr
 |------------------|----------------|------------------------------------------|------------------------|
 | `tune`           | zerolatency    | Disables B-frames, reduces lookahead. Minimizes encode latency | Keep for real-time     |
 | `speed-preset`   | ultrafast      | Fastest encoding, lowest CPU. Trades compression efficiency for speed | Needed for Pi's limited CPU |
-| `bitrate`        | 2000 (kbps)    | Target bitrate. Higher = better quality, more network bandwidth | 2000 kbps for 1280x720@60fps |
-| `key-int-max`    | 30             | Max frames between keyframes. Lower = faster seek/recovery, larger stream | 30 = one keyframe per 0.5s at 60fps |
+| `bitrate`        | 2000 (kbps)    | Target bitrate. Higher = better quality, more network bandwidth | 2000 kbps for 1280x720@90fps |
+| `key-int-max`    | 45             | Max frames between keyframes. Lower = faster seek/recovery, larger stream | 45 = one keyframe per 0.5s at 90fps |
 | `bframes`        | 0              | No B-frames. Reduces latency (no reordering needed) | Keep at 0 for real-time |
 
 
@@ -186,29 +191,36 @@ Key variables to test:
 
 ### Chosen Settings
 
-Once testing is complete, record the final chosen settings here:
+Indoor court with natural lighting from outside:
 
 ```
 # libcamerasrc settings
-awb-enable=false
-ae-enable=TODO
-# exposure-time=TODO (us, via libcamera API)
-# analogue-gain=TODO (via libcamera API)
+awb-enable=false        # monochrome sensor, no AWB needed
+ae-enable=false         # manual exposure for consistent motion capture
+exposure-time=2000      # 2000 us (1/500s) -- freezes tennis ball at ~50 m/s
+analogue-gain=15        # compensates for short exposure indoors (range: 1.0-15.5)
 
 # Capture caps
-format=TODO
-width=TODO
-height=TODO
-framerate=TODO
+format=NV12
+width=1280
+height=720
+framerate=90/1
 
 # Encoder
 tune=zerolatency
 speed-preset=ultrafast
-bitrate=TODO
-key-int-max=TODO
+bitrate=2000
+key-int-max=45          # one keyframe every 0.5s at 90fps
 bframes=0
 
 # RTP
 config-interval=1
 pt=96
 ```
+
+**Tuning notes:**
+- If images are too dark or noisy, increase `analogue-gain` (up to ~15.5) or
+  increase `exposure-time` (up to ~11000 us at 90fps, but motion blur increases)
+- If images are too bright, decrease `analogue-gain` or `exposure-time`
+- Global shutter eliminates rolling shutter distortion but does NOT eliminate
+  motion blur -- short `exposure-time` is what prevents motion blur
