@@ -1,8 +1,8 @@
 # Camera Settings
 
 The cameras use the **OmniVision OV9281** sensor on Raspberry Pi, captured via
-`libcamerasrc` in a GStreamer pipeline. This document covers the sensor capabilities,
-all configurable parameters, and the current/optimal settings.
+`libcamerasrc` in a GStreamer pipeline. This document covers the current settings,
+parameters you can tweak, and the sensor specifications.
 
 See also: [camera-positions.md](camera-positions.md) for court geometry and physical
 camera placement.
@@ -10,41 +10,28 @@ camera placement.
 Reference: `cameras/src/streaming/streaming.c`
 
 
-## OV9281 Sensor Specifications
+## Hardware Limitations
 
-| Spec                | Value                                      |
-|---------------------|--------------------------------------------|
-| Sensor              | OmniVision OV9281                          |
-| Resolution          | 1MP (1280 x 800 native)                   |
-| Pixel Size          | 3.0 um x 3.0 um                           |
-| Optical Format      | 1/4"                                       |
-| Shutter Type        | Global shutter (OmniPixel 3-GS)           |
-| Color               | Monochrome (no color filter array)         |
-| Max FPS (full res)  | 120 fps @ 1280x800                         |
-| Max FPS (VGA)       | 180 fps @ 640x400                          |
-| Output Format       | 8/10-bit RAW                               |
-| Interface           | 2-lane MIPI CSI-2                          |
-| Binning             | 2x2 monochrome binning supported           |
-| Special Features    | ROI selection, context switching, LED PWM, strobe control |
+**Pi Zero 2W is not capable of 1280x800@120fps.**
+
+The Pi Zero 2W's VideoCore IV GPU only supports H.264 encode up to **1080p30** (30 fps at 1080p). 1280x800@120fps is ~2.7x more demanding than 1080p30.
+
+The current pipeline uses `x264enc` (software encoding) with `ultrafast` preset, which is even more demanding than hardware encoding. Benchmarks show Pi Zero 2W can only manage ~19 fps for 1080p with hardware encoding - software would be much worse.
+
+**Realistic options for Pi Zero 2W:**
+- 1280x720@60fps should work reliably
+- 1280x720@90fps is the practical maximum (current working config)
+- 640x400@120fps would also work if you need higher framerate
+
+If you need 120fps capture, use a Pi 3B+ or Pi 4.
 
 
-## Available Sensor Modes
+## Current Chosen Settings
 
-Modes available on Raspberry Pi (check with `libcamera-hello --list-cameras`):
-
-| Mode | Resolution | Max FPS | Bit Depth | Notes                              |
-|------|------------|---------|-----------|-------------------------------------|
-| 0    | 1280x800   | 120     | 10-bit    | Full resolution, full FOV           |
-| 1    | 1280x720   | 120     | 10-bit    | Cropped (40 lines removed top/bottom) |
-| 2    | 640x400    | 180+    | 10-bit    | 2x2 binning, full FOV, better noise |
-| 3    | 640x480    | 180+    | 10-bit    | 2x2 binning, cropped               |
-
-
-## Current GStreamer Pipeline
-
-As defined in `cameras/src/streaming/streaming.c`:
+Indoor court with natural lighting from outside:
 
 ```
+# GStreamer pipeline (as defined in cameras/src/streaming/streaming.c)
 libcamerasrc awb-enable=false ae-enable=false exposure-time=2000 analogue-gain=15 !
 video/x-raw,format=NV12,width=1280,height=720,framerate=90/1 !
 tee name=t
@@ -58,11 +45,17 @@ tee name=t
        udpsink name=udp_out host=<central_ip> port=<stream_port> sync=false
 ```
 
+**Tuning notes:**
+- If images are too dark or noisy, increase `analogue-gain` (up to ~15.5) or
+  increase `exposure-time` (up to ~11000 us at 90fps, but motion blur increases)
+- If images are too bright, decrease `analogue-gain` or `exposure-time`
+- Global shutter eliminates rolling shutter distortion but does NOT eliminate
+  motion blur -- short `exposure-time` is what prevents motion blur
 
-## Capture Settings
 
-These are negotiated in the `video/x-raw` caps filter between `libcamerasrc` and the
-rest of the pipeline.
+## Tweakable Parameters
+
+### Capture Settings
 
 | Parameter   | Current Value | Available Options           | Notes                                    |
 |-------------|---------------|-----------------------------|------------------------------------------|
@@ -72,17 +65,11 @@ rest of the pipeline.
 | `framerate` | 90/1          | 120/1, 90/1, 60/1, 30/1     | Up to 120fps at 1280px, 180fps at 640px  |
 
 
-## Exposure & Gain Controls
+### Exposure & Gain
 
 The OV9281 has a global shutter, so all pixels in a frame are exposed simultaneously.
 For tennis ball tracking, consistent exposure and gain prevents frame-to-frame brightness
 fluctuation and timing jitter.
-
-These controls are set via `libcamerasrc` properties or the libcamera API.
-
-### libcamerasrc Element Properties
-
-Set directly in the pipeline string (e.g., `libcamerasrc property=value`):
 
 | Property         | Type  | Current | Description                              |
 |------------------|-------|---------|------------------------------------------|
@@ -90,48 +77,18 @@ Set directly in the pipeline string (e.g., `libcamerasrc property=value`):
 | `ae-enable`      | bool  | false   | Auto Exposure + Auto Gain -- disabled for manual control |
 | `exposure-time`  | int   | 2000    | Exposure time in microseconds. 2000 us = 1/500s -- short enough to freeze tennis ball motion |
 | `analogue-gain`  | float | 15      | Analogue gain multiplier (1.0-15.5). Compensates for short exposure in indoor lighting |
-| `exposure-value` | float | (n/a)   | EV compensation (log2). Only effective when AE is enabled. Not used with manual exposure |
-| `camera-name`    | string| (auto)  | Select camera by name when multiple cameras are connected |
-
-### libcamera API Controls
-
-These can be set as `libcamerasrc` element properties in the pipeline string using
-kebab-case names (e.g., `exposure-time`, `analogue-gain`). Modern versions of the
-GStreamer libcamera plugin dynamically expose all libcamera controls as GObject
-properties. They can also be set programmatically via the libcamera C++ API.
-
-| Control              | Type       | Range / Values                  | Description                              |
-|----------------------|------------|---------------------------------|------------------------------------------|
-| `AeEnable`           | bool       | true / false                    | Master toggle for auto exposure + gain   |
-| `ExposureTime`       | int32 (us) | ~29 to ~8333 (at 120fps)       | Manual exposure time in microseconds. Max depends on framerate |
-| `AnalogueGain`       | float      | 1.0 to ~15.5                   | Analogue gain multiplier (linear). 1.0 = no gain |
-| `FrameDurationLimits`| int64[2] (us) | e.g. [8333, 8333] for 120fps | Lock min/max frame duration to prevent timing jitter |
-| `AeExposureMode`     | enum       | Normal(0), Short(1), Long(2), Custom(3) | AE strategy when AE is enabled |
-| `AeMeteringMode`     | enum       | CentreWeighted(0), Spot(1), Matrix(2), Custom(3) | AE metering region |
-| `AeConstraintMode`   | enum       | Normal(0), Highlight(1), Shadows(2), Custom(3) | AE constraint strategy |
-| `AeFlickerMode`      | enum       | Off(0), Manual(1), Auto(2)     | Flicker avoidance -- **Off** for outdoor courts |
-| `AeFlickerPeriod`    | int32 (us) | 10000 (50Hz), 8333 (60Hz)      | Only used when flicker mode is Manual    |
 
 
-## Image Processing Controls
-
-Set via the libcamera API. These are applied by the Pi's ISP after sensor readout.
+### Image Processing
 
 | Control      | Type  | Default | Range        | Notes                                    |
 |--------------|-------|---------|--------------|------------------------------------------|
 | `Brightness` | float | 0.0     | -1.0 to 1.0  | Fixed brightness offset                  |
 | `Contrast`   | float | 1.0     | 0.0+         | >1.0 increases contrast. Useful for line detection |
 | `Sharpness`  | float | 1.0     | 0.0+         | 0.0 disables sharpening. Consider disabling for CV-based processing to avoid edge artifacts |
-| `Gamma`      | float | (auto)  | 0.0+         | Fixed gamma correction curve              |
-| `ScalerCrop` | Rect  | (full)  | sensor-dependent | Region of interest crop               |
-
-**Irrelevant controls for OV9281 (monochrome sensor):**
-- `AwbEnable`, `AwbMode`, `ColourGains`, `ColourTemperature`, `ColourCorrectionMatrix` -- no color filter array
-- `Saturation` -- no color to saturate
-- `AfMode`, `AfRange`, `AfSpeed`, `LensPosition` -- OV9281 uses a fixed-focus lens
 
 
-## Encoder Settings
+### Encoder Settings
 
 H.264 encoding via `x264enc`, then packetized for RTP/UDP streaming to the central node.
 
@@ -144,7 +101,7 @@ H.264 encoding via `x264enc`, then packetized for RTP/UDP streaming to the centr
 | `bframes`        | 0              | No B-frames. Reduces latency (no reordering needed) | Keep at 0 for real-time |
 
 
-## RTP / UDP Streaming Settings
+### Streaming Settings
 
 | Parameter          | Current Value | Description                              |
 |--------------------|---------------|------------------------------------------|
@@ -153,74 +110,72 @@ H.264 encoding via `x264enc`, then packetized for RTP/UDP streaming to the centr
 | `sync`             | false         | Disable clock-based pacing on udpsink -- send packets as fast as they're produced |
 
 
-## Optimal Settings
+## Settings to Experiment With
 
-TODO: Record the optimal settings after experimentation. Use the table below to track
-what was tested and what worked best.
+Key variables to test (resolution/framerate covered in Hardware Limitations above):
 
-### Settings to Experiment With
-
-Key variables to test:
-
-1. **Resolution & framerate** -- 1280x800@120fps vs 1280x720@60fps vs 640x400@120fps.
-   Higher resolution helps line detection accuracy; higher framerate helps ball tracking.
-
-2. **Exposure time** -- shorter exposure reduces motion blur on the ball but needs more
+1. **Exposure time** -- shorter exposure reduces motion blur on the ball but needs more
    gain (noise). Start with auto, then lock to a fixed value.
 
-3. **Analogue gain** -- higher gain brightens the image but adds noise. Find the minimum
+2. **Analogue gain** -- higher gain brightens the image but adds noise. Find the minimum
    gain that gives adequate brightness for the court lighting conditions.
 
-4. **Contrast & sharpness** -- may improve or degrade line detection depending on the
+3. **Contrast & sharpness** -- may improve or degrade line detection depending on the
    processing pipeline. Test with sharpness disabled (0.0) vs default (1.0).
 
-5. **Bitrate** -- test 1500, 2000, 3000, 4000 kbps. Higher bitrate preserves detail
+4. **Bitrate** -- test 1500, 2000, 3000, 4000 kbps. Higher bitrate preserves detail
    but may cause network congestion with 6 cameras streaming simultaneously.
    Total bandwidth at 2000 kbps x 6 cameras = 12 Mbps.
 
-6. **Keyframe interval** -- shorter interval (15) gives faster error recovery but
+5. **Keyframe interval** -- shorter interval (15) gives faster error recovery but
    increases bandwidth. Longer interval (60) is more efficient but slower recovery.
+
 
 ### Test Results
 
-| Test | Resolution | FPS | Exposure (us) | Gain | Bitrate (kbps) | Sharpness | Notes / Result |
-|------|-----------|-----|---------------|------|----------------|-----------|----------------|
-|      |           |     |               |      |                |           |                |
-|      |           |     |               |      |                |           |                |
-|      |           |     |               |      |                |           |                |
+| Test | Resolution | FPS | Exposure (us) | Gain | Bitrate (kbps) | Notes / Result |
+|------|-----------|-----|---------------|------|----------------|----------------|
+| 1    | 1280x800  | 120 | 2000          | 15   | 2000           | Camera does not run |
+| 2    | 1280x720  | 120 | 2000          | 15   | 2000           | Works but choppy |
 
-### Chosen Settings
 
-Indoor court with natural lighting from outside:
+## OV9281 Sensor
 
-```
-# libcamerasrc settings
-awb-enable=false        # monochrome sensor, no AWB needed
-ae-enable=false         # manual exposure for consistent motion capture
-exposure-time=2000      # 2000 us (1/500s) -- freezes tennis ball at ~50 m/s
-analogue-gain=15        # compensates for short exposure indoors (range: 1.0-15.5)
+### Specifications
 
-# Capture caps
-format=NV12
-width=1280
-height=720
-framerate=90/1
+| Spec                | Value                                      |
+|---------------------|--------------------------------------------|
+| Sensor              | OmniVision OV9281                          |
+| Resolution          | 1MP (1280 x 800 native)                   |
+| Pixel Size          | 3.0 um x 3.0 um                           |
+| Shutter Type        | Global shutter                             |
+| Color               | Monochrome (no color filter array)         |
+| Max FPS             | 120 fps @ 1280x800, 180 fps @ 640x400     |
+| Interface           | 2-lane MIPI CSI-2                          |
 
-# Encoder
-tune=zerolatency
-speed-preset=ultrafast
-bitrate=2000
-key-int-max=45          # one keyframe every 0.5s at 90fps
-bframes=0
+### Available Modes
 
-# RTP
-config-interval=1
-pt=96
-```
+(check with `libcamera-hello --list-cameras`)
 
-**Tuning notes:**
-- If images are too dark or noisy, increase `analogue-gain` (up to ~15.5) or
-  increase `exposure-time` (up to ~11000 us at 90fps, but motion blur increases)
-- If images are too bright, decrease `analogue-gain` or `exposure-time`
-- Global shutter eliminates rolling shutter distortion but does NOT eliminate
-  motion blur -- short `exposure-time` is what prevents motion blur
+| Mode | Resolution | Max FPS | Notes                              |
+|------|------------|---------|-------------------------------------|
+| 0    | 1280x800   | 120     | Full resolution -- **not working** |
+| 1    | 1280x720   | 120     | Works but choppy with artifacts |
+| 2    | 640x400    | 180+    | 2x2 binning, full FOV, better noise |
+| 3    | 640x480    | 180+    | 2x2 binning, cropped               |
+
+
+## libcamera API Controls (Advanced)
+
+These controls can be set as `libcamerasrc` element properties (e.g., `exposure-time=2000`), or programmatically via the libcamera C++ API.
+
+| Control              | Type       | Range / Values                  | Description                              |
+|----------------------|------------|---------------------------------|------------------------------------------|
+| `AeEnable`           | bool       | true / false                    | Master toggle for auto exposure + gain   |
+| `ExposureTime`       | int32 (us) | ~29 to ~8333 (at 120fps)       | Manual exposure time in microseconds     |
+| `AnalogueGain`       | float      | 1.0 to ~15.5                   | Analogue gain multiplier                 |
+| `FrameDurationLimits`| int64[2] (us) | e.g. [8333, 8333] for 120fps | Lock frame duration to prevent jitter   |
+| `AeFlickerMode`      | enum       | Off(0), Manual(1), Auto(2)     | Flicker avoidance -- **Off** for outdoor  |
+
+**Irrelevant for OV9281 (monochrome, fixed-focus):**
+- `AwbEnable`, `AwbMode`, `ColourGains`, `Saturation`, `AfMode`, `AfRange`, `LensPosition`
