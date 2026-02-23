@@ -32,7 +32,7 @@ Indoor court with natural lighting from outside:
 
 ```
 # GStreamer pipeline (as defined in cameras/src/streaming/streaming.c)
-libcamerasrc awb-enable=false ae-enable=false exposure-time=2000 analogue-gain=15 !
+libcamerasrc awb-enable=false ae-enable=false exposure-time=1500 analogue-gain=1 !
 video/x-raw,format=NV12,width=1280,height=720,framerate=90/1 !
 tee name=t
   t. ! queue leaky=downstream max-size-buffers=1 !
@@ -46,9 +46,10 @@ tee name=t
 ```
 
 **Tuning notes:**
-- If images are too dark or noisy, increase `analogue-gain` (up to ~15.5) or
-  increase `exposure-time` (up to ~11000 us at 90fps, but motion blur increases)
-- If images are too bright, decrease `analogue-gain` or `exposure-time`
+- If images are too dark or noisy, increase `exposure-time` (up to ~11000 us at 90fps,
+  but motion blur increases) or increase `analogue-gain` (up to ~15.5, adds noise)
+- If images are too bright, decrease `exposure-time` or `analogue-gain`
+- Indoor court with outside lighting is bright enough for gain=1 (no amplification needed)
 - Global shutter eliminates rolling shutter distortion but does NOT eliminate
   motion blur -- short `exposure-time` is what prevents motion blur
 
@@ -75,8 +76,8 @@ fluctuation and timing jitter.
 |------------------|-------|---------|------------------------------------------|
 | `awb-enable`     | bool  | false   | Auto White Balance -- **disable for OV9281** (monochrome sensor) |
 | `ae-enable`      | bool  | false   | Auto Exposure + Auto Gain -- disabled for manual control |
-| `exposure-time`  | int   | 2000    | Exposure time in microseconds. 2000 us = 1/500s -- short enough to freeze tennis ball motion |
-| `analogue-gain`  | float | 15      | Analogue gain multiplier (1.0-15.5). Compensates for short exposure in indoor lighting |
+| `exposure-time`  | int   | 1500    | Exposure time in microseconds. 1500 us = 1/667s -- short enough to freeze tennis ball motion |
+| `analogue-gain`  | float | 1       | Analogue gain multiplier (1.0-15.5). Minimum gain sufficient for indoor court with outside lighting |
 
 
 ### Image Processing
@@ -137,6 +138,7 @@ Key variables to test (resolution/framerate covered in Hardware Limitations abov
 |------|-----------|-----|---------------|------|----------------|----------------|
 | 1    | 1280x800  | 120 | 2000          | 15   | 2000           | Camera does not run |
 | 2    | 1280x720  | 120 | 2000          | 15   | 2000           | Works but choppy |
+| 3    | 1280x720  | 90  | 1500          | 1    | 2000           | Best brightness for indoor court with outside lighting |
 
 
 ## OV9281 Sensor

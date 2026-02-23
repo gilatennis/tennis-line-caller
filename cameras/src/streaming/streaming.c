@@ -10,7 +10,7 @@ GstElement* streaming_init(const char *host, int port) {
     // ae-enable=false: disable auto-exposure for consistent manual control
     // exposure-time=2000: 2000us (1/500s) -- short enough to freeze tennis ball motion
     // analogue-gain=15: compensate for short exposure in indoor lighting
-    "libcamerasrc awb-enable=false ae-enable=false exposure-time=2000 analogue-gain=15 ! "
+    "libcamerasrc awb-enable=false ae-enable=false exposure-time=1500 analogue-gain=1 ! "
     "video/x-raw,format=NV12,width=1280,height=720,framerate=90/1 ! "
 
     "tee name=t "
