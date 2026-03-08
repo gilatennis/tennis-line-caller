@@ -1,0 +1,45 @@
+# Model configuration for inference
+# Tennis Ball Detection - YOLOv11s
+
+# Model metadata
+model:
+  name: tennis_ball_nearside_yolov11s
+  architecture: yolo11s
+  task: detect
+  version: "1.0.0"
+  source: /projects/tennis-analytics/runs/tennis_ball/tennis_ball_nearside_yolov11s
+
+# Input specifications
+input:
+  width: 1280
+  height: 1280
+  channels: 3
+  format: RGB
+
+# Class definitions
+classes:
+  - name: tennis-ball
+    id: 0
+
+# Inference parameters (tunable per deployment)
+inference:
+  confidence_threshold: 0.5  # Minimum confidence to consider a detection
+  iou_threshold: 0.7         # IoU threshold for NMS
+  max_detections: 300        # Maximum detections per image
+  
+# Hardware configuration
+hardware:
+  preferred_device: cuda     # cuda, cpu, or mps (for Apple Silicon)
+  half_precision: false      # Use FP16 for faster inference
+
+# Training metadata (for reference)
+training:
+  epochs: 200
+  dataset: yolo-tennis-ball-dataset-nearside
+  pretrained: true
+  base_model: yolo11s.pt
+  
+# Performance metrics (last epoch)
+metrics:
+  map50: 0.751
+  map50_95: 0.378

@@ -8,8 +8,8 @@ GstElement* streaming_init(const char *host, int port) {
 
     // Raspberry Pi Camera module ov9281
     // ae-enable=false: disable auto-exposure for consistent manual control
-    // exposure-time=2000: 2000us (1/500s) -- short enough to freeze tennis ball motion
-    // analogue-gain=15: compensate for short exposure in indoor lighting
+    // exposure-time=1500: 1500us (1/667s) -- short enough to freeze tennis ball motion
+    // analogue-gain: increase to brighten image (compensate for short exposure)
     "libcamerasrc awb-enable=false ae-enable=false exposure-time=1500 analogue-gain=1 ! "
     "video/x-raw,format=NV12,width=1280,height=720,framerate=90/1 ! "
 

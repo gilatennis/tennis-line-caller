@@ -21,13 +21,12 @@ Controls:
   c - Toggle recording
 """
 
-import os
+# import os
 # os.environ['QT_QPA_PLATFORM'] = 'xcb'  # Force X11 backend to avoid Wayland issues
 
 import sys
 import signal
 import time
-import threading #FIXME: not used
 from typing import Optional
 
 from camera_discovery import CameraDiscovery, CameraInfo

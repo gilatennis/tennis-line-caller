@@ -21,22 +21,27 @@ Resolution   : 1280×720
 Frame rate   : 90 fps
 Pixel format : NV12
 AWB          : Disabled
-Exposure     : 2000 us (1/500s), manual
-Gain         : 15x analogue
+Exposure     : 1500 us (1/667s), manual
+Gain         : 1x analogue
 
 Rationale:
 - 720p provides sufficient spatial detail for ball + line
 - 90 fps balances temporal resolution with Pi CPU encoding capacity
 - NV12 is native ISP output (zero-copy friendly)
 - Disabling AWB removes temporal buffering
-- Manual exposure (1/500s) freezes tennis ball motion; global shutter
+- Manual exposure (1/667s) freezes tennis ball motion; global shutter
   eliminates rolling shutter distortion but does NOT eliminate motion blur
+- Short exposure time minimizes motion blur; adjust `analogue-gain` to compensate for brightness
+
+> **Note:** These values are based on current experiments. Further testing may lead to adjustments,
+> or parameters may need to be dynamic depending on court lighting conditions (indoor vs outdoor,
+> time of day, artificial lighting variations).
 
 ---
 
 ### Raspberry Pi GStreamer Pipeline (Reference)
 ```sh
-libcamerasrc awb-enable=false ae-enable=false exposure-time=2000 analogue-gain=15 !
+libcamerasrc awb-enable=false ae-enable=false exposure-time=1500 analogue-gain=1 !
 video/x-raw,format=NV12,width=1280,height=720,framerate=90/1 !
 tee name=t
 
