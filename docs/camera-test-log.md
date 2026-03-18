@@ -14,8 +14,8 @@ Record of camera testing experiments and results.
 
 | Date | Camera(s) | Position Tested | FOV | Notes |
 |------|-----------|-----------------|-----|-------|
-| - | 2, 3 (NET_NEAR_LEFT, NET_NEAR_RIGHT) | 1.45m outside baseline (X), 11cm from net (Z) | 90 | Required position to capture video, but interferes with play |
-| - | 2, 3 (NET_NEAR_LEFT, NET_NEAR_RIGHT) | Net post (1.05m outside baseline) | 90 | Net post is 1.05m from baseline - doesn't interfere with play but FOV needs to be increased |
+| - | 2, 3 (NET_NEAR_LEFT, NET_NEAR_RIGHT) | 1.45m outside baseline (X), 11cm from net (Z), 1m height | 90 | Required position to capture video, but interferes with play |
+| - | 2, 3 (NET_NEAR_LEFT, NET_NEAR_RIGHT) | At Net post (1.05m outside baseline), 1m height | 90 | Net post is 1.05m from baseline - doesn't interfere with play but FOV needs to be increased (how much fov need to be tested in godot simulation) |
 
 ## Detailed Notes
 
