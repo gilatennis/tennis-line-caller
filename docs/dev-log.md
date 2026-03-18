@@ -140,3 +140,60 @@ Tested model on recorded videos with various confidence thresholds.
 - Training Source: `/projects/tennis-analytics/runs/tennis_ball/tennis_ball_nearside_yolov11s`
 
 ---
+
+## 2026-03-18: Dataset Pipeline for Model Retraining
+
+### Context
+
+Decided to retrain the ball detection model from scratch using footage from the new **global shutter high-speed cameras** (90fps, monochrome). The existing model was trained on phone camera images where the ball appears as a motion blur — the new cameras capture a sharp, round ball in every frame, creating a domain shift that justifies full retraining rather than fine-tuning.
+
+Full retraining plan: `docs/ball-detection-retraining-plan.md`
+
+### Dataset Pipeline — Completed
+
+Three scripts created to build the labeling dataset:
+
+**`models/ball_detection/scripts/extract_frames.py`**
+- Extracts frames from all MP4s in `recordings/2026-02-23/` (2 sessions × 3 cameras = 6 videos)
+- Samples every 5th frame
+- Outputs to `datasets/raw_frames/<camera_position>/`
+- 12,021 total frames extracted across all cameras
+
+**`models/ball_detection/scripts/serve_frames.py`**
+- Serves `datasets/raw_frames/` over HTTP on port 9000
+- Required so Label Studio (localhost:8080) can reference images by URL
+
+**`models/ball_detection/scripts/upload_to_labelstudio.py`**
+- Creates a Label Studio project via API
+- Builds a JSON task list from all frame URLs (`http://localhost:9000/<camera>/<frame>.jpg`)
+- Imports all tasks in a single API call to `POST /api/projects/{id}/import`
+
+### Next Steps
+
+#### 1. Auto-Annotation with Existing YOLO Model
+
+Rather than labeling all 12,021 frames from scratch, use the existing `best.pt` model to generate initial bounding box predictions, then have a human verify and correct them in Label Studio.
+
+**Script to create:** `models/ball_detection/scripts/auto_annotate.py`
+
+- Run `best.pt` inference over all frames in `datasets/raw_frames/`
+- For each detection above a low confidence threshold (e.g. 0.3), write a pre-annotation
+- Upload predictions to Label Studio as pre-annotations via `POST /api/tasks/{id}/annotations/`
+- Human reviews each frame: accept correct boxes, fix wrong ones, add missed balls, delete false positives
+
+This should significantly reduce labeling time — frames where the model is correct need only a quick confirm.
+
+#### 2. Image Preprocessing to Improve Ball Visibility
+
+The existing model may struggle to auto-annotate because the new camera footage looks different from its training data. Preprocessing frames before running inference (and potentially before training) could help the ball stand out more.
+
+**Script to create:** `models/ball_detection/scripts/preprocess_frames.py`
+
+Candidate techniques to evaluate (camera is monochrome):
+- **Contrast enhancement (CLAHE)** — improves local contrast, makes ball stand out against court surface
+- **Sharpening** — reinforces the ball edge since global shutter captures it cleanly
+- **Background subtraction** — subtract a static court background frame to isolate moving objects (ball, players)
+
+Key question: whether to apply preprocessing only at inference time (for auto-annotation) or also bake it into training images. If baked into training, inference must also apply the same preprocessing — keep consistent.
+
+---

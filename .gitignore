@@ -45,3 +45,6 @@ outputs/
 recordings/
 
 .cache/
+.env
+
+models/ball_detection/datasets/*
