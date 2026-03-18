@@ -36,6 +36,7 @@ class StreamReceiver:
     self.frame_callback = frame_callback
     self.frame_queue: queue.Queue = queue.Queue(maxsize=5)
     self.is_running = False
+    self._pipeline_running = False
     self.pipeline: Optional[Gst.Pipeline] = None
     self.appsink: Optional[GstApp.AppSink] = None
     self._pipeline_thread: Optional[threading.Thread] = None
@@ -135,9 +136,9 @@ class StreamReceiver:
       return Gst.FlowReturn.ERROR
   
   def _run_pipeline(self) -> None:
-    assert self.pipeline is not None
-
     """Run the GStreamer pipeline in a separate thread."""
+
+    assert self.pipeline is not None
     self.pipeline.set_state(Gst.State.PLAYING)
     
     # Get bus for error handling (without GLib main loop to avoid Qt conflicts)

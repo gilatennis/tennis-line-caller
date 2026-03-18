@@ -163,15 +163,9 @@ otool -L $(python -c "import gi; print(gi._gi.__file__)") | grep ffi
 # Should show: /opt/homebrew/opt/libffi/lib/libffi.8.dylib
 ```
 
-### Window is unresponsive
-If the display window freezes or doesn't respond:
-1. Click on the window to ensure it has focus
-2. Try pressing 'q' to quit gracefully
-3. If still stuck, use Ctrl+C in the terminal or `kill -9 <pid>` to force quit
-
 ## Future Enhancements
 
-- [ ] Record streams to files for ML dataset creation
+- [x] Record streams to files for ML dataset creation
 - [ ] Real-time line calling inference on frames
 - [ ] Automatic camera enrollment/pairing
 - [ ] Configurable stream quality/bitrate

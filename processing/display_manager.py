@@ -60,7 +60,7 @@ class DisplayManager:
     try:
       cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
       cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 0)
-    except:
+    except Exception:
       pass
     self.is_running = True
     print(f"Display window created: {self.window_name}")
@@ -109,8 +109,9 @@ class DisplayManager:
       f"(cell: {self.cell_width}x{self.cell_height})")
   
   def _create_placeholder(self, camera_id: int, position: str) -> np.ndarray:
-    assert self._placeholder is not None
     """Create placeholder image for offline camera."""
+
+    assert self._placeholder is not None
     img = self._placeholder.copy()
     
     # Add text

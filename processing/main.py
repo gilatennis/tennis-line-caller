@@ -95,10 +95,10 @@ class ProcessingProgram:
     print("\n" + "="*60 + "\n")
   
   def discover_cameras(self) -> None:
-    assert self.discovery is not None
-
     """Perform camera discovery."""
     print("\n--- Discovering cameras ---")
+
+    assert self.discovery is not None
     self.available_cameras = self.discovery.discover()
     
     if self.show_discovery_status:
