@@ -232,6 +232,12 @@ def main():
         help="Title for the Label Studio project"
     )
     parser.add_argument(
+        "--file-server-host",
+        type=str,
+        default="192.168.18.46",
+        help="Host for image URLs (default: 192.168.18.46)"
+    )
+    parser.add_argument(
         "--file-server-port",
         type=int,
         default=9000,
@@ -288,7 +294,7 @@ def main():
         
         # Build tasks JSON
         print("\nBuilding task list from extracted frames...")
-        tasks = build_tasks_json(frames_dir, args.file_server_port)
+        tasks = build_tasks_json(frames_dir, args.file_server_port, args.file_server_host)
         print(f"Found {len(tasks)} frames to upload")
         
         if len(tasks) == 0:
