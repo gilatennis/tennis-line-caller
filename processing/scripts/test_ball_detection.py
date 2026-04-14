@@ -6,20 +6,26 @@ CLI tool to test tennis ball detection on video files.
 Loads video, runs YOLO detection, displays results with navigation controls.
 
 Usage:
+  # Interactive (step frame by frame)
   python test_ball_detection.py <video_path> [options]
 
-Controls:
+  # Playback (continuous, optionally save annotated video)
+  python test_ball_detection.py <video_path> --mode playback --output out.mp4
+
+Controls (interactive mode):
   .           Next frame
   ,           Previous frame
   q / ESC     Quit
   r           Re-run detection on current frame
 
 Example:
-  python scripts/test_ball_detection.py ../recordings/2026-02-23/13-06-41/camera_0_BASELINE_NEAR.mp4
+  python scripts/test_ball_detection.py ../recordings/2026-02-23/13-06-41/camera_0_BASELINE_NEAR.mp4 \
+    --model models/ball_detection/weights/best.pt --imgsz 1280
 """
 
 import argparse
 import sys
+import time
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional
 import cv2
@@ -64,36 +70,75 @@ def parse_args() -> argparse.Namespace:
     default=None,
     help="Device for inference: cuda, cpu, or mps (default: auto)"
   )
+  parser.add_argument(
+    "--imgsz",
+    type=int,
+    default=1280,
+    help="Inference image size (default: 1280 to match training — critical for small-ball recall)"
+  )
+  parser.add_argument(
+    "--mode",
+    type=str,
+    choices=["interactive", "playback"],
+    default="interactive",
+    help="interactive: step frame-by-frame; playback: continuous playback (default: interactive)"
+  )
+  parser.add_argument(
+    "--output",
+    type=str,
+    default=None,
+    help="Path to save annotated video (playback mode only). E.g. out.mp4"
+  )
+  parser.add_argument(
+    "--start-frame",
+    type=int,
+    default=0,
+    help="Frame index to start at (default: 0)"
+  )
+  parser.add_argument(
+    "--max-frames",
+    type=int,
+    default=None,
+    help="Max frames to process (default: all)"
+  )
   return parser.parse_args()
 
 
 class BallDetector:
   """Simple YOLO-based tennis ball detector with caching."""
   
-  def __init__(self, model_path: str, conf: float, iou: float, device: Optional[str] = None):
+  def __init__(self, model_path: str, conf: float, iou: float, imgsz: int = 1280, device: Optional[str] = None):
     """
     Initialize detector.
-    
+
     Args:
       model_path: Path to YOLO weights
       conf: Confidence threshold
       iou: IoU threshold for NMS
+      imgsz: Inference image size
       device: Inference device (cuda/cpu/mps)
     """
     self.conf = conf
     self.iou = iou
-    
+    self.imgsz = imgsz
+
+    # Resolve device
+    if device:
+      self.device = device
+    elif torch.cuda.is_available():
+      self.device = "cuda"
+    else:
+      self.device = "cpu"
+
     # Load model
     print(f"Loading model from {model_path}...")
     self.model = YOLO(model_path)
-    if torch.cuda.is_available():
-      self.device = device or "cuda" if torch.cuda.is_available() else "cpu"
-      self.model = self.model.to(self.device)
-    print(f"Model loaded. Using device: {self.device}")
-    
+    self.model.to(self.device)
+    print(f"Model loaded. Using device: {self.device}, imgsz: {self.imgsz}")
+
     # Simple cache: frame_idx -> detections
     self._cache: Dict[int, List[Tuple[float, float, float, float, float]]] = {}
-  
+
   def detect(self, frame: np.ndarray, frame_idx: int, force: bool = False) -> List[Tuple[float, float, float, float, float]]:
     """
     Run detection on frame.
@@ -111,7 +156,10 @@ class BallDetector:
       return self._cache[frame_idx]
     
     # Run inference
-    results = self.model(frame, conf=self.conf, iou=self.iou, device=self.device, verbose=False)
+    results = self.model(
+      frame, conf=self.conf, iou=self.iou, imgsz=self.imgsz,
+      device=self.device, verbose=False,
+    )
     
     # Extract detections
     detections = []
@@ -224,6 +272,84 @@ def draw_overlay(frame: np.ndarray, frame_idx: int, total_frames: int, num_detec
   return frame
 
 
+def run_playback(
+  cap: cv2.VideoCapture,
+  detector: "BallDetector",
+  start_frame: int,
+  end_frame: int,
+  fps: float,
+  width: int,
+  height: int,
+  output_path: Optional[str],
+) -> None:
+  """Continuous playback with optional annotated video output."""
+  writer = None
+  if output_path:
+    out_path = Path(output_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(str(out_path), fourcc, fps, (width, height))
+    if not writer.isOpened():
+      raise RuntimeError(f"Could not open video writer for {out_path}")
+    print(f"Writing annotated video to: {out_path}")
+
+  window_name = "Tennis Ball Detection (playback) - Press 'q' to quit"
+  cv2.namedWindow(window_name, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)
+
+  cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
+
+  total = end_frame - start_frame
+  processed = 0
+  frames_with_ball = 0
+  total_detections = 0
+  t_start = time.perf_counter()
+
+  print(f"\nPlayback: frames {start_frame}..{end_frame - 1} ({total} frames)")
+
+  for frame_idx in range(start_frame, end_frame):
+    ret, frame = cap.read()
+    if not ret:
+      print(f"Stream ended at frame {frame_idx}")
+      break
+
+    detections = detector.detect(frame, frame_idx)
+    annotated = draw_detections(frame, detections)
+    annotated = draw_overlay(annotated, frame_idx, end_frame, len(detections))
+
+    if writer is not None:
+      writer.write(annotated)
+
+    cv2.imshow(window_name, annotated)
+
+    processed += 1
+    total_detections += len(detections)
+    if detections:
+      frames_with_ball += 1
+
+    # 1ms wait: playback runs at inference speed, not native fps
+    key = cv2.waitKey(1) & 0xFF
+    if key == ord('q') or key == 27:
+      print("\nInterrupted by user")
+      break
+
+  elapsed = time.perf_counter() - t_start
+  inference_fps = processed / elapsed if elapsed > 0 else 0.0
+
+  if writer is not None:
+    writer.release()
+  cv2.destroyAllWindows()
+
+  print("\n" + "=" * 50)
+  print("PLAYBACK STATS")
+  print("=" * 50)
+  print(f"  Frames processed   : {processed}")
+  print(f"  Elapsed            : {elapsed:.1f}s")
+  print(f"  Inference FPS      : {inference_fps:.1f}")
+  print(f"  Frames with ball   : {frames_with_ball} ({frames_with_ball / max(processed, 1) * 100:.1f}%)")
+  print(f"  Total detections   : {total_detections}")
+  print(f"  Avg det / frame    : {total_detections / max(processed, 1):.2f}")
+
+
 def main():
   """Main function."""
   args = parse_args()
@@ -265,18 +391,27 @@ def main():
   print(f"Video info: {width}x{height} @ {fps:.1f}fps, {total_frames} frames")
   
   # Initialize detector
-  detector = BallDetector(str(model_path), args.conf, args.iou, args.device)
-  
+  detector = BallDetector(str(model_path), args.conf, args.iou, args.imgsz, args.device)
+
+  # Clamp frame range
+  start_frame = max(0, min(args.start_frame, total_frames - 1))
+  end_frame = total_frames if args.max_frames is None else min(total_frames, start_frame + args.max_frames)
+
+  if args.mode == "playback":
+    run_playback(cap, detector, start_frame, end_frame, fps, width, height, args.output)
+    cap.release()
+    return
+
   # Initialize display
   window_name = "Tennis Ball Detection - Press 'q' to quit"
   cv2.namedWindow(window_name, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)
-  
+
   # State
-  current_frame = 0
-  
-  print("\nStarting playback...")
+  current_frame = start_frame
+
+  print("\nStarting interactive mode...")
   print("Controls: '.' = next, ',' = prev, 'r' = re-detect, 'q' = quit")
-  
+
   while True:
     # Seek to current frame
     cap.set(cv2.CAP_PROP_POS_FRAMES, current_frame)

@@ -16,6 +16,7 @@ import argparse
 import sys
 from pathlib import Path
 from typing import Optional
+from pprint import pprint
 
 import requests
 
@@ -41,7 +42,7 @@ def fetch_all_tasks(api_token: str, project_id: int, label_studio_url: str) -> l
         response = requests.get(
             f"{label_studio_url}/api/tasks",
             headers=headers,
-            params={"project": project_id, "page": page, "page_size": page_size},
+            params={"project": project_id, "page": page, "page_size": page_size, "fields": "all"},
         )
         response.raise_for_status()
         data = response.json()
@@ -83,22 +84,32 @@ def main() -> int:
     completed = [t for t in tasks if t.get("is_labeled")]
     remaining = total - len(completed)
 
-    # Count completed tasks by camera
+    # Count bounding boxes across all completed tasks
+    total_bounding_boxes = 0
+    completed_without_annotations = 0
+    no_annotation_by_camera = {}
     camera_counts = {}
     for t in completed:
         camera = t.get("data", {}).get("camera", "unknown")
-        camera_counts[camera] = camera_counts.get(camera, 0) + 1
-
-    # Count completed tasks without annotations
-    completed_without_annotations = len([t for t in completed if not t.get("annotations", [])])
+        annotations = t.get("annotations", [])
+        task_boxes = sum(len(a.get("result", [])) for a in annotations)
+        total_bounding_boxes += task_boxes
+        if task_boxes == 0:
+            completed_without_annotations += 1
+            no_annotation_by_camera[camera] = no_annotation_by_camera.get(camera, 0) + 1
+        else:
+            camera_counts[camera] = camera_counts.get(camera, 0) + 1
 
     print(f"Project {args.project_id} — annotation progress")
     print(f"  Total     : {total}")
     print(f"  Completed : {len(completed)}  ({len(completed) / total * 100:.1f}%)" if total else "  Completed : 0")
     print(f"  Remaining : {remaining}")
 
+    print(f"  Bounding boxes: {total_bounding_boxes}")
     if completed_without_annotations:
         print(f"  Completed (no annotations): {completed_without_annotations}")
+        for camera in sorted(no_annotation_by_camera.keys()):
+            print(f"    {camera}: {no_annotation_by_camera[camera]}")
 
     if camera_counts:
         print()

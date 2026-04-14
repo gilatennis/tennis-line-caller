@@ -1,0 +1,9 @@
+Metadata-Version: 2.4
+Name: tennis-line-caller
+Version: 0.1.0
+Summary: Tennis line calling system with ball detection
+Requires-Python: >=3.9
+Requires-Dist: opencv-python>=4.8.0
+Requires-Dist: requests>=2.28.0
+Requires-Dist: ultralytics>=8.0.0
+Requires-Dist: torch>=2.0.0

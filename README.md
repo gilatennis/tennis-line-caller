@@ -1,4 +1,5 @@
 # Installing Dependencies on Raspberry Pi
+
 ```bash
 # to build c binary
 $ sudo apt install cmake ninja-build pkgconf clang
@@ -16,33 +17,35 @@ $ sudo apt install -y \
   libcjson1 libcjson-dev
 ```
 
+## Building on Raspberry Pi
 
-# Building on Raspberry Pi
 build in the ./cameras/build directory using Ninja build system
 
 ```bash
-$ cmake -S ./cameras -B ./cameras/build -G Ninja
+cmake -S ./cameras -B ./cameras/build -G Ninja
 ```
 
 make clangd see compile_commands.json
 
 ```bash
-$ ln -sf ./cameras/build/compile_commands.json compile_commands.json
+ln -sf ./cameras/build/compile_commands.json compile_commands.json
 ```
 
 compile the program in the build directory
+
 ```bash
-$ cmake --build ./cameras/build
+cmake --build ./cameras/build
 ```
 
-# Raspberry Pi Setup
+## Raspberry Pi Setup
 
-## Wifi :
+### Wifi
+
 Use the following repository to easily setup wifi on a headless raspberry pi board
-https://github.com/Woody4618/raspberrypi-bookworm-headless-wifi-setup
+<https://github.com/Woody4618/raspberrypi-bookworm-headless-wifi-setup>
 
+### Static IP Assignment
 
-## Static IP Assignment:
 ```sh
 # "tennis-line-caller is technically the connection profile,
 # almost always the name of the wifi connection"
@@ -53,8 +56,7 @@ $ sudo nmcli connection modify "tennis-line-caller" \
   ipv4.dns "192.168.0.1 8.8.8.8"
 ```
 
-
-# TODOs
+## TODOs
 
 - [x] camera program loop
   - [x] idle
@@ -84,4 +86,3 @@ $ sudo nmcli connection modify "tennis-line-caller" \
   - [ ] auto-discover + enrollment (pairing)
   - [ ] automatic ID and PORT assignment
   - [ ] static IP assignment
-
