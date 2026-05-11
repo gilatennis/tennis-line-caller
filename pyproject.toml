@@ -26,3 +26,6 @@ packages = ["models", "models.ball_detection", "models.ball_detection.scripts"]
 venvPath = "/home/kevin/.pyenv/versions/"
 venv = "tennis-analysis-env"
 pythonVersion = "3.11"
+
+[tool.ruff]
+indent-width = 2

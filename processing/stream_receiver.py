@@ -2,8 +2,9 @@
 
 from abc import ABC, abstractmethod
 import gi
-gi.require_version('Gst', '1.0')
-gi.require_version('GstApp', '1.0')
+
+gi.require_version("Gst", "1.0")
+gi.require_version("GstApp", "1.0")
 from gi.repository import Gst, GstApp
 import cv2
 import numpy as np
@@ -18,6 +19,7 @@ from camera_discovery import CameraInfo
 @dataclass
 class Frame:
   """Represents a video frame."""
+
   camera_id: int
   data: np.ndarray
   timestamp: float
@@ -26,8 +28,9 @@ class Frame:
 class StreamReceiver(ABC):
   """Abstract base for stream receivers."""
 
-  def __init__(self, camera: CameraInfo,
-        frame_callback: Optional[Callable[[Frame], None]] = None):
+  def __init__(
+    self, camera: CameraInfo, frame_callback: Optional[Callable[[Frame], None]] = None
+  ):
     self.camera = camera
     self.frame_callback = frame_callback
     self.frame_queue: queue.Queue = queue.Queue(maxsize=5)
@@ -35,12 +38,10 @@ class StreamReceiver(ABC):
     self._frame_count = 0
 
   @abstractmethod
-  def start(self) -> None:
-    ...
+  def start(self) -> None: ...
 
   @abstractmethod
-  def stop(self) -> None:
-    ...
+  def stop(self) -> None: ...
 
   def get_frame(self, timeout: float = 0.1) -> Optional[Frame]:
     """Get the latest frame from the queue."""
@@ -66,8 +67,9 @@ class StreamReceiver(ABC):
 class CameraStreamReceiver(StreamReceiver):
   """Receives RTP/H264 stream from a single camera using GStreamer."""
 
-  def __init__(self, camera: CameraInfo,
-        frame_callback: Optional[Callable[[Frame], None]] = None):
+  def __init__(
+    self, camera: CameraInfo, frame_callback: Optional[Callable[[Frame], None]] = None
+  ):
     super().__init__(camera, frame_callback)
     self.pipeline: Optional[Gst.Pipeline] = None
     self.appsink: Optional[GstApp.AppSink] = None
@@ -132,7 +134,7 @@ class CameraStreamReceiver(StreamReceiver):
         frame = Frame(
           camera_id=self.camera.id,
           data=frame_data.copy(),
-          timestamp=Gst.CLOCK_TIME_NONE
+          timestamp=Gst.CLOCK_TIME_NONE,
         )
 
         try:
@@ -167,8 +169,9 @@ class CameraStreamReceiver(StreamReceiver):
     self._pipeline_running = True
 
     while self._pipeline_running and self.is_running:
-      msg = bus.timed_pop_filtered(100 * Gst.MSECOND,
-        Gst.MessageType.ERROR | Gst.MessageType.EOS)
+      msg = bus.timed_pop_filtered(
+        100 * Gst.MSECOND, Gst.MessageType.ERROR | Gst.MessageType.EOS
+      )
       if msg:
         if msg.type == Gst.MessageType.ERROR:
           err, debug = msg.parse_error()
@@ -187,8 +190,10 @@ class CameraStreamReceiver(StreamReceiver):
     self._pipeline_thread = threading.Thread(target=self._run_pipeline, daemon=True)
     self._pipeline_thread.start()
 
-    print(f"Started stream receiver for Camera {self.camera.id} "
-      f"(port {self.camera.stream_port})")
+    print(
+      f"Started stream receiver for Camera {self.camera.id} "
+      f"(port {self.camera.stream_port})"
+    )
 
   def stop(self) -> None:
     """Stop receiving stream."""
@@ -210,15 +215,21 @@ class CameraStreamReceiver(StreamReceiver):
       except queue.Empty:
         break
 
-    print(f"Stopped stream receiver for Camera {self.camera.id} "
-      f"(received {self._frame_count} frames)")
+    print(
+      f"Stopped stream receiver for Camera {self.camera.id} "
+      f"(received {self._frame_count} frames)"
+    )
 
 
 class VideoFileStreamReceiver(StreamReceiver):
   """Reads video file and pushes frames at real-time rate."""
 
-  def __init__(self, camera: CameraInfo, video_path: str,
-        frame_callback: Optional[Callable[[Frame], None]] = None):
+  def __init__(
+    self,
+    camera: CameraInfo,
+    video_path: str,
+    frame_callback: Optional[Callable[[Frame], None]] = None,
+  ):
     super().__init__(camera, frame_callback)
     self.video_path = video_path
     self.cap: Optional[cv2.VideoCapture] = cv2.VideoCapture(video_path)
@@ -235,22 +246,23 @@ class VideoFileStreamReceiver(StreamReceiver):
     self.is_running = True
     self._pipeline_thread = threading.Thread(target=self._run_loop, daemon=True)
     self._pipeline_thread.start()
-    print(f"Started VideoFileStreamReceiver for Camera {self.camera.id} "
-      f"({self.video_path}) @ {self.fps:.1f}fps")
+    print(
+      f"Started VideoFileStreamReceiver for Camera {self.camera.id} "
+      f"({self.video_path}) @ {self.fps:.1f}fps"
+    )
 
   def _run_loop(self) -> None:
     """Thread: read frames at video FPS."""
     while self.is_running:
-      if self.cap is None: continue
+      if self.cap is None:
+        continue
       ret, frame = self.cap.read()
       if not ret:
         print(f"VideoFileStreamReceiver: end of video for Camera {self.camera.id}")
         break
 
       frame_obj = Frame(
-        camera_id=self.camera.id,
-        data=frame.copy(),
-        timestamp=time.monotonic()
+        camera_id=self.camera.id, data=frame.copy(), timestamp=time.monotonic()
       )
 
       try:
@@ -282,8 +294,10 @@ class VideoFileStreamReceiver(StreamReceiver):
         self.frame_queue.get_nowait()
       except queue.Empty:
         break
-    print(f"Stopped VideoFileStreamReceiver for Camera {self.camera.id} "
-      f"(played {self._frame_count} frames)")
+    print(
+      f"Stopped VideoFileStreamReceiver for Camera {self.camera.id} "
+      f"(played {self._frame_count} frames)"
+    )
 
 
 class MultiStreamReceiver:
@@ -366,9 +380,13 @@ if __name__ == "__main__":
     while time.time() - start_time < 5:
       receivers.update_frames()
       frames = receivers.get_all_frames()
-      print(f"\rFrames received: " +
-        " | ".join([f"Cam{k}: {'✓' if v is not None else '✗'}"
-              for k, v in frames.items()]), end="")
+      print(
+        f"\rFrames received: "
+        + " | ".join(
+          [f"Cam{k}: {'✓' if v is not None else '✗'}" for k, v in frames.items()]
+        ),
+        end="",
+      )
       time.sleep(0.1)
 
     print("\n\nStopping receivers...")

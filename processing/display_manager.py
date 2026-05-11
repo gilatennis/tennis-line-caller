@@ -10,8 +10,12 @@ from camera_discovery import CameraInfo
 class DisplayManager(ABC):
   """Abstract base for display managers."""
 
-  def __init__(self, window_name: str = "Tennis Line Caller",
-        target_width: int = 1920, target_height: int = 1080):
+  def __init__(
+    self,
+    window_name: str = "Tennis Line Caller",
+    target_width: int = 1920,
+    target_height: int = 1080,
+  ):
     self.window_name = window_name
     self.target_width = target_width
     self.target_height = target_height
@@ -81,8 +85,10 @@ class DisplayManager(ABC):
 
     self._placeholder = np.zeros((self.cell_height, self.cell_width, 3), dtype=np.uint8)
 
-    print(f"Display grid: {self.grid_rows}x{self.grid_cols} "
-      f"(cell: {self.cell_width}x{self.cell_height})")
+    print(
+      f"Display grid: {self.grid_rows}x{self.grid_cols} "
+      f"(cell: {self.cell_width}x{self.cell_height})"
+    )
 
   def set_recording_state(self, is_recording: bool) -> None:
     """Update recording state for UI indicator."""
@@ -99,10 +105,14 @@ class DisplayManager(ABC):
       color = self.offline_color if i == 2 else self.text_color
       font_scale = 0.7 if i < 2 else 1.0
       thickness = 2
-      (text_width, _), _ = cv2.getTextSize(line, cv2.FONT_HERSHEY_SIMPLEX, font_scale, thickness)
+      (text_width, _), _ = cv2.getTextSize(
+        line, cv2.FONT_HERSHEY_SIMPLEX, font_scale, thickness
+      )
       x = (self.cell_width - text_width) // 2
       y = y_offset + i * 40
-      cv2.putText(img, line, (x, y), cv2.FONT_HERSHEY_SIMPLEX, font_scale, color, thickness)
+      cv2.putText(
+        img, line, (x, y), cv2.FONT_HERSHEY_SIMPLEX, font_scale, color, thickness
+      )
 
     return img
 
@@ -115,11 +125,12 @@ class DisplayManager(ABC):
     result = np.zeros((self.cell_height, self.cell_width, 3), dtype=np.uint8)
     y_off = (self.cell_height - new_h) // 2
     x_off = (self.cell_width - new_w) // 2
-    result[y_off:y_off+new_h, x_off:x_off+new_w] = resized
+    result[y_off : y_off + new_h, x_off : x_off + new_w] = resized
     return result
 
-  def _add_overlay(self, frame: np.ndarray, camera: CameraInfo,
-          is_streaming: bool) -> np.ndarray:
+  def _add_overlay(
+    self, frame: np.ndarray, camera: CameraInfo, is_streaming: bool
+  ) -> np.ndarray:
     overlay = frame.copy()
     cv2.rectangle(overlay, (0, 0), (self.cell_width, 35), self.bg_color, -1)
     cv2.addWeighted(overlay, 0.7, frame, 0.3, 0, frame)
@@ -127,7 +138,9 @@ class DisplayManager(ABC):
     status_text = "LIVE" if is_streaming else "WAITING"
     status_color = self.online_color if is_streaming else (0, 165, 255)  # noqa: F841
     text = f"Camera {camera.id} - {camera.position} [{status_text}]"
-    cv2.putText(frame, text, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, self.text_color, 2)
+    cv2.putText(
+      frame, text, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, self.text_color, 2
+    )
     return frame
 
   def _draw_recording_indicator(self, grid: np.ndarray, elapsed: float) -> None:
@@ -138,28 +151,39 @@ class DisplayManager(ABC):
     seconds = int(elapsed) % 60
     rec_text = f"REC {minutes:02d}:{seconds:02d}"
 
-    (text_width, text_height), _ = cv2.getTextSize(rec_text, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+    (text_width, text_height), _ = cv2.getTextSize(
+      rec_text, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2
+    )
     x = self.target_width - text_width - 50
     y = 35
 
-    cv2.rectangle(grid, (x - 30, y - text_height - 10),
-            (x + text_width + 10, y + 10), (0, 0, 0), -1)
+    cv2.rectangle(
+      grid, (x - 30, y - text_height - 10), (x + text_width + 10, y + 10), (0, 0, 0), -1
+    )
     if show_dot:
       cv2.circle(grid, (x - 15, y - text_height // 2), 8, (0, 0, 255), -1)
     cv2.putText(grid, rec_text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
 
   def _show_focus_for_keyboard_hint(self, grid: np.ndarray) -> None:
     hint_text = "CLICK WINDOW FOR KEYBOARD FOCUS"
-    (text_width, text_height), _ = cv2.getTextSize(hint_text, cv2.FONT_HERSHEY_SIMPLEX, 1.0, 2)
+    (text_width, text_height), _ = cv2.getTextSize(
+      hint_text, cv2.FONT_HERSHEY_SIMPLEX, 1.0, 2
+    )
     x = (self.target_width - text_width) // 2
     y = self.target_height - 50
-    cv2.rectangle(grid, (x - 10, y - text_height - 10),
-            (x + text_width + 10, y + 10), (0, 0, 0), -1)
-    cv2.putText(grid, hint_text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
+    cv2.rectangle(
+      grid, (x - 10, y - text_height - 10), (x + text_width + 10, y + 10), (0, 0, 0), -1
+    )
+    cv2.putText(
+      grid, hint_text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2
+    )
     self._frame_count += 1
 
-  def render(self, frames: Dict[int, Optional[np.ndarray]],
-        recording_elapsed: Optional[float] = None) -> np.ndarray:
+  def render(
+    self,
+    frames: Dict[int, Optional[np.ndarray]],
+    recording_elapsed: Optional[float] = None,
+  ) -> np.ndarray:
     """Render all frames into a BGR grid image (shared by all backends)."""
     grid = np.zeros((self.target_height, self.target_width, 3), dtype=np.uint8)
 
@@ -172,12 +196,17 @@ class DisplayManager(ABC):
       else:
         cell_image = self._create_placeholder(camera_id, camera.position)
 
-      if cell_image.shape[0] != self.cell_height or cell_image.shape[1] != self.cell_width:
+      if (
+        cell_image.shape[0] != self.cell_height
+        or cell_image.shape[1] != self.cell_width
+      ):
         cell_image = cv2.resize(cell_image, (self.cell_width, self.cell_height))
 
       y_start = row * self.cell_height
       x_start = col * self.cell_width
-      grid[y_start:y_start+self.cell_height, x_start:x_start+self.cell_width] = cell_image
+      grid[
+        y_start : y_start + self.cell_height, x_start : x_start + self.cell_width
+      ] = cell_image
 
     for row in range(1, self.grid_rows):
       y = row * self.cell_height
@@ -194,8 +223,11 @@ class DisplayManager(ABC):
 
     return grid
 
-  def show(self, frames: Dict[int, Optional[np.ndarray]],
-       recording_elapsed: Optional[float] = None) -> int:
+  def show(
+    self,
+    frames: Dict[int, Optional[np.ndarray]],
+    recording_elapsed: Optional[float] = None,
+  ) -> int:
     """Render and display frames. Returns key code (255 = no key)."""
     grid = self.render(frames, recording_elapsed=recording_elapsed)
     return self._display_grid(grid)
@@ -237,6 +269,7 @@ class PygameDisplayManager(DisplayManager):
 
   def __init__(self, *args, **kwargs):
     import pygame
+
     self._pygame = pygame
     self._screen = None
     super().__init__(*args, **kwargs)
@@ -255,7 +288,7 @@ class PygameDisplayManager(DisplayManager):
     # BGR (cv2) → RGB (pygame)
     rgb = cv2.cvtColor(grid, cv2.COLOR_BGR2RGB)
     surface = self._pygame.image.frombuffer(
-      rgb.tobytes(), (rgb.shape[1], rgb.shape[0]), 'RGB'
+      rgb.tobytes(), (rgb.shape[1], rgb.shape[0]), "RGB"
     )
     self._screen.blit(surface, (0, 0))
     self._pygame.display.flip()
@@ -263,7 +296,7 @@ class PygameDisplayManager(DisplayManager):
     key = 255
     for event in self._pygame.event.get():
       if event.type == self._pygame.QUIT:
-        key = ord('q')
+        key = ord("q")
       elif event.type == self._pygame.KEYDOWN:
         key = event.key  # pygame letter keys == ord() for a-z
     return key
@@ -279,10 +312,22 @@ if __name__ == "__main__":
   import time
 
   test_cameras = [
-    CameraInfo(id=0, position="BASELINE_NEAR", ip="192.168.1.200",
-        hostname="pi-0", stream_port=5000, control_port=6000),
-    CameraInfo(id=1, position="BASELINE_FAR", ip="192.168.1.201",
-        hostname="pi-1", stream_port=5001, control_port=6000),
+    CameraInfo(
+      id=0,
+      position="BASELINE_NEAR",
+      ip="192.168.1.200",
+      hostname="pi-0",
+      stream_port=5000,
+      control_port=6000,
+    ),
+    CameraInfo(
+      id=1,
+      position="BASELINE_FAR",
+      ip="192.168.1.201",
+      hostname="pi-1",
+      stream_port=5001,
+      control_port=6000,
+    ),
   ]
 
   print("Testing PygameDisplayManager (press 'q' to exit)...")
@@ -297,7 +342,7 @@ if __name__ == "__main__":
       frames[1] = None
 
       key = display.show(frames)
-      if key == ord('q'):
+      if key == ord("q"):
         break
 
       time.sleep(0.033)

@@ -23,7 +23,7 @@ class CameraRecorder:
     """Write a frame, initializing the writer on first call."""
     if self.writer is None:
       h, w = frame.shape[:2]
-      fourcc = cv2.VideoWriter_fourcc(*'mp4v')  # type: ignore[attr-defined]
+      fourcc = cv2.VideoWriter_fourcc(*"mp4v")  # type: ignore[attr-defined]
       self.writer = cv2.VideoWriter(self.output_path, fourcc, self.fps, (w, h))
       if not self.writer.isOpened():
         print(f"  WARNING: Failed to open writer for {self.output_path}")
