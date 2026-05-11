@@ -86,3 +86,17 @@ $ sudo nmcli connection modify "tennis-line-caller" \
   - [ ] auto-discover + enrollment (pairing)
   - [ ] automatic ID and PORT assignment
   - [ ] static IP assignment
+
+- [ ] bounce detection development loop
+  - [ ] line caller engine consume video streams
+    - [ ] video streams from file (for testing and development workflow)
+    - [ ] video streams from udp over the network
+  - [ ] line caller engine detect ball bounces
+    - [ ] detect ball using YOLO model
+    - [ ] kalman filter position estimation and prediction
+    - [ ] detect bounce (change in velocity)
+  - [ ] line caller engine detect tennis court lines
+  - [ ] line caller engine detect bounce in or out.
+    - [ ] detect in/out singles play
+    - [ ] detect in/out doubles play
+    - [ ] detect serve faults

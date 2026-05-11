@@ -22,55 +22,61 @@ Controls:
 """
 
 # import os
-# os.environ['QT_QPA_PLATFORM'] = 'xcb'  # Force X11 backend to avoid Wayland issues
+# os.environ.setdefault('QT_QPA_PLATFORM', 'xcb')
 
+import argparse
 import sys
 import signal
 import time
+from pathlib import Path
 from typing import Optional
 
 from camera_discovery import CameraDiscovery, CameraInfo
 from camera_controller import CameraController
-from stream_receiver import MultiStreamReceiver
-from display_manager import DisplayManager
+from stream_receiver import MultiStreamReceiver, VideoFileStreamReceiver
+from display_manager import PygameDisplayManager
 from recorder import RecordingManager
 
 
 class ProcessingProgram:
   """Main orchestrator for the processing program."""
-  
-  def __init__(self, 
+  def __init__(self,
         discovery_interval: float = 5.0,
-         display_fps: int = 90):
+         display_fps: int = 90,
+         simulate: bool = False,
+         session: Optional[str] = None):
     """
     Initialize processing program.
-    
+
     Args:
       discovery_interval: Seconds between camera discovery checks
       display_fps: Target display refresh rate
+      simulate: Use video files instead of real cameras
+      session: Session directory name (e.g. "13-06-41") for simulate mode
     """
     self.discovery_interval = discovery_interval
     self.display_fps = display_fps
     self.frame_delay = 1.0 / display_fps
-    
+
     # Components
     self.discovery: Optional[CameraDiscovery] = None
     self.controller: Optional[CameraController] = None
     self.receiver: Optional[MultiStreamReceiver] = None
-    self.display: Optional[DisplayManager] = None
+    self.display: Optional[PygameDisplayManager] = None
     self.recording_manager = RecordingManager()
-    
+
     # State
     self.is_running = False
     self.is_streaming = False
     self.show_discovery_status = False
     self.stopped_by_user = False  # Flag to prevent auto-restart after 's' command
     self.available_cameras: list[CameraInfo] = []
-    
+    self.simulate = simulate
+    self.session = session
+
     # Setup signal handlers
     signal.signal(signal.SIGINT, self._signal_handler)
     signal.signal(signal.SIGTERM, self._signal_handler)
-  
   def _signal_handler(self, signum, frame):
     """Handle shutdown signals gracefully."""
     print(f"\nReceived signal {signum}, shutting down...")
@@ -139,7 +145,7 @@ class ProcessingProgram:
     
     # Setup display
     print("Setting up display...")
-    self.display = DisplayManager()
+    self.display = PygameDisplayManager()
     self.display.add_cameras(self.available_cameras)
     
     self.is_streaming = True
@@ -211,10 +217,13 @@ class ProcessingProgram:
           self.is_running = False  # Signal to quit the entire program
           break
         elif key == ord('s'):
-          print("\nStop requested - cameras stopped, waiting for command...")
-          self.stopped_by_user = True  # Set flag to prevent auto-restart
-          self.stop_streaming()
-          return  # Return to main loop in stopped state
+          if self.simulate:
+            print("\nStop not supported in simulate mode. Use 'q' to quit.")
+          else:
+            print("\nStop requested - cameras stopped, waiting for command...")
+            self.stopped_by_user = True  # Set flag to prevent auto-restart
+            self.stop_streaming()
+            return  # Return to main loop in stopped state
         elif key == ord('p'):
           print("\nPlay requested (already playing)")
         elif key == ord('d'):
@@ -224,10 +233,13 @@ class ProcessingProgram:
           if self.discovery:
             self.discovery.print_status()
         elif key == ord('r'):
-          print("\nRediscovery requested")
-          self.stopped_by_user = False  # Clear flag to allow auto-discovery
-          self.stop_streaming()
-          break
+          if self.simulate:
+            print("\nRediscover not supported in simulate mode. Use 'q' to quit.")
+          else:
+            print("\nRediscovery requested")
+            self.stopped_by_user = False  # Clear flag to allow auto-discovery
+            self.stop_streaming()
+            break
         elif key == ord('c'):
           if self.recording_manager.is_recording:
             self.recording_manager.stop_recording()
@@ -248,7 +260,11 @@ class ProcessingProgram:
     print("\n" + "="*60)
     print("Tennis Line Caller - Processing Program")
     print("="*60)
-    
+
+    if self.simulate:
+      self._run_simulated()
+      return
+
     # Initialize components
     print("\nInitializing...")
     self.discovery = CameraDiscovery(discovery_interval=self.discovery_interval)
@@ -312,6 +328,64 @@ class ProcessingProgram:
     finally:
       self.stop()
   
+  def _discover_video_files(self) -> list[CameraInfo]:
+    """Parse video filenames into CameraInfo objects."""
+    assert self.session is not None
+    session_path = Path("recordings") / "2026-02-23" / self.session
+    if not session_path.exists():
+      print(f"Error: Session directory not found: {session_path}")
+      print("Available sessions:")
+      parent = Path("recordings") / "2026-02-23"
+      if parent.exists():
+        for d in sorted(parent.iterdir()):
+          if d.is_dir():
+            print(f"  {d.name}")
+      sys.exit(1)
+
+    cameras = []
+    for f in sorted(session_path.glob("camera_*.mp4")):
+      parts = f.stem.split("_", 2)
+      if len(parts) < 3 or parts[0] != "camera":
+        continue
+      cam_id = int(parts[1])
+      position = parts[2]
+      cameras.append(CameraInfo(
+        id=cam_id, position=position,
+        ip="127.0.0.1", hostname=f"sim-{cam_id}",
+        stream_port=0, control_port=0
+      ))
+
+    if not cameras:
+      print(f"Error: No camera video files found in {session_path}")
+      sys.exit(1)
+
+    print(f"Found {len(cameras)} simulated cameras in session '{self.session}'")
+    for cam in cameras:
+      print(f"  Camera {cam.id}: {cam.position}")
+    return cameras
+
+  def _run_simulated(self) -> None:
+    """Run with video files instead of real cameras."""
+    self.is_running = True
+    cameras = self._discover_video_files()
+    self.available_cameras = cameras
+
+    self.receiver = MultiStreamReceiver()
+    for cam in cameras:
+      assert self.session is not None
+      path = Path("recordings") / "2026-02-23" / self.session / f"camera_{cam.id}_{cam.position}.mp4"
+      recv = VideoFileStreamReceiver(cam, str(path))
+      self.receiver.add_receiver(cam.id, recv)
+    self.receiver.start_all()
+
+    self.display = PygameDisplayManager()
+    self.display.add_cameras(cameras)
+
+    self.is_streaming = True
+    self._print_help()
+    self.run_display_loop()
+    self.stop_streaming()
+
   def stop(self) -> None:
     """Clean shutdown."""
     print("\nShutting down...")
@@ -335,7 +409,27 @@ class ProcessingProgram:
 
 def main():
   """Entry point."""
-  program = ProcessingProgram()
+  parser = argparse.ArgumentParser(description="Tennis Line Caller Processing Program")
+  parser.add_argument("--simulate", action="store_true",
+    help="Use video files instead of real cameras")
+  parser.add_argument("--session", type=str,
+    help="Session directory (e.g. 13-06-41). Required with --simulate.")
+  args = parser.parse_args()
+
+  if args.simulate and not args.session:
+    print("Error: --session <name> required when using --simulate")
+    print("Available sessions:")
+    recordings_dir = Path("recordings") / "2026-02-23"
+    if recordings_dir.exists():
+      for d in sorted(recordings_dir.iterdir()):
+        if d.is_dir():
+          print(f"  {d.name}")
+    sys.exit(1)
+
+  program = ProcessingProgram(
+    simulate=args.simulate,
+    session=args.session
+  )
   program.run()
 
 

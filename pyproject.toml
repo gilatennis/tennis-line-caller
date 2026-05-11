@@ -21,3 +21,8 @@ start-file-server = "models.ball_detection.scripts.start_file_server:main"
 [tool.setuptools]
 # Explicitly list packages to avoid auto-discovery of other directories
 packages = ["models", "models.ball_detection", "models.ball_detection.scripts"]
+
+[tool.pyright]
+venvPath = "/home/kevin/.pyenv/versions/"
+venv = "tennis-analysis-env"
+pythonVersion = "3.11"
