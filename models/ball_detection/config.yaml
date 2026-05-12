@@ -1,13 +1,13 @@
 # Model configuration for inference
-# Tennis Ball Detection - YOLOv11s
+# Tennis Ball Detection - YOLO26s
 
 # Model metadata
 model:
-  name: tennis_ball_nearside_yolov11s
-  architecture: yolo11s
+  name: tennis_ball_v2_yolo26s
+  architecture: yolo26s
   task: detect
-  version: "1.0.0"
-  source: /projects/tennis-analytics/runs/tennis_ball/tennis_ball_nearside_yolov11s
+  version: "2.0.0"
+  source: https://platform.ultralytics.com/kevin-janada/tennis-line-caller/exp
 
 # Input specifications
 input:
@@ -24,22 +24,38 @@ classes:
 # Inference parameters (tunable per deployment)
 inference:
   confidence_threshold: 0.5  # Minimum confidence to consider a detection
-  iou_threshold: 0.7         # IoU threshold for NMS
+  iou_threshold: 0.7         # IoU threshold for NMS (post-processing)
   max_detections: 300        # Maximum detections per image
-  
+
 # Hardware configuration
 hardware:
   preferred_device: cuda     # cuda, cpu, or mps (for Apple Silicon)
   half_precision: false      # Use FP16 for faster inference
 
-# Training metadata (for reference)
+# Training metadata
 training:
-  epochs: 200
-  dataset: yolo-tennis-ball-dataset-nearside
-  pretrained: true
-  base_model: yolo11s.pt
-  
-# Performance metrics (last epoch)
+  platform: "Ultralytics Cloud"
+  base_model: yolo26s.pt     # COCO pretrained
+  dataset: tennis-ball-v2    # 2,248 images, 1 class (train 1,798 / val 221 / test 229)
+  imgsz: 1280                # Square input — critical for ~5-20px ball targets
+  batch: 16
+  epochs: 150                # Stopped early at epoch 136 (patience=30)
+  optimizer: AdamW
+  lr0: 0.001                 # Initial learning rate
+  cos_lr: true               # Cosine learning rate schedule
+  amp: true                  # Automatic mixed precision
+  hsv_h: 0                   # No hue augmentation (grayscale cameras)
+  hsv_s: 0                   # No saturation augmentation
+  degrees: 5                 # Rotation augmentation (±5°)
+  mosaic: 0.5                # Mosaic augmentation probability
+  mixup: 0.1                 # MixUp augmentation probability
+  copy_paste: 0.3            # Copy-paste augmentation probability
+  close_mosaic: 15           # Disable mosaic after epoch 15
+
+# Performance metrics (best epoch)
 metrics:
-  map50: 0.751
-  map50_95: 0.378
+  epoch: 136
+  map50: 0.938               # 93.8% — strong detection at IoU≥0.5
+  map50_95: 0.626            # 62.6% — stricter localization across IoU 0.5-0.95
+  precision: 0.915           # 91.5% — low false positive rate
+  recall: 0.832              # 83.2% — catches most real balls

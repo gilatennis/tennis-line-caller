@@ -160,14 +160,46 @@ class DisplayManager(ABC):
       y1 = int(d.bbox_xyxy[1] * scale + y_off)
       x2 = int(d.bbox_xyxy[2] * scale + x_off)
       y2 = int(d.bbox_xyxy[3] * scale + y_off)
-      cv2.rectangle(cell, (x1, y1), (x2, y2), (0, 255, 0), 2)
-      label = f"{d.confidence:.2f}"
-      (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
-      cv2.rectangle(cell, (x1, y1 - th - 4), (x1 + tw + 4, y1), (0, 255, 0), -1)
+
+      if d.status == "coasting":
+        color = (255, 255, 0)
+      elif d.status == "tentative":
+        color = (0, 165, 255)
+      else:
+        color = (0, 255, 0)
+
+      if d.status == "coasting":
+        self._draw_dashed_rect(cell, (x1, y1), (x2, y2), color, 2)
+      else:
+        cv2.rectangle(cell, (x1, y1), (x2, y2), color, 2)
+
+      parts = [f"#{d.track_id}"] if d.track_id >= 0 else []
+      parts.append(f"{d.confidence:.2f}")
+      if d.status == "coasting":
+        parts.append(f"v={d.vy:.0f}")
+      label = " ".join(parts)
+
+      (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+      cv2.rectangle(cell, (x1, y1 - th - 4), (x1 + tw + 4, y1), color, -1)
       cv2.putText(
-        cell, label, (x1 + 2, y1 - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1
+        cell, label, (x1 + 2, y1 - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 1
       )
     return cell
+
+  def _draw_dashed_rect(
+    self, img: np.ndarray, pt1: tuple[int, int], pt2: tuple[int, int],
+    color: tuple[int, int, int], thickness: int = 1, dash_len: int = 6,
+  ) -> None:
+    x1, y1 = pt1
+    x2, y2 = pt2
+    for x in range(x1, x2, dash_len * 2):
+      xe = min(x + dash_len, x2)
+      cv2.line(img, (x, y1), (xe, y1), color, thickness)
+      cv2.line(img, (x, y2), (xe, y2), color, thickness)
+    for y in range(y1, y2, dash_len * 2):
+      ye = min(y + dash_len, y2)
+      cv2.line(img, (x1, y), (x1, ye), color, thickness)
+      cv2.line(img, (x2, y), (x2, ye), color, thickness)
 
   def _draw_recording_indicator(self, grid: np.ndarray, elapsed: float) -> None:
     self._recording_blink_counter += 1

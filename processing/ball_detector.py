@@ -5,6 +5,7 @@ import torch
 from ultralytics import YOLO
 
 from detection_types import Detection
+from ball_tracker import BallTracker
 
 
 def _resolve_device(device: str) -> str:
@@ -23,6 +24,7 @@ class BallDetector:
     conf: float = 0.25,
     iou: float = 0.45,
     device: str = "auto",
+    tracker: Optional[BallTracker] = None,
   ):
     self.model_path = Path(model_path)
     if not self.model_path.exists():
@@ -35,6 +37,7 @@ class BallDetector:
     self.class_names = self.model.names
     self._enabled = True
     self._tick_count = 0
+    self._tracker = tracker
 
   @property
   def enabled(self) -> bool:
@@ -78,12 +81,27 @@ class BallDetector:
     if not self._enabled or not frames:
       return result
 
-    num_cameras = len(frames)
     cam_ids = sorted(frames.keys())
-    if num_cameras == 0:
+    if not cam_ids:
       return result
 
-    idx = tick_num % num_cameras
+    if self._tracker is not None:
+      infer_cam = cam_ids[tick_num % len(cam_ids)]
+      for cam_id in cam_ids:
+        frame = frames.get(cam_id)
+        if frame is None:
+          result[cam_id] = []
+          continue
+        if cam_id == infer_cam:
+          raw = self.detect(frame)
+          for d in raw:
+            d.camera_id = cam_id
+          result[cam_id] = self._tracker.update(cam_id, raw, dt=1.0)
+        else:
+          result[cam_id] = self._tracker.predict(cam_id, dt=1.0)
+      return result
+
+    idx = tick_num % len(cam_ids)
     cam_id = cam_ids[idx]
     frame = frames.get(cam_id)
     if frame is None:

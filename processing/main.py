@@ -22,6 +22,7 @@ from app_state import AppState
 from command_handler import Command, handle_display_key, handle_stdin_cmd, print_help
 from stream_pipeline import StreamPipeline
 from ball_detector import BallDetector
+from ball_tracker import BallTracker
 import simulation
 
 
@@ -36,6 +37,7 @@ class AppConfig:
   simulate: bool = False
   session: Optional[str] = None
   detect: bool = False
+  track: bool = False
   model_path: str = DEFAULT_MODEL_PATH
 
   @property
@@ -64,10 +66,13 @@ class ProcessingProgram:
     self.cameras: list[CameraInfo] = []
 
     self.ball_detector: Optional[BallDetector] = None
-    if config.detect:
+
+    if config.detect or config.track:
       model_path = _resolve_model_path(config)
-      self.ball_detector = BallDetector(model_path=model_path)
-      print(f"Ball detector loaded: {model_path}")
+      tracker = BallTracker() if config.track else None
+      self.ball_detector = BallDetector(model_path=model_path, tracker=tracker)
+      mode = "with tracking" if tracker else "detection only"
+      print(f"Ball detector loaded: {model_path} ({mode})")
 
   def run(self) -> None:
     print("\n" + "=" * 60)
@@ -311,6 +316,9 @@ def main():
     "--detect", action="store_true", help="Enable ball detection via YOLO"
   )
   parser.add_argument(
+    "--track", action="store_true", help="Enable Kalman filter tracking (implies --detect)"
+  )
+  parser.add_argument(
     "--model",
     type=str,
     default=None,
@@ -332,6 +340,7 @@ def main():
     simulate=args.simulate,
     session=args.session,
     detect=args.detect,
+    track=args.track,
     model_path=args.model or DEFAULT_MODEL_PATH,
   )
 

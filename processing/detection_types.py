@@ -1,6 +1,4 @@
 from dataclasses import dataclass
-from typing import Optional
-import numpy as np
 
 
 @dataclass
@@ -10,3 +8,8 @@ class Detection:
   confidence: float
   class_id: int
   class_name: str = ""
+  track_id: int = -1
+  vx: float = 0.0
+  vy: float = 0.0
+  status: str = ""
+  age: int = 0

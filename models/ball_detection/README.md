@@ -5,9 +5,10 @@ YOLO26s model trained for detecting tennis balls on the nearside of the court. T
 ## Model Details
 
 - **Architecture**: YOLO26s (small variant)
-- **Input Size**: 1280x1280
+- **Input Size**: 1280×1280
 - **Classes**: 1 (tennis-ball)
-- **Framework**: Ultralytics YOLO
+- **Weights**: 19.4 MB on disk
+- **Framework**: Ultralytics 8.4.37
 
 ## Files
 
@@ -33,17 +34,31 @@ Big jump over the previous YOLOv11s run (mAP@50 75.1% → 93.8%, mAP@50-95 37.8%
 
 ## Training Details
 
-- **Platform**: Ultralytics Cloud
+- **Platform**: Ultralytics Cloud (RTX A4500, $0.22)
 - **Base Model**: yolo26s.pt (COCO pretrained)
-- **Dataset**: tennis ball v2 — 2.2k images, 1 class (train 1.8k / val 221 / test 227)
-- **Image Size**: 1280 (critical for ~5-20px targets at 1080p)
+- **Dataset**: tennis-ball-v2 — 2.2k images, 1 class (train 1,798 / val 221 / test 229)
+- **Image Size**: 1280 (critical for ~5-20px targets at 720p)
 - **Optimizer**: AdamW, lr0=0.001, cosine LR, AMP
-- **Epochs**: ~95 effective (early stopping, patience=30)
-- **Augmentation**: tuned for grayscale monochrome input — `hsv_h=0`, `hsv_s=0`, `hsv_v=0.4`, `flipud=0`, `mosaic=0.5`, `close_mosaic=15`, `copy_paste=0.3`
-- **Loss weights**: `box=7.5`, `cls=0.5`, `dfl=1.5` — favor box regression for tiny objects
+- **Batch Size**: 16
+- **Epochs**: 136 (stopped early, patience=30 from 150 planned)
+- **Augmentation**: tuned for grayscale monochrome input — `hsv_h=0`, `hsv_s=0`, `degrees=5`, `mosaic=0.5`, `close_mosaic=15`, `mixup=0.1`, `copy_paste=0.3`
+- **Loss weights**: `box=7.5`, `cls=0.5` — favor box regression for tiny objects
+
+Training command (requires ultralytics≥8.4.48):
+```bash
+yolo train device=1 \
+  model=ul://ultralytics/yolo26/yolo26s \
+  data=ul://kevin-janada/datasets/tennis-ball-v2 \
+  project=kevin-janada/tennis-line-caller name=exp \
+  lr0=0.001 optimizer=AdamW \
+  hsv_h=0 hsv_s=0 degrees=5 \
+  mosaic=0.5 mixup=0.1 copy_paste=0.3 \
+  epochs=150 batch=16 imgsz=1280 patience=30 \
+  cos_lr=True close_mosaic=15
+```
 
 Full hyperparameter rationale: see `TRAINING_BEST_PRACTICES.md`. Cloud training setup: see `CLOUD_TRAINING_PLAN.md`.
-training details can be seen here: <https://platform.ultralytics.com/kevin-janada/tennis-line-caller/exp>
+Training details: <https://platform.ultralytics.com/kevin-janada/tennis-line-caller/exp>
 
 ## Usage
 
@@ -72,9 +87,11 @@ See `config.yaml` for tunable inference settings:
 - `confidence_threshold`: 0.25 matches platform default; raise to 0.5+ for fewer false positives
 - `iou_threshold`: 0.7 (NMS threshold)
 - `max_detections`: 300 (per image)
+- `imgsz`: 1280 matches training; lower (e.g. 640) is ~4× faster but reduces small-ball recall
 
 ## Notes
 
 - Trained on nearside court views only; farside may need a separate model
 - Camera feed is grayscale monochrome (global shutter, 90fps) — replicated to 3-channel at inference time
-- Always run inference at `imgsz=1280` to match training; lower sizes sharply degrade recall on small balls
+- No color augmentation in training (`hsv_h=0, hsv_s=0`) — model already expects grayscale-like input
+- For real-time pipeline at 90fps with 6 cameras, we infer at `imgsz=640` for speed (~14ms vs ~50ms at 1280)
