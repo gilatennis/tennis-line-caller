@@ -41,6 +41,7 @@ class ProcessingProgram:
     self.config = config
     self.state = AppState.INIT
     self.show_discovery_status = False
+    self._paused = False
 
     self.discovery: Optional[CameraDiscovery] = None
     self.controller: Optional[CameraController] = None
@@ -63,7 +64,7 @@ class ProcessingProgram:
     self.controller = CameraController()
     self.discovery.start_periodic_discovery()
     self.state = AppState.DISCOVERING
-    print_help()
+    print_help(simulate=False)
 
     try:
       while self.state != AppState.QUIT:
@@ -93,7 +94,7 @@ class ProcessingProgram:
 
     self.pipeline = StreamPipeline(receiver, self.recorder, display)
     self.state = AppState.STREAMING
-    print_help()
+    print_help(simulate=True)
 
     try:
       while self.state == AppState.STREAMING:
@@ -142,7 +143,7 @@ class ProcessingProgram:
     print("Streaming started!")
 
   def _stream_tick(self) -> None:
-    assert self.pipeline
+    assert self.pipeline is not None
     key = self.pipeline.tick()
     cmd = handle_display_key(key)
     self._execute_cmd(cmd)
@@ -185,31 +186,46 @@ class ProcessingProgram:
         self.pipeline.set_recording_state(True)
 
   def _execute_cmd(self, cmd: Command) -> None:
-    if cmd.action == "quit":
-      self.state = AppState.QUIT
-    elif cmd.action == "stop":
-      if self.config.simulate:
-        print("\nStop not supported in simulate mode. Use 'q' to quit.")
-      else:
+    assert self.pipeline is not None
+    if self.config.simulate:
+      if cmd.action == "quit":
+        self.state = AppState.QUIT
+      elif cmd.action == "play":
+        print("\nPlay started (already playing)")
+      elif cmd.action == "toggle_recording":
+        self._toggle_recording()
+      elif cmd.action == "pause_toggle":
+        self._paused = not self._paused
+        self.pipeline.set_paused(self._paused)
+        print(f"\n{'Paused' if self._paused else 'Resumed'}")
+      elif cmd.action == "step_forward":
+        self.pipeline.step_forward()
+      elif cmd.action == "step_backward":
+        self.pipeline.step_backward()
+      elif cmd.action == "step_forward_10":
+        self.pipeline.step_forward_n(50)
+      elif cmd.action == "step_backward_10":
+        self.pipeline.step_backward_n(50)
+      elif cmd.action == "help":
+        print_help(simulate=True)
+    else:
+      if cmd.action == "quit":
+        self.state = AppState.QUIT
+      elif cmd.action == "stop":
         self._stop_streaming(stopped_by_user=True)
-    elif cmd.action == "play":
-      print("\nPlay requested (already playing)")
-    elif cmd.action == "rediscover":
-      if self.config.simulate:
-        print("\nRediscover not supported in simulate mode. Use 'q' to quit.")
-      else:
+      elif cmd.action == "play":
+        print("\nPlay started (already playing)")
+      elif cmd.action == "rediscover":
         self._stop_streaming(stopped_by_user=False)
-    elif cmd.action == "toggle_discovery":
-      self.show_discovery_status = not self.show_discovery_status
-      print(
-        f"\nDiscovery status display: {'ON' if self.show_discovery_status else 'OFF'}"
-      )
-      if self.show_discovery_status and self.discovery:
-        self.discovery.print_status()
-    elif cmd.action == "toggle_recording":
-      self._toggle_recording()
-    elif cmd.action == "help":
-      print_help()
+      elif cmd.action == "toggle_discovery":
+        self.show_discovery_status = not self.show_discovery_status
+        print(f"\nDiscovery status: {'ON' if self.show_discovery_status else 'OFF'}")
+        if self.show_discovery_status and self.discovery:
+          self.discovery.print_status()
+      elif cmd.action == "toggle_recording":
+        self._toggle_recording()
+      elif cmd.action == "help":
+        print_help(simulate=False)
 
   def _wait_stdin(self) -> None:
     print("\nCameras stopped. Commands: [r]ediscover, [q]uit")

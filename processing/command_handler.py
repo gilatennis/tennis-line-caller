@@ -23,6 +23,16 @@ def handle_display_key(key: int) -> Command:
     return Command("toggle_recording")
   elif key == ord("h"):
     return Command("help")
+  elif key == ord(" "):
+    return Command("pause_toggle")
+  elif key == ord("."):
+    return Command("step_forward")
+  elif key == ord(","):
+    return Command("step_backward")
+  elif key == ord(">"):
+    return Command("step_forward_10")
+  elif key == ord("<"):
+    return Command("step_backward_10")
   return Command("none")
 
 
@@ -37,7 +47,7 @@ def handle_stdin_cmd(cmd_str: str) -> Command:
   return Command("none")
 
 
-def print_help() -> None:
+def print_help(simulate: bool = False) -> None:
   print("\n" + "=" * 60)
   print("Tennis Line Caller - Processing Program")
   print("=" * 60)
@@ -45,10 +55,17 @@ def print_help() -> None:
   print("before using keyboard commands!\n")
   print("Controls:")
   print("  q - Quit")
-  print("  s - Stop all cameras")
-  print("  p - Play/start all cameras")
-  print("  d - Toggle discovery status display")
-  print("  r - Force rediscovery of cameras")
+  print("  p - Play/start playback")
   print("  c - Toggle recording")
+  if simulate:
+    print("  Space - Pause/resume playback")
+    print("  . - Next frame (when paused)")
+    print("  ,  - Previous frame (when paused)")
+    print("  > (Shift+.)  - Skip 10 frames forward (when paused)")
+    print("  < (Shift+,)  - Skip 10 frames backward (when paused)")
+  else:
+    print("  s - Stop all cameras")
+    print("  d - Toggle discovery status display")
+    print("  r - Force rediscovery of cameras")
   print("  h - Show this help")
   print("\n" + "=" * 60 + "\n")

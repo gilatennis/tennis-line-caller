@@ -38,10 +38,29 @@ class StreamReceiver(ABC):
     self._frame_count = 0
 
   @abstractmethod
+  def read_next_frame(self) -> Optional[np.ndarray]:
+    ...
+
+  @abstractmethod
   def start(self) -> None: ...
 
   @abstractmethod
   def stop(self) -> None: ...
+
+  def set_paused(self, paused: bool) -> None:
+    pass
+
+  def step_forward(self) -> None:
+    pass
+
+  def step_backward(self) -> None:
+    pass
+
+  def step_forward_n(self, n: int) -> None:
+    pass
+
+  def step_backward_n(self, n: int) -> None:
+    pass
 
   def get_frame(self, timeout: float = 0.1) -> Optional[Frame]:
     """Get the latest frame from the queue."""
@@ -220,9 +239,13 @@ class CameraStreamReceiver(StreamReceiver):
       f"(received {self._frame_count} frames)"
     )
 
+  def read_next_frame(self) -> Optional[np.ndarray]:
+    frame = self.get_frame(timeout=0)
+    return frame.data if frame else None
+
 
 class VideoFileStreamReceiver(StreamReceiver):
-  """Reads video file and pushes frames at real-time rate."""
+  """Reads video file synchronously. One frame per read_next_frame call."""
 
   def __init__(
     self,
@@ -234,59 +257,64 @@ class VideoFileStreamReceiver(StreamReceiver):
     self.video_path = video_path
     self.cap: Optional[cv2.VideoCapture] = cv2.VideoCapture(video_path)
     self.fps: float = self.cap.get(cv2.CAP_PROP_FPS) if self.cap.isOpened() else 30.0
-    self._pipeline_thread: Optional[threading.Thread] = None
+    self.paused: bool = False
+    self._step_frame: Optional[np.ndarray] = None
 
   def start(self) -> None:
-    """Start reading video file."""
     if self.is_running:
       return
     if self.cap is None or not self.cap.isOpened():
       print(f"Error: Could not open video file: {self.video_path}")
       return
     self.is_running = True
-    self._pipeline_thread = threading.Thread(target=self._run_loop, daemon=True)
-    self._pipeline_thread.start()
     print(
       f"Started VideoFileStreamReceiver for Camera {self.camera.id} "
       f"({self.video_path}) @ {self.fps:.1f}fps"
     )
 
-  def _run_loop(self) -> None:
-    """Thread: read frames at video FPS."""
-    while self.is_running:
-      if self.cap is None:
-        continue
-      ret, frame = self.cap.read()
-      if not ret:
-        print(f"VideoFileStreamReceiver: end of video for Camera {self.camera.id}")
-        break
+  def read_next_frame(self) -> Optional[np.ndarray]:
+    if self._step_frame is not None:
+      f = self._step_frame
+      self._step_frame = None
+      return f
+    if self.paused:
+      return None
+    if self.cap is None or not self.cap.isOpened():
+      return None
+    ret, frame = self.cap.read()
+    if not ret:
+      return None
+    self._frame_count += 1
+    return frame.copy()
 
-      frame_obj = Frame(
-        camera_id=self.camera.id, data=frame.copy(), timestamp=time.monotonic()
-      )
+  def set_paused(self, paused: bool) -> None:
+    self.paused = paused
 
-      try:
-        self.frame_queue.put_nowait(frame_obj)
-      except queue.Full:
-        try:
-          self.frame_queue.get_nowait()
-          self.frame_queue.put_nowait(frame_obj)
-        except queue.Empty:
-          pass
-
-      if self.frame_callback:
-        self.frame_callback(frame_obj)
-
+  def step_forward(self) -> None:
+    if not self.paused or self.cap is None:
+      return
+    ret, frame = self.cap.read()
+    if ret:
+      self._step_frame = frame.copy()
       self._frame_count += 1
-      time.sleep(1.0 / self.fps)
+
+  def step_backward(self) -> None:
+    if not self.paused or self.cap is None:
+      return
+    pos = self.cap.get(cv2.CAP_PROP_POS_FRAMES)
+    if pos < 2:
+      return
+    target = pos - 2
+    self.cap.set(cv2.CAP_PROP_POS_FRAMES, target)
+    ret, frame = self.cap.read()
+    if ret:
+      self._step_frame = frame.copy()
+      self._frame_count += 1
 
   def stop(self) -> None:
-    """Stop reading video file."""
     if not self.is_running:
       return
     self.is_running = False
-    if self._pipeline_thread and self._pipeline_thread.is_alive():
-      self._pipeline_thread.join(timeout=2.0)
     if self.cap:
       self.cap.release()
     while not self.frame_queue.empty():
@@ -298,6 +326,33 @@ class VideoFileStreamReceiver(StreamReceiver):
       f"Stopped VideoFileStreamReceiver for Camera {self.camera.id} "
       f"(played {self._frame_count} frames)"
     )
+
+  def step_forward_n(self, n: int) -> None:
+    if not self.paused or self.cap is None:
+      return
+    pos = self.cap.get(cv2.CAP_PROP_POS_FRAMES)
+    total = self.cap.get(cv2.CAP_PROP_FRAME_COUNT)
+    target = int(min(pos + n - 1, total - 1))
+    if target < pos:
+      return
+    self.cap.set(cv2.CAP_PROP_POS_FRAMES, target)
+    ret, frame = self.cap.read()
+    if ret:
+      self._step_frame = frame.copy()
+      self._frame_count += 1
+
+  def step_backward_n(self, n: int) -> None:
+    if not self.paused or self.cap is None:
+      return
+    pos = self.cap.get(cv2.CAP_PROP_POS_FRAMES)
+    target = int(pos - n - 1)
+    if target < 0:
+      return
+    self.cap.set(cv2.CAP_PROP_POS_FRAMES, target)
+    ret, frame = self.cap.read()
+    if ret:
+      self._step_frame = frame.copy()
+      self._frame_count += 1
 
 
 class MultiStreamReceiver:
@@ -340,9 +395,9 @@ class MultiStreamReceiver:
   def update_frames(self) -> None:
     """Update internal frame cache from all receivers."""
     for camera_id, receiver in self.receivers.items():
-      frame = receiver.get_frame(timeout=0)
-      if frame is not None:
-        self._frames[camera_id] = frame.data
+      frame_data = receiver.read_next_frame()
+      if frame_data is not None:
+        self._frames[camera_id] = frame_data
 
   def get_frame(self, camera_id: int) -> Optional[np.ndarray]:
     """Get the latest frame for a specific camera."""
@@ -355,6 +410,26 @@ class MultiStreamReceiver:
   def get_camera_count(self) -> int:
     """Get number of cameras being received."""
     return len(self.receivers)
+
+  def set_paused(self, paused: bool) -> None:
+    for receiver in self.receivers.values():
+      receiver.set_paused(paused)
+
+  def step_forward(self) -> None:
+    for receiver in self.receivers.values():
+      receiver.step_forward()
+
+  def step_backward(self) -> None:
+    for receiver in self.receivers.values():
+      receiver.step_backward()
+
+  def step_forward_n(self, n: int) -> None:
+    for receiver in self.receivers.values():
+      receiver.step_forward_n(n)
+
+  def step_backward_n(self, n: int) -> None:
+    for receiver in self.receivers.values():
+      receiver.step_backward_n(n)
 
 
 if __name__ == "__main__":

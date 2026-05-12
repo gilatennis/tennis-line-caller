@@ -223,12 +223,12 @@ class DisplayManager(ABC):
 
     return grid
 
-  def show(
+  def render_and_poll_key(
     self,
     frames: Dict[int, Optional[np.ndarray]],
     recording_elapsed: Optional[float] = None,
   ) -> int:
-    """Render and display frames. Returns key code (255 = no key)."""
+    """Render, display, pump events. Returns key code (255 = no key)."""
     grid = self.render(frames, recording_elapsed=recording_elapsed)
     return self._display_grid(grid)
 
@@ -272,6 +272,8 @@ class PygameDisplayManager(DisplayManager):
 
     self._pygame = pygame
     self._screen = None
+    self._hold_ctr = 0
+    self._HOLD_THROTTLE = 1
     super().__init__(*args, **kwargs)
 
   def _init_window(self) -> None:
@@ -298,7 +300,23 @@ class PygameDisplayManager(DisplayManager):
       if event.type == self._pygame.QUIT:
         key = ord("q")
       elif event.type == self._pygame.KEYDOWN:
-        key = event.key  # pygame letter keys == ord() for a-z
+        key = ord(event.unicode) if event.unicode else event.key
+
+    # Held key → continuous step. Only fire when no KEYDOWN this tick
+    # (avoids overriding shift+period/comma → >/< 10-frame skip).
+    pressed = self._pygame.key.get_pressed()
+    held = (
+      self._pygame.K_PERIOD if pressed[self._pygame.K_PERIOD]
+      else self._pygame.K_COMMA if pressed[self._pygame.K_COMMA]
+      else None
+    )
+    if held is not None and key == 255:
+      self._hold_ctr = (self._hold_ctr + 1) % self._HOLD_THROTTLE
+      if self._hold_ctr == 0:
+        key = held
+    else:
+      self._hold_ctr = 0
+
     return key
 
   def close(self) -> None:
@@ -341,7 +359,7 @@ if __name__ == "__main__":
       frames[0] = np.random.randint(0, 255, (480, 640, 3), dtype=np.uint8)
       frames[1] = None
 
-      key = display.show(frames)
+      key = display.render_and_poll_key(frames)
       if key == ord("q"):
         break
 
