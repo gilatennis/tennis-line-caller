@@ -21,6 +21,8 @@ def handle_display_key(key: int) -> Command:
     return Command("rediscover")
   elif key == ord("c"):
     return Command("toggle_recording")
+  elif key == ord("v"):
+    return Command("toggle_detection")
   elif key == ord("h"):
     return Command("help")
   elif key == ord(" "):
@@ -67,5 +69,6 @@ def print_help(simulate: bool = False) -> None:
     print("  s - Stop all cameras")
     print("  d - Toggle discovery status display")
     print("  r - Force rediscovery of cameras")
+    print("  v - Toggle ball detection (YOLO)")
   print("  h - Show this help")
   print("\n" + "=" * 60 + "\n")

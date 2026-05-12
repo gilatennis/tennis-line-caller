@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 from typing import Dict, List, Optional, Tuple
 from camera_discovery import CameraInfo
+from detection_types import Detection
 
 
 class DisplayManager(ABC):
@@ -143,6 +144,31 @@ class DisplayManager(ABC):
     )
     return frame
 
+  def _draw_detections(
+    self, cell: np.ndarray, detections: list[Detection], orig_w: int, orig_h: int
+  ) -> np.ndarray:
+    if not detections:
+      return cell
+    scale = min(self.cell_width / orig_w, self.cell_height / orig_h)
+    new_w = int(orig_w * scale)
+    new_h = int(orig_h * scale)
+    x_off = (self.cell_width - new_w) // 2
+    y_off = (self.cell_height - new_h) // 2
+
+    for d in detections:
+      x1 = int(d.bbox_xyxy[0] * scale + x_off)
+      y1 = int(d.bbox_xyxy[1] * scale + y_off)
+      x2 = int(d.bbox_xyxy[2] * scale + x_off)
+      y2 = int(d.bbox_xyxy[3] * scale + y_off)
+      cv2.rectangle(cell, (x1, y1), (x2, y2), (0, 255, 0), 2)
+      label = f"{d.confidence:.2f}"
+      (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+      cv2.rectangle(cell, (x1, y1 - th - 4), (x1 + tw + 4, y1), (0, 255, 0), -1)
+      cv2.putText(
+        cell, label, (x1 + 2, y1 - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1
+      )
+    return cell
+
   def _draw_recording_indicator(self, grid: np.ndarray, elapsed: float) -> None:
     self._recording_blink_counter += 1
     show_dot = (self._recording_blink_counter % 30) < 20
@@ -183,8 +209,8 @@ class DisplayManager(ABC):
     self,
     frames: Dict[int, Optional[np.ndarray]],
     recording_elapsed: Optional[float] = None,
+    detections: Optional[Dict[int, list[Detection]]] = None,
   ) -> np.ndarray:
-    """Render all frames into a BGR grid image (shared by all backends)."""
     grid = np.zeros((self.target_height, self.target_width, 3), dtype=np.uint8)
 
     for camera_id, camera in self.cameras.items():
@@ -193,6 +219,9 @@ class DisplayManager(ABC):
       if frame is not None:
         cell_image = self._resize_frame(frame)
         cell_image = self._add_overlay(cell_image, camera, is_streaming=True)
+        if detections and camera_id in detections:
+          h, w = frame.shape[:2]
+          cell_image = self._draw_detections(cell_image, detections[camera_id], w, h)
       else:
         cell_image = self._create_placeholder(camera_id, camera.position)
 
@@ -227,9 +256,9 @@ class DisplayManager(ABC):
     self,
     frames: Dict[int, Optional[np.ndarray]],
     recording_elapsed: Optional[float] = None,
+    detections: Optional[Dict[int, list[Detection]]] = None,
   ) -> int:
-    """Render, display, pump events. Returns key code (255 = no key)."""
-    grid = self.render(frames, recording_elapsed=recording_elapsed)
+    grid = self.render(frames, recording_elapsed=recording_elapsed, detections=detections)
     return self._display_grid(grid)
 
   def __enter__(self):

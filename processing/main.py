@@ -21,7 +21,12 @@ from recorder import RecordingManager
 from app_state import AppState
 from command_handler import Command, handle_display_key, handle_stdin_cmd, print_help
 from stream_pipeline import StreamPipeline
+from ball_detector import BallDetector
 import simulation
+
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_MODEL_PATH = str(PROJECT_ROOT / "models" / "ball_detection" / "weights" / "best.pt")
 
 
 @dataclass
@@ -30,10 +35,18 @@ class AppConfig:
   display_fps: int = 90
   simulate: bool = False
   session: Optional[str] = None
+  detect: bool = False
+  model_path: str = DEFAULT_MODEL_PATH
 
   @property
   def frame_delay(self) -> float:
     return 1.0 / self.display_fps
+
+
+def _resolve_model_path(config: AppConfig) -> str:
+  if config.model_path:
+    return config.model_path
+  return DEFAULT_MODEL_PATH
 
 
 class ProcessingProgram:
@@ -49,6 +62,12 @@ class ProcessingProgram:
     self.recorder = RecordingManager()
 
     self.cameras: list[CameraInfo] = []
+
+    self.ball_detector: Optional[BallDetector] = None
+    if config.detect:
+      model_path = _resolve_model_path(config)
+      self.ball_detector = BallDetector(model_path=model_path)
+      print(f"Ball detector loaded: {model_path}")
 
   def run(self) -> None:
     print("\n" + "=" * 60)
@@ -92,7 +111,7 @@ class ProcessingProgram:
     display = PygameDisplayManager()
     display.add_cameras(cameras)
 
-    self.pipeline = StreamPipeline(receiver, self.recorder, display)
+    self.pipeline = StreamPipeline(receiver, self.recorder, display, ball_detector=self.ball_detector)
     self.state = AppState.STREAMING
     print_help(simulate=True)
 
@@ -138,7 +157,7 @@ class ProcessingProgram:
     display = PygameDisplayManager()
     display.add_cameras(self.cameras)
 
-    self.pipeline = StreamPipeline(receiver, self.recorder, display)
+    self.pipeline = StreamPipeline(receiver, self.recorder, display, ball_detector=self.ball_detector)
     self.state = AppState.STREAMING
     print("Streaming started!")
 
@@ -206,6 +225,13 @@ class ProcessingProgram:
         self.pipeline.step_forward_n(50)
       elif cmd.action == "step_backward_10":
         self.pipeline.step_backward_n(50)
+      elif cmd.action == "toggle_detection":
+        if self.ball_detector is not None:
+          enabled = not self.ball_detector.enabled
+          self.ball_detector.set_enabled(enabled)
+          print(f"\nBall detection: {'ON' if enabled else 'OFF'}")
+        else:
+          print("\nNo ball detector loaded (use --detect)")
       elif cmd.action == "help":
         print_help(simulate=True)
     else:
@@ -224,6 +250,13 @@ class ProcessingProgram:
           self.discovery.print_status()
       elif cmd.action == "toggle_recording":
         self._toggle_recording()
+      elif cmd.action == "toggle_detection":
+        if self.ball_detector is not None:
+          enabled = not self.ball_detector.enabled
+          self.ball_detector.set_enabled(enabled)
+          print(f"\nBall detection: {'ON' if enabled else 'OFF'}")
+        else:
+          print("\nNo ball detector loaded (use --detect)")
       elif cmd.action == "help":
         print_help(simulate=False)
 
@@ -274,6 +307,15 @@ def main():
     type=str,
     help="Session directory (e.g. 13-06-41). Required with --simulate.",
   )
+  parser.add_argument(
+    "--detect", action="store_true", help="Enable ball detection via YOLO"
+  )
+  parser.add_argument(
+    "--model",
+    type=str,
+    default=None,
+    help=f"Path to YOLO model weights (default: {DEFAULT_MODEL_PATH})",
+  )
   args = parser.parse_args()
 
   if args.simulate and not args.session:
@@ -286,7 +328,12 @@ def main():
           print(f"  {d.name}")
     sys.exit(1)
 
-  config = AppConfig(simulate=args.simulate, session=args.session)
+  config = AppConfig(
+    simulate=args.simulate,
+    session=args.session,
+    detect=args.detect,
+    model_path=args.model or DEFAULT_MODEL_PATH,
+  )
 
   program = ProcessingProgram(config)
   signal.signal(signal.SIGINT, lambda sig, fr: _signal_handler(sig, fr, program))
