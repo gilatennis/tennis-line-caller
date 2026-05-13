@@ -1,4 +1,43 @@
-# Installing Dependencies on Raspberry Pi
+# Raspberry Pi Camera Setup
+
+## Enable OV9281 Cameras
+
+```bash
+$ sudo vi /boot/firmware/config.txt
+
+# Add this line to the file
+dtoverlay=ov9281
+
+$ reboot
+```
+
+test if the camera works by running `rpicam-hello` command.
+below is an example output if the camera works.
+
+```bash
+$ rpicam-hello
+[0:01:45.980943449] [1137]  INFO Camera camera_manager.cpp:340 libcamera v0.6.0+rpt20251202
+[0:01:46.094128553] [1142]  INFO IPAProxy ipa_proxy.cpp:180 Using tuning file /usr/share/libcamera/ipa/rpi/vc4/ov9281_mono.json
+[0:01:46.098419959] [1142]  INFO Camera camera_manager.cpp:223 Adding camera '/base/soc/i2c0mux/i2c@1/ov9281@60' for pipeline handler rpi/vc4
+[0:01:46.098710063] [1142]  INFO RPI vc4.cpp:445 Registered camera /base/soc/i2c0mux/i2c@1/ov9281@60 to Unicam device /dev/media3 and ISP device /dev/media0
+[0:01:46.098832771] [1142]  INFO RPI pipeline_base.cpp:1111 Using configuration file '/usr/share/libcamera/pipeline/rpi/vc4/rpi_apps.yaml'
+Made DRM preview window
+Preview window unavailable
+Mode selection for 640:400:12:P
+    R8,640x400/0 - Score: 2000
+    R8,1280x720/0 - Score: 2306.67
+    R8,1280x800/0 - Score: 2260
+    R10_CSI2P,640x400/0 - Score: 1000
+    R10_CSI2P,1280x720/0 - Score: 1306.67
+    R10_CSI2P,1280x800/0 - Score: 1260
+Stream configuration adjusted
+[0:01:46.123436886] [1137]  INFO Camera camera.cpp:1215 configuring streams: (0) 640x400-YUV420/sYCC (1) 640x400-R10_CSI2P/RAW
+[0:01:46.124106990] [1142]  INFO RPI vc4.cpp:620 Sensor: /base/soc/i2c0mux/i2c@1/ov9281@60 - Selected sensor format: 640x400-Y10_1X10/RAW - Selected unicam format: 640x400-Y10P/RAW/Linear/Rec601/Full
+[0:01:46.150701261] [1145]  WARN IPARPI ipa_base.cpp:1289 Could not set SHARPNESS - no sharpen algorithm
+#7 (0.00 fps) exp 33086.00 ag 8.00 dg 1.00
+```
+
+## Installing Dependencies
 
 ```bash
 # to build c binary
@@ -49,11 +88,22 @@ Use the following repository to easily setup wifi on a headless raspberry pi boa
 ```sh
 # "tennis-line-caller is technically the connection profile,
 # almost always the name of the wifi connection"
+
 $ sudo nmcli connection modify "tennis-line-caller" \
   ipv4.method manual \
   ipv4.addresses 192.168.0.200/24 \ # pi-camera-0 -> 200, pi-camera-1 -> 201, etc.. pi-camera-5 -> 205
   ipv4.gateway 192.168.0.1 \
   ipv4.dns "192.168.0.1 8.8.8.8"
+
+$ nmcli connection down "tennis-line-caller" && nmcli connection up "tennis-line-caller"
+
+$ sudo nmcli connection modify "Rumah-2.4G" \
+  ipv4.method manual \
+  ipv4.addresses 192.168.18.200/24 \ # pi-camera-0 -> 200, pi-camera-1 -> 201, etc.. pi-camera-5 -> 205
+  ipv4.gateway 192.168.18.1 \
+  ipv4.dns "192.168.18.1 8.8.8.8"
+
+$ nmcli connection down "Rumah-2.4G" && nmcli connection up "Rumah-2.4G"
 ```
 
 ## TODOs
@@ -71,6 +121,11 @@ $ sudo nmcli connection modify "tennis-line-caller" \
     - [ ] pi-camera-3
     - [ ] pi-camera-4
     - [ ] pi-camera-5
+
+  - [ ] connect 135 deg fov camera hardware to pi-camera-4 and pi-camera-5
+  - [ ] connect 90 deg fov camera hardware to pi-camera-3
+  - [ ] swap hostname of pi-camera-0 (90 deg fov) with pi-camera-4 135 deg fov
+  - [ ] test
 
 - [x] deploy_cameras.sh
   - [x] push new code to raspberry pi

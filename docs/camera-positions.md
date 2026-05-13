@@ -21,14 +21,14 @@ Setup summary for when you're on the court:
 | ID | Position         | Where to mount                                            | Height | Facing                    |
 |----|------------------|-----------------------------------------------------------|--------|---------------------------|
 | 0  | BASELINE_NEAR    | Centered behind near baseline, 3.65m back from the line   | 3.5m   | Toward far baseline, ~20 deg down |
-| 1  | BASELINE_FAR     | Centered behind far baseline, 3.65m back from the line    | 3.5m   | Toward near baseline, ~20 deg down |
-| 2  | NET_NEAR_LEFT    | Left net post, 15cm outside doubles sideline              | 1.0m   | Diagonally down the near court, ~10 deg down |
-| 3  | NET_NEAR_RIGHT   | Right net post, 15cm outside doubles sideline             | 1.0m   | Diagonally down the near court, ~10 deg down |
-| 4  | NET_FAR_LEFT     | Left net post, 15cm outside doubles sideline              | 1.0m   | Diagonally down the far court, ~10 deg down |
-| 5  | NET_FAR_RIGHT    | Right net post, 15cm outside doubles sideline             | 1.0m   | Diagonally down the far court, ~10 deg down |
+| 1  | NET_NEAR_LEFT    | Left net post, 15cm outside doubles sideline              | 1.0m   | Diagonally down the near court, ~10 deg down |
+| 2  | NET_NEAR_RIGHT   | Right net post, 15cm outside doubles sideline             | 1.0m   | Diagonally down the near court, ~10 deg down |
+| 3  | NET_FAR_LEFT     | Left net post, 15cm outside doubles sideline              | 1.0m   | Diagonally down the far court, ~10 deg down |
+| 4  | NET_FAR_RIGHT    | Right net post, 15cm outside doubles sideline             | 1.0m   | Diagonally down the far court, ~10 deg down |
+| 5  | BASELINE_FAR     | Centered behind far baseline, 3.65m back from the line    | 3.5m   | Toward near baseline, ~20 deg down |
 
-**Net camera pairing:** Cameras 2 & 4 share the left post (angled in opposite
-directions). Cameras 3 & 5 share the right post.
+**Net camera pairing:** Cameras 1 & 3 share the left post (angled in opposite
+directions). Cameras 2 & 4 share the right post.
 
 ```
                         [CAM 0] 3.5m high, 3.65m behind
@@ -37,13 +37,13 @@ directions). Cameras 3 & 5 share the right post.
        |                                              |
        |                                              |
        |                                              |
- [2]+[4]================= NET ==================[3]+[5]  1.0m high
+ [1]+[3]================= NET ==================[2]+[4]  1.0m high
        |                                              |
        |                                              |
        |                                              |
        |______________________+______________________|  Baseline Far
                               |
-                        [CAM 1] 3.5m high, 3.65m behind
+                        [CAM 5] 3.5m high, 3.65m behind
 ```
 
 
@@ -122,11 +122,11 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
 | ID | Config Position   | Location          | X      | Y   | Z      | FOV  | Resolution |
 |----|-------------------|-------------------|--------|-----|--------|------|------------|
 | 0  | BASELINE_NEAR     | Behind near baseline | 0    | 3.5 | +15.5  | ~75  | 1280x800   |
-| 1  | BASELINE_FAR      | Behind far baseline  | 0    | 3.5 | -15.5  | ~75  | 1280x800   |
-| 2  | NET_NEAR_LEFT     | Net, left side, near | -5.635| 1.0 | +0.5  | 90   | 1280x800   |
-| 3  | NET_NEAR_RIGHT    | Net, right side, near| +5.635| 1.0 | +0.5  | 90   | 1280x800   |
-| 4  | NET_FAR_LEFT      | Net, left side, far  | -5.635| 1.0 | -0.5  | 90   | 1280x800   |
-| 5  | NET_FAR_RIGHT     | Net, right side, far | +5.635| 1.0 | -0.5  | 90   | 1280x800   |
+| 1  | NET_NEAR_LEFT     | Net, left side, near | -5.635| 1.0 | +0.5  | 90   | 1280x800   |
+| 2  | NET_NEAR_RIGHT    | Net, right side, near| +5.635| 1.0 | +0.5  | 90   | 1280x800   |
+| 3  | NET_FAR_LEFT      | Net, left side, far  | -5.635| 1.0 | -0.5  | 90   | 1280x800   |
+| 4  | NET_FAR_RIGHT     | Net, right side, far | +5.635| 1.0 | -0.5  | 90   | 1280x800   |
+| 5  | BASELINE_FAR      | Behind far baseline  | 0     | 3.5 | -15.5 | ~75  | 1280x800   |
 
 ### Camera Placement Diagram (Top-Down View)
 
@@ -134,7 +134,6 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
                                     Z+
                                     |
                                     |
-
                           [CAM 0: BASELINE_NEAR]
                              (0, 3.5, +15.5)
                                     |
@@ -146,11 +145,11 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
                 |           Service Line Near           |
                 |                                       |
                 |                                       |
-  [CAM 2]------*===============NET (Z=0)================*------[CAM 3]
+  [CAM 1]------*===============NET (Z=0)================*------[CAM 2]
   NET_NEAR_LEFT |                                       |  NET_NEAR_RIGHT
- (-5.635,1,+0.5)|                                      | (+5.635,1,+0.5)
+ (-5.635,1,+0.5)|                                       | (+5.635,1,+0.5)
                 |                                       |
-  [CAM 4]       |                                       |      [CAM 5]
+  [CAM 3]      |                                       |      [CAM 4]
   NET_FAR_LEFT  |                                       |  NET_FAR_RIGHT
  (-5.635,1,-0.5)|          Service Line Far             | (+5.635,1,-0.5)
                 |                                       |
@@ -159,9 +158,8 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
               --+-------------------+-------------------+--
                                     |
                                     |
-                          [CAM 1: BASELINE_FAR]
+                          [CAM 5: BASELINE_FAR]
                              (0, 3.5, -15.5)
-
                                     |
                                     |
                                     Z-
@@ -178,16 +176,7 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
 - **FOV:** ~75 degrees (Godot default)
 - **Primary coverage:** Near baseline, full court length view
 
-#### Camera 1 -- BASELINE_FAR
-
-- **Position:** (0, 3.5, -15.5) -- centered behind the far baseline, 3.65m beyond the baseline
-- **Height:** 3.5m above ground
-- **Orientation:** Facing toward the near baseline (positive Z direction)
-- **Tilt:** ~20 degrees downward
-- **FOV:** ~75 degrees (Godot default)
-- **Primary coverage:** Far baseline, full court length view
-
-#### Camera 2 -- NET_NEAR_LEFT
+#### Camera 1 -- NET_NEAR_LEFT
 
 - **Position:** (-5.635, 1.0, +0.5) -- left side of the net, slightly toward the near side
 - **Distance from sidelines:** 0.15m (15cm) outside the doubles sideline, 1.52m outside the singles sideline
@@ -199,7 +188,7 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
 - **FOV:** 90 degrees
 - **Primary coverage:** Near-side sidelines and service box area
 
-#### Camera 3 -- NET_NEAR_RIGHT
+#### Camera 2 -- NET_NEAR_RIGHT
 
 - **Position:** (+5.635, 1.0, +0.5) -- right side of the net, slightly toward the near side
 - **Distance from sidelines:** 0.15m (15cm) outside the doubles sideline, 1.52m outside the singles sideline
@@ -211,7 +200,7 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
 - **FOV:** 90 degrees
 - **Primary coverage:** Near-side sidelines and service box area
 
-#### Camera 4 -- NET_FAR_LEFT
+#### Camera 3 -- NET_FAR_LEFT
 
 - **Position:** (-5.635, 1.0, -0.5) -- left side of the net, slightly toward the far side
 - **Distance from sidelines:** 0.15m (15cm) outside the doubles sideline, 1.52m outside the singles sideline
@@ -223,7 +212,7 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
 - **FOV:** 90 degrees
 - **Primary coverage:** Far-side sidelines and service box area
 
-#### Camera 5 -- NET_FAR_RIGHT
+#### Camera 4 -- NET_FAR_RIGHT
 
 - **Position:** (+5.635, 1.0, -0.5) -- right side of the net, slightly toward the far side
 - **Distance from sidelines:** 0.15m (15cm) outside the doubles sideline, 1.52m outside the singles sideline
@@ -235,6 +224,15 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
 - **FOV:** 90 degrees
 - **Primary coverage:** Far-side sidelines and service box area
 
+#### Camera 5 -- BASELINE_FAR
+
+- **Position:** (0, 3.5, -15.5) -- centered behind the far baseline, 3.65m beyond the baseline
+- **Height:** 3.5m above ground
+- **Orientation:** Facing toward the near baseline (positive Z direction)
+- **Tilt:** ~20 degrees downward
+- **FOV:** ~75 degrees (Godot default)
+- **Primary coverage:** Far baseline, full court length view
+
 ### Mounting Notes
 
 - **Baseline cameras** are mounted high (3.5m) and far back (3.65m behind the baseline)
@@ -242,6 +240,5 @@ Six cameras are used, mounted around the court. Each camera maps to an entry in
 - **Net cameras** are mounted low (1.0m) at the net posts (X = +/-5.635, which is ~15cm
   outside the doubles sideline). They are offset 0.5m forward/backward from the net to
   look down their respective half of the court.
-- Net cameras are paired: left-near + left-far share the same X position (same physical
-  post), just angled in opposite directions. Same for right-near + right-far.
-
+- Net cameras are paired: cameras 1 & 3 share the left post (same physical
+  post), just angled in opposite directions. Same for cameras 2 & 4 on the right post.
