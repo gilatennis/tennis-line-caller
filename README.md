@@ -127,11 +127,19 @@ $ nmcli connection down "Rumah-2.4G" && nmcli connection up "Rumah-2.4G"
   - [ ] swap hostname of pi-camera-0 (90 deg fov) with pi-camera-4 135 deg fov
   - [ ] test
 
-- [x] deploy_cameras.sh
-  - [x] push new code to raspberry pi
-  - [x] setup config file on each camera
-  - [x] build on the pi
-  - [x] restart / run via systemd
+## Deployment
+
+`scripts/deploy_cameras.sh` pushes code + config to all Pis, builds, and installs systemd service.
+
+```bash
+# Deploy with default config
+./scripts/deploy_cameras.sh
+
+# Deploy with alternate config
+./scripts/deploy_cameras.sh system_config.dev.json
+```
+
+Config file copies to remote as `system_config.json`. Remote C binary always reads that path.
 
 - [x] processing program
   - [x] detect all cameras

@@ -1,6 +1,7 @@
 #!/bin/bash
 
-CAMERAS=$(jq -r '.cameras' system_config.json)
+CONFIG_FILE="${1:-system_config.json}"
+CAMERAS=$(jq -r '.cameras' "$CONFIG_FILE")
 # echo $CAMERAS
 
 # EOF has to be first column, no indentation, else will error
@@ -76,7 +77,7 @@ EOF
 setup_config_files() {
   ip=$1
   camera_id=$2
-  scp system_config.json kevin@"$ip":/home/kevin >/dev/null 2>&1
+  scp "$CONFIG_FILE" kevin@"$ip":/home/kevin/system_config.json >/dev/null 2>&1
   ssh kevin@"$ip" <<EOF
 echo "Connected to \$(hostname)"
 set -e
