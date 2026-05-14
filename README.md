@@ -95,7 +95,7 @@ $ sudo nmcli connection modify "tennis-line-caller" \
   ipv4.gateway 192.168.0.1 \
   ipv4.dns "192.168.0.1 8.8.8.8"
 
-$ nmcli connection down "tennis-line-caller" && nmcli connection up "tennis-line-caller"
+$ sudo nmcli connection down "tennis-line-caller" && sudo nmcli connection up "tennis-line-caller"
 
 $ sudo nmcli connection modify "Rumah-2.4G" \
   ipv4.method manual \
@@ -103,7 +103,7 @@ $ sudo nmcli connection modify "Rumah-2.4G" \
   ipv4.gateway 192.168.18.1 \
   ipv4.dns "192.168.18.1 8.8.8.8"
 
-$ nmcli connection down "Rumah-2.4G" && nmcli connection up "Rumah-2.4G"
+$ sudo nmcli connection down "Rumah-2.4G" && sudo nmcli connection up "Rumah-2.4G"
 ```
 
 ## TODOs
