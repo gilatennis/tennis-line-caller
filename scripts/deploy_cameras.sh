@@ -1,6 +1,17 @@
 #!/bin/bash
 
-CONFIG_FILE="${1:-system_config.json}"
+SKIP_INSTALL=false
+SKIP_BUILD=false
+CONFIG_FILE="system_config.json"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --skip-install-packages) SKIP_INSTALL=true; shift ;;
+    --skip-build) SKIP_BUILD=true; shift ;;
+    *) CONFIG_FILE="$1"; shift ;;
+  esac
+done
+
 CAMERAS=$(jq -r '.cameras' "$CONFIG_FILE")
 # echo $CAMERAS
 
@@ -107,14 +118,18 @@ echo "$CAMERAS" | jq -c '.[]' | while read -r obj; do
     echo "Copying source code"
     scp -r ./cameras kevin@"$ip":/home/kevin >/dev/null 2>&1
 
+    if ! $SKIP_INSTALL; then
+      echo "Installing packages"
+      install_packages "$ip"
+    fi
+
+    if ! $SKIP_BUILD; then
+      echo "Building binary"
+      build_binary "$ip"
+    fi
+
     echo "Setting up config files"
     setup_config_files "$ip" "$id"
-
-    echo "Installing packages"
-    install_packages "$ip"
-
-    echo "Building binary"
-    build_binary "$ip"
 
     echo "Installing systemd service"
     install_service "$ip"
