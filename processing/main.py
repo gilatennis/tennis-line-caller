@@ -39,6 +39,7 @@ class AppConfig:
   detect: bool = False
   track: bool = False
   model_path: str = DEFAULT_MODEL_PATH
+  config_path: str = "system_config.json"
 
   @property
   def frame_delay(self) -> float:
@@ -84,7 +85,7 @@ class ProcessingProgram:
       return
 
     print("\nInitializing...")
-    self.discovery = CameraDiscovery(discovery_interval=self.config.discovery_interval)
+    self.discovery = CameraDiscovery(config_path=self.config.config_path, discovery_interval=self.config.discovery_interval)
     self.controller = CameraController()
     self.discovery.start_periodic_discovery()
     self.state = AppState.DISCOVERING
@@ -324,6 +325,12 @@ def main():
     default=None,
     help=f"Path to YOLO model weights (default: {DEFAULT_MODEL_PATH})",
   )
+  parser.add_argument(
+    "--config",
+    type=str,
+    default="system_config.json",
+    help="Path to camera config JSON (default: system_config.json)",
+  )
   args = parser.parse_args()
 
   if args.simulate and not args.session:
@@ -342,6 +349,7 @@ def main():
     detect=args.detect,
     track=args.track,
     model_path=args.model or DEFAULT_MODEL_PATH,
+    config_path=args.config,
   )
 
   program = ProcessingProgram(config)
