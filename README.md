@@ -118,14 +118,14 @@ $ nmcli connection down "Rumah-2.4G" && nmcli connection up "Rumah-2.4G"
     - [x] pi-camera-0
     - [x] pi-camera-1
     - [x] pi-camera-2
-    - [ ] pi-camera-3
-    - [ ] pi-camera-4
-    - [ ] pi-camera-5
+    - [x] pi-camera-3
+    - [x] pi-camera-4
+    - [x] pi-camera-5
 
-  - [ ] connect 135 deg fov camera hardware to pi-camera-4 and pi-camera-5
-  - [ ] connect 90 deg fov camera hardware to pi-camera-3
-  - [ ] swap hostname of pi-camera-0 (90 deg fov) with pi-camera-4 135 deg fov
-  - [ ] test
+  - [x] connect 135 deg fov camera hardware to pi-camera-4 and pi-camera-5
+  - [x] connect 90 deg fov camera hardware to pi-camera-3
+  - [x] swap hostname of pi-camera-0 (90 deg fov) with pi-camera-4 135 deg fov
+  - [x] test
 
 ## Deployment
 
@@ -152,7 +152,7 @@ Config file copies to remote as `system_config.json`. Remote C binary always rea
 
 - [ ] bounce detection development loop
   - [ ] line caller engine consume video streams
-    - [ ] video streams from file (for testing and development workflow)
+    - [x] video streams from file (for testing and development workflow)
     - [ ] video streams from udp over the network
   - [ ] line caller engine detect ball bounces
     - [ ] detect ball using YOLO model
