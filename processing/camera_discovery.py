@@ -56,9 +56,13 @@ class CameraDiscovery:
       # INFO: this should be this machine's IP running this script
       self.central_node_ip = config.get("central_node", {}).get("ip")
 
-      # Validate central_node_ip matches this machine's IP
+      # Validate central_node_ip matches interface that reaches cameras
+      cameras = config.get("cameras", [])
+      if not cameras:
+        raise RuntimeError("No cameras in config to validate IP against")
+      probe_ip = cameras[0]["ip"]
       s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-      s.connect(("8.8.8.8", 1))
+      s.connect((probe_ip, 1))
       local_ip_address = s.getsockname()[0]
       if local_ip_address != self.central_node_ip:
         raise RuntimeError(
