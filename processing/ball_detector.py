@@ -21,7 +21,7 @@ class BallDetector:
     self,
     model_path: str,
     imgsz: int = 960,
-    conf: float = 0.25,
+    conf: float = 0.45,
     iou: float = 0.45,
     device: str = "auto",
     tracker: Optional[BallTracker] = None,

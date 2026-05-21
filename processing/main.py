@@ -309,9 +309,14 @@ def main():
     "--simulate", action="store_true", help="Use video files instead of real cameras"
   )
   parser.add_argument(
-    "--session",
+    "--session-date",
     type=str,
-    help="Session directory (e.g. 13-06-41). Required with --simulate.",
+    help="Session date directory (e.g. 2026-02-23). Required with --simulate.",
+  )
+  parser.add_argument(
+    "--session-time",
+    type=str,
+    help="Session time directory (e.g. 13-06-41). Required with --simulate.",
   )
   parser.add_argument(
     "--detect", action="store_true", help="Enable ball detection via YOLO"
@@ -333,19 +338,32 @@ def main():
   )
   args = parser.parse_args()
 
-  if args.simulate and not args.session:
-    print("Error: --session <name> required when using --simulate")
-    print("Available sessions:")
-    recordings_dir = Path("recordings") / "2026-02-23"
-    if recordings_dir.exists():
-      for d in sorted(recordings_dir.iterdir()):
-        if d.is_dir():
-          print(f"  {d.name}")
+  if args.simulate and (not args.session_date or not args.session_time):
+    missing = []
+    if not args.session_date:
+      missing.append("--session-date")
+    if not args.session_time:
+      missing.append("--session-time")
+    print(f"Error: {' and '.join(missing)} required when using --simulate")
+    if not args.session_date:
+      print("Available dates:")
+      recordings_root = Path("recordings")
+      if recordings_root.exists():
+        for d in sorted(recordings_root.iterdir()):
+          if d.is_dir():
+            print(f"  {d.name}")
+    elif not args.session_time:
+      print(f"Available times for {args.session_date}:")
+      date_dir = Path("recordings") / args.session_date
+      if date_dir.exists():
+        for d in sorted(date_dir.iterdir()):
+          if d.is_dir():
+            print(f"  {d.name}")
     sys.exit(1)
 
   config = AppConfig(
     simulate=args.simulate,
-    session=args.session,
+    session=f"{args.session_date}/{args.session_time}",
     detect=args.detect,
     track=args.track,
     model_path=args.model or DEFAULT_MODEL_PATH,

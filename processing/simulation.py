@@ -7,10 +7,10 @@ from stream_receiver import VideoFileStreamReceiver, MultiStreamReceiver
 
 
 def discover_video_files(session: str) -> list[CameraInfo]:
-  session_path = Path("recordings") / "2026-02-23" / session
+  session_path = Path("recordings") / session
   if not session_path.exists():
     print(f"Error: Session directory not found: {session_path}")
-    parent = Path("recordings") / "2026-02-23"
+    parent = session_path.parent
     if parent.exists():
       print("Available sessions:")
       for d in sorted(parent.iterdir()):
@@ -51,7 +51,6 @@ def create_receivers(cameras: list[CameraInfo], session: str) -> MultiStreamRece
   for cam in cameras:
     path = (
       Path("recordings")
-      / "2026-02-23"
       / session
       / f"camera_{cam.id}_{cam.position}.mp4"
     )
