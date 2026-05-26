@@ -1,6 +1,7 @@
 #include "input.h"
 #include <gio/gio.h>
 #include <glib.h>
+#include <sys/socket.h>
 
 
 static gboolean on_udp_readable(GSocket *socket, GIOCondition cond, gpointer data) {
@@ -40,6 +41,14 @@ static gboolean on_udp_readable(GSocket *socket, GIOCondition cond, gpointer dat
   } else if (strcmp(buf, "quit") == 0) {
     app_handle_command(udp->ctx, APP_CMD_QUIT);
 
+  } else if (strncmp(buf, "exposure=", 9) == 0) {
+    int exposure = (int)strtol(buf + 9, NULL, 10);
+    app_set_exposure(udp->ctx, exposure);
+
+  } else if (strncmp(buf, "gain=", 5) == 0) {
+    float gain = strtof(buf + 5, NULL);
+    app_set_gain(udp->ctx, gain);
+
   } else if (buf[0] != '\0') {
     g_print("UDP unknown command: '%s'\n", buf);
   }
@@ -64,6 +73,8 @@ UdpInput *udp_attach(AppContext *ctx, int port) {
     g_free(udp);
     return NULL;
   }
+
+  g_socket_set_option(udp->socket, SOL_SOCKET, SO_RCVBUF, 262144, NULL);
 
   GInetAddress *addr = g_inet_address_new_any(G_SOCKET_FAMILY_IPV4);
   GSocketAddress *saddr = g_inet_socket_address_new(addr, port);

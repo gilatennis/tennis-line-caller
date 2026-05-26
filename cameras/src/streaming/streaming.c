@@ -10,7 +10,7 @@ GstElement* streaming_init(const char *host, int port) {
     // ae-enable=false: disable auto-exposure for consistent manual control
     // exposure-time=1500: 1500us (1/667s) -- short enough to freeze tennis ball motion
     // analogue-gain: increase to brighten image (compensate for short exposure)
-    "libcamerasrc awb-enable=false ae-enable=false exposure-time=1500 analogue-gain=1 ! "
+    "libcamerasrc name=src awb-enable=false ae-enable=false exposure-time=1500 analogue-gain=1 ! "
     "video/x-raw,format=NV12,width=1280,height=720,framerate=90/1 ! "
 
     "tee name=t "
@@ -21,7 +21,7 @@ GstElement* streaming_init(const char *host, int port) {
     "t. ! queue leaky=downstream max-size-buffers=2 ! "
     "videoconvert ! "
     "x264enc tune=zerolatency speed-preset=ultrafast "
-    "key-int-max=45 bframes=0 bitrate=2000 ! "
+    "key-int-max=45 bframes=0 bitrate=6000 ! "
     "rtph264pay config-interval=1 pt=96 ! "
 
     // INFO: we can later change the host and port at runtime using

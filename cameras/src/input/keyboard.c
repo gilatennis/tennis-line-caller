@@ -46,6 +46,14 @@ static gboolean on_stdin_ready(GIOChannel *source, GIOCondition cond, gpointer d
   } else if (strcmp(line, "quit") == 0) {
     app_handle_command(ctx, APP_CMD_QUIT);
 
+  } else if (strncmp(line, "exposure=", 9) == 0) {
+    int exposure = (int)strtol(line + 9, NULL, 10);
+    app_set_exposure(ctx, exposure);
+
+  } else if (strncmp(line, "gain=", 5) == 0) {
+    float gain = strtof(line + 5, NULL);
+    app_set_gain(ctx, gain);
+
   } else if (line[0] != '\0') {
     g_print("unknown command: '%s' ", line);
   }

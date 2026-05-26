@@ -6,6 +6,7 @@
 
 typedef struct {
   GstElement *pipeline;
+  GstElement *source;
   GMainLoop *main_loop;
   GstBus *bus;
   Config *config;
@@ -20,4 +21,6 @@ typedef enum {
 AppContext *app_init();
 void app_start(AppContext *ctx);
 void app_handle_command(AppContext *ctx, AppCommand cmd);
+void app_set_gain(AppContext *ctx, float gain);
+void app_set_exposure(AppContext *ctx, int exposure_us);
 void app_cleanup(AppContext *ctx);
