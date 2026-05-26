@@ -39,9 +39,9 @@ def handle_display_key(key: int) -> Command:
     return Command("gain_up")
   elif key == ord("-"):
     return Command("gain_down")
-  elif key == ord("{"):
+  elif key == ord("+"):
     return Command("gain_big_up")
-  elif key == ord("}"):
+  elif key == ord("_"):
     return Command("gain_big_down")
   elif key == ord("]"):
     return Command("exposure_up")
@@ -97,7 +97,7 @@ def print_help(simulate: bool = False) -> None:
     print("  r - Force rediscovery of cameras")
     print("  v - Toggle ball detection (YOLO)")
     print("  = / -          - Gain +0.5 / -0.5 on selected camera(s)")
-    print("  { / }          - Gain +2.0 / -2.0 (big jump)")
+    print("  + / _          - Gain +2.0 / -2.0 (big jump)")
     print("  ] / [          - Exposure +500 / -500 on selected camera(s)")
     print("  0-5            - Select specific camera for tuning")
     print("  a              - Select all cameras")
