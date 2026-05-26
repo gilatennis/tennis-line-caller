@@ -65,6 +65,16 @@ class ProcessingProgram:
     self.recorder = RecordingManager()
 
     self.cameras: list[CameraInfo] = []
+    self._selected_camera: Optional[int] = None
+    self._gain: dict[int, float] = {}
+    self._exposure: dict[int, int] = {}
+    self._GAIN_STEP = 0.5
+    self._GAIN_BIG_STEP = 2.0
+    self._EXPOSURE_STEP = 500
+    self._GAIN_MIN = 1.0
+    self._GAIN_MAX = 15.5
+    self._EXPOSURE_MIN = 29
+    self._EXPOSURE_MAX = 11000
 
     self.ball_detector: Optional[BallDetector] = None
 
@@ -155,6 +165,10 @@ class ProcessingProgram:
     self.discovery.set_streaming_state(True)
     self.controller.start_streaming(self.cameras)
     time.sleep(1.0)
+
+    for cam in self.cameras:
+      self._gain[cam.id] = 1.0
+      self._exposure[cam.id] = 1500
 
     receiver = MultiStreamReceiver()
     receiver.add_cameras(self.cameras)
@@ -265,6 +279,86 @@ class ProcessingProgram:
           print("\nNo ball detector loaded (use --detect)")
       elif cmd.action == "help":
         print_help(simulate=False)
+      elif cmd.action == "gain_up":
+        self._adjust_gain(self._GAIN_STEP)
+      elif cmd.action == "gain_down":
+        self._adjust_gain(-self._GAIN_STEP)
+      elif cmd.action == "gain_big_up":
+        self._adjust_gain(self._GAIN_BIG_STEP)
+      elif cmd.action == "gain_big_down":
+        self._adjust_gain(-self._GAIN_BIG_STEP)
+      elif cmd.action == "exposure_up":
+        self._adjust_exposure(self._EXPOSURE_STEP)
+      elif cmd.action == "exposure_down":
+        self._adjust_exposure(-self._EXPOSURE_STEP)
+      elif cmd.action == "select_camera_0":
+        self._selected_camera = 0
+        print(
+          f"Selected Camera 0 (gain={self._gain.get(0, 1.0)}, "
+          f"expo={self._exposure.get(0, 1500)})"
+        )
+      elif cmd.action == "select_camera_1":
+        self._selected_camera = 1
+        print(
+          f"Selected Camera 1 (gain={self._gain.get(1, 1.0)}, "
+          f"expo={self._exposure.get(1, 1500)})"
+        )
+      elif cmd.action == "select_camera_2":
+        self._selected_camera = 2
+        print(
+          f"Selected Camera 2 (gain={self._gain.get(2, 1.0)}, "
+          f"expo={self._exposure.get(2, 1500)})"
+        )
+      elif cmd.action == "select_camera_3":
+        self._selected_camera = 3
+        print(
+          f"Selected Camera 3 (gain={self._gain.get(3, 1.0)}, "
+          f"expo={self._exposure.get(3, 1500)})"
+        )
+      elif cmd.action == "select_camera_4":
+        self._selected_camera = 4
+        print(
+          f"Selected Camera 4 (gain={self._gain.get(4, 1.0)}, "
+          f"expo={self._exposure.get(4, 1500)})"
+        )
+      elif cmd.action == "select_camera_5":
+        self._selected_camera = 5
+        print(
+          f"Selected Camera 5 (gain={self._gain.get(5, 1.0)}, "
+          f"expo={self._exposure.get(5, 1500)})"
+        )
+      elif cmd.action == "select_all_cameras":
+        self._selected_camera = None
+        print("Selected all cameras")
+
+  def _adjust_gain(self, delta: float) -> None:
+    assert self.controller
+    for cam in self._get_target_cameras():
+      new_val = self._gain.get(cam.id, 1.0) + delta
+      clamped = max(self._GAIN_MIN, min(self._GAIN_MAX, new_val))
+      if self.controller.set_gain(cam, clamped):
+        self._gain[cam.id] = clamped
+
+  def _adjust_exposure(self, delta: int) -> None:
+    assert self.controller
+    for cam in self._get_target_cameras():
+      new_val = self._exposure.get(cam.id, 1500) + delta
+      clamped = max(self._EXPOSURE_MIN, min(self._EXPOSURE_MAX, new_val))
+      if self.controller.set_exposure(cam, clamped):
+        self._exposure[cam.id] = clamped
+
+  def _get_target_cameras(self) -> list[CameraInfo]:
+    if self._selected_camera is None:
+      return self.cameras
+    target = next(
+      (c for c in self.cameras if c.id == self._selected_camera), None
+    )
+    if target is None:
+      print(
+        f"Camera {self._selected_camera} not connected, falling back to all"
+      )
+      return self.cameras
+    return [target]
 
   def _wait_stdin(self) -> None:
     print("\nCameras stopped. Commands: [r]ediscover, [q]uit")

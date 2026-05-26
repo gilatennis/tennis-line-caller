@@ -35,6 +35,32 @@ def handle_display_key(key: int) -> Command:
     return Command("step_forward_10")
   elif key == ord("<"):
     return Command("step_backward_10")
+  elif key == ord("="):
+    return Command("gain_up")
+  elif key == ord("-"):
+    return Command("gain_down")
+  elif key == ord("{"):
+    return Command("gain_big_up")
+  elif key == ord("}"):
+    return Command("gain_big_down")
+  elif key == ord("]"):
+    return Command("exposure_up")
+  elif key == ord("["):
+    return Command("exposure_down")
+  elif key == ord("a"):
+    return Command("select_all_cameras")
+  elif key == ord("0"):
+    return Command("select_camera_0")
+  elif key == ord("1"):
+    return Command("select_camera_1")
+  elif key == ord("2"):
+    return Command("select_camera_2")
+  elif key == ord("3"):
+    return Command("select_camera_3")
+  elif key == ord("4"):
+    return Command("select_camera_4")
+  elif key == ord("5"):
+    return Command("select_camera_5")
   return Command("none")
 
 
@@ -70,5 +96,10 @@ def print_help(simulate: bool = False) -> None:
     print("  d - Toggle discovery status display")
     print("  r - Force rediscovery of cameras")
     print("  v - Toggle ball detection (YOLO)")
+    print("  = / -          - Gain +0.5 / -0.5 on selected camera(s)")
+    print("  { / }          - Gain +2.0 / -2.0 (big jump)")
+    print("  ] / [          - Exposure +500 / -500 on selected camera(s)")
+    print("  0-5            - Select specific camera for tuning")
+    print("  a              - Select all cameras")
   print("  h - Show this help")
   print("\n" + "=" * 60 + "\n")
