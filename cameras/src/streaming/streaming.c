@@ -21,8 +21,8 @@ GstElement* streaming_init(const char *host, int port) {
     "t. ! queue leaky=downstream max-size-buffers=2 ! "
     "videoconvert ! "
     "x264enc tune=zerolatency speed-preset=ultrafast "
-    "key-int-max=45 bframes=0 bitrate=6000 ! "
-    "rtph264pay config-interval=1 pt=96 ! "
+    "key-int-max=45 bframes=0 bitrate=2500 intra-refresh=true ! "
+    "rtph264pay config-interval=10 pt=96 ! "
 
     // INFO: we can later change the host and port at runtime using
     // GstElement *udpsink = gst_bin_get_by_name(GST_BIN(pipeline), "udp_out");

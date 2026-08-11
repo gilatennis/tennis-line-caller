@@ -20,6 +20,12 @@ main
 # ===== Logs =====
 *.log
 
+# ===== Bench outputs (cameras/test_bench/) =====
+*.yuv
+*.csv
+*.err
+*.stderr
+
 # ===== Editor / IDE =====
 .vscode/
 .idea/
