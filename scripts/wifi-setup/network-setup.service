@@ -1,0 +1,14 @@
+[Unit]
+Description=Network setup service (configures WiFi from /boot/firmware/network_config.txt)
+After=network.target NetworkManager.service systemd-modules-load.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/network-setup.sh
+RemainAfterExit=yes
+User=root
+StandardOutput=journal
+
+[Install]
+WantedBy=multi-user.target

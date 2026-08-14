@@ -1,0 +1,19 @@
+[Unit]
+Description=Reload rtw_8821au driver to initialize 5GHz band
+Documentation=https://github.com/lwfinger/rtw88
+After=network-setup.service NetworkManager.service
+Before=network.target
+Requires=network-setup.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Unload and reload rtw_8821au so it initializes 5GHz band on cold boot.
+# Some Realtek chips do not initialize the 5GHz radio on first probe.
+ExecStart=/usr/sbin/modprobe -r rtw_8821au
+ExecStart=/usr/sbin/modprobe rtw_8821au
+ExecStart=/bin/sleep 5
+ExecStart=/usr/bin/nmcli connection up Rumah-5G ifname wlan1
+
+[Install]
+WantedBy=multi-user.target
