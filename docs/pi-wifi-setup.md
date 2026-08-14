@@ -150,3 +150,8 @@ ping -c 3 192.168.18.1             # 5 GHz: ~1-3 ms; 2.4 GHz: ~5-15 ms
 | 5 GHz not on cold boot | Check `systemctl status rtw8812au-reload.service`. If inactive, check service file permissions. |
 | wlan0/wlan1 names swapped | `cat /etc/udev/rules.d/70-wifi-stable-names.rules` to confirm MACs match hardware. `cat /sys/class/net/wlan*/address` to get current MACs. Re-run installer if MACs changed. |
 | wlan1 has no IPv4 / `ip addr` shows same IP on both interfaces | DAD conflict: static IP on multiple connections in same subnet. Reset the failover to DHCP: `sudo nmcli connection modify "Rumah-2.4G" ipv4.method auto ipv4.addresses "" ipv4.gateway ""` |
+
+### Pi not detected at wifi router admin panel after static IP assignment
+
+The raspberry pi boards may not be shown as connected in tp link's admin panel, after you assign a static ip address using `nmcli connection modify` command.
+But they maybe connected. You can check sshing into them.

@@ -13,7 +13,6 @@ RemainAfterExit=yes
 ExecStart=/usr/sbin/modprobe -r rtw_8821au
 ExecStart=/usr/sbin/modprobe rtw_8821au
 ExecStart=/bin/sleep 5
-ExecStart=/usr/bin/nmcli connection up Rumah-5G ifname wlan1
 
 [Install]
 WantedBy=multi-user.target
