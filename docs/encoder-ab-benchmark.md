@@ -108,16 +108,16 @@ All Pis likely thermal-throttle similarly, but cameras 0/5 add network contentio
 ## Our next steps
 
 ### 1. Heatsink on all 6 Pis (highest priority)
-$2-3 self-adhesive SoC heatsink × 6 = ~$15-20 total. ~5 min per Pi. Predicted: 80.1°C → ~55-60°C under load.
+- [x] $2-3 self-adhesive SoC heatsink × 6 = ~$15-20 total. ~5 min per Pi. Predicted: 80.1°C → ~55-60°C under load.
 
 ### 2. Court validation of optionA
-Deploy + run on-court. Check central node for blocky/mosaic reduction. Run in parallel with heatsink install for cleaner A/B.
+- [ ] Deploy + run on-court. Check central node for blocky/mosaic reduction. Run in parallel with heatsink install for cleaner A/B.
 
 ### 3. 5 GHz USB adapter for cameras 0/5 (~1-2 days)
-TP-Link Archer T2U Nano (~$15, RTL8821AU, ~200 mA peak). Disable onboard `wlan0` (`dtoverlay=disable-wifi`). Update `wpa_supplicant.conf` for 5 GHz SSID. AP supports 5 GHz (Archer AX12 dual-band). Predicted: addresses 30-50% of remaining artifacts on cameras 0/5.
+- [ ] TP-Link Archer T2U Nano (~$15, RTL8821AU, ~200 mA peak). Disable onboard `wlan0` (`dtoverlay=disable-wifi`). Update `wpa_supplicant.conf` for 5 GHz SSID. AP supports 5 GHz (Archer AX12 dual-band). Predicted: addresses 30-50% of remaining artifacts on cameras 0/5.
 
 ### 4. MMAL H.264 encoder migration (~5 dev days)
-Rewrite `streaming.c` from `gst_parse_launch` to libcamera C++ API + libcamera_app's MMAL encoder backend. Keep `x264enc` as fallback behind runtime flag. Target: 30% CPU vs 222%. Eliminates thermal as a concern.
+- [ ] Rewrite `streaming.c` from `gst_parse_launch` to libcamera C++ API + libcamera_app's MMAL encoder backend. Keep `x264enc` as fallback behind runtime flag. Target: 30% CPU vs 222%. Eliminates thermal as a concern.
 
 ### 5. Conditional (only if 1-4 insufficient)
 - **RTCP NACK + RTX** (~2-3 days): single-packet recovery only; can't recover 1-3s bursts.
