@@ -80,8 +80,7 @@ cmake --build ./cameras/build
 
 ### Wifi
 
-Use the following repository to easily setup wifi on a headless raspberry pi board
-<https://github.com/Woody4618/raspberrypi-bookworm-headless-wifi-setup>
+See [`docs/pi-wifi-setup.md`](docs/pi-wifi-setup.md) — T2U Nano driver install, stable interface names, 5 GHz boot init, per-SSID interface binding.
 
 ### Static IP Assignment
 
