@@ -24,11 +24,12 @@ TennisCamera::TennisCamera() {
 }
 
 TennisCamera::~TennisCamera() {
-  cam_->requestCompleted.disconnect(this);
   cam_->stop();
+  fbAllocator_->free(stream_);
+  fbAllocator_.reset();
   cam_->release();
-  fbAllocator_->free(stream_);   // 2. release DMA-BUF fds
-  cm_->stop();                // 6. shutdown camera manager
+  cam_.reset();
+  cm_->stop();
 }
 
 void TennisCamera::start() {
@@ -124,7 +125,7 @@ void TennisCamera::prepareStreamRequests() {
   cam_->requestCompleted.connect(this, &TennisCamera::onRequestComplete);
 }
 
-void TennisCamera::onRequestComplete(libcamera::Request* request) {
+void TennisCamera::onRequestComplete(libcamera::Request *request) {
   if (request->status() == libcamera::Request::RequestCancelled) {
     return;
   }
