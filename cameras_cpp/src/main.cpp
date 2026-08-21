@@ -1,3 +1,4 @@
+#include "request_queue.h"
 #include "tennis_camera.h"
 
 #include <condition_variable>
@@ -15,8 +16,10 @@ static void onSigInt(int) {
 }
 
 int main() {
-  TennisCamera *tennisCamera = new TennisCamera();
-  tennisCamera->start();
+  TennisCamera tennisCamera;
+  RequestQueue rq;
+
+  tennisCamera.start();
 
   std::mutex mtx;
   {

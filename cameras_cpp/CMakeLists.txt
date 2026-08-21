@@ -37,6 +37,7 @@ endif()
 add_executable(cameras_cpp
   src/main.cpp
   src/tennis_camera.cpp
+  src/request_queue.cpp
 )
 target_link_libraries(cameras_cpp PRIVATE ${LIBCAMERA_TARGET})
 target_compile_options(cameras_cpp PRIVATE -Wall -Wextra -Wpedantic)
