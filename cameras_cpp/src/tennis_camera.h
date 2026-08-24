@@ -1,3 +1,4 @@
+#include <functional>
 #include <libcamera/camera_manager.h>
 #include <libcamera/camera.h>
 #include <libcamera/framebuffer_allocator.h>
@@ -13,6 +14,8 @@ class TennisCamera {
     TennisCamera();
     ~TennisCamera();
     void start();
+    void setRequestCompleteCallback(std::function<void(libcamera::Request*)>);
+    void queueRequest(libcamera::Request* request);
 
   private:
     std::unique_ptr<libcamera::CameraManager> cm_;
@@ -22,6 +25,7 @@ class TennisCamera {
     std::vector<std::unique_ptr<libcamera::Request>> requests_;
     libcamera::ControlList ctrls_;
     libcamera::Stream *stream_;
+    std::function<void(libcamera::Request*)> requestCompleteCallback_;
 
     void acquireCamera();
     void configureCamera();

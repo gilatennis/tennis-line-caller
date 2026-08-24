@@ -1,7 +1,6 @@
 #include "tennis_camera.h"
 
 #include <csignal>  // for std::signal, SIGINT
-#include <iomanip>
 #include <iostream>
 #include <stdexcept>
 
@@ -125,29 +124,26 @@ void TennisCamera::prepareStreamRequests() {
   cam_->requestCompleted.connect(this, &TennisCamera::onRequestComplete);
 }
 
+void TennisCamera::setRequestCompleteCallback(std::function<void(libcamera::Request*)> cb) {
+  requestCompleteCallback_ = cb;
+}
+
 void TennisCamera::onRequestComplete(libcamera::Request *request) {
   if (request->status() == libcamera::Request::RequestCancelled) {
     return;
   }
 
   if (request->status() == libcamera::Request::RequestComplete) {
-    const std::map<const libcamera::Stream*, libcamera::FrameBuffer*> &buffers = request->buffers();
-    for (auto bufferPair : buffers) {
-      libcamera::FrameBuffer *buffer = bufferPair.second;
-      const libcamera::FrameMetadata &metadata = buffer->metadata();
-      std::cout << " seq: " << std::setw(6) << std::setfill('0') << metadata.sequence << " bytesused: ";
-      unsigned int nplane = 0;
-      for (const libcamera::FrameMetadata::Plane &plane : metadata.planes())
-      {
-          std::cout << plane.bytesused;
-          if (++nplane < metadata.planes().size()) std::cout << "/";
-      }
-
-      std::cout << std::endl;
-
-      request->reuse(libcamera::Request::ReuseBuffers);
-      cam_->queueRequest(request);
+    if (requestCompleteCallback_ == nullptr) {
+      std::cerr << "error: requestCompleteCallback_ not set \n";
+      return;
     }
+    requestCompleteCallback_(request);
   }
+
+}
+
+void TennisCamera::queueRequest(libcamera::Request* req) {
+  cam_->queueRequest(req);
 }
 
