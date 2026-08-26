@@ -7,15 +7,32 @@ set -euo pipefail
 
 SKIP_INSTALL=false
 SKIP_BUILD=false
+CLEAN_BUILD=false
 TARGET_ID=""
 CONFIG_FILE="system_config.json"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --skip-install-packages) SKIP_INSTALL=true; shift ;;
-    --skip-build)            SKIP_BUILD=true; shift ;;
-    --target=*)              TARGET_ID="${1#*=}"; shift ;;
-    *)                       CONFIG_FILE="$1"; shift ;;
+  --skip-install-packages)
+    SKIP_INSTALL=true
+    shift
+    ;;
+  --skip-build)
+    SKIP_BUILD=true
+    shift
+    ;;
+  --clean)
+    CLEAN_BUILD=true
+    shift
+    ;;
+  --target=*)
+    TARGET_ID="${1#*=}"
+    shift
+    ;;
+  *)
+    CONFIG_FILE="$1"
+    shift
+    ;;
   esac
 done
 
@@ -38,6 +55,10 @@ REQUIRED_PACKAGES=(
   pkgconf
   g++
   libcamera-dev
+  libavcodec-dev
+  libavutil-dev
+  libswscale-dev
+  libavformat-dev
 )
 
 is_installed() {
@@ -64,12 +85,30 @@ EOF
 
 build_binary() {
   ip=$1
-  ssh kevin@"$ip" <<'EOF'
-echo "Connected to $(hostname)"
+  ssh kevin@"$ip" <<EOF
+echo "Connected to \$(hostname)"
 set -e
-rm -rf ./cameras_cpp/build
-cmake -S ./cameras_cpp -B ./cameras_cpp/build -G Ninja
-cmake --build ./cameras_cpp/build
+if [ "${CLEAN_BUILD:-false}" = "true" ]; then
+  echo "  --clean: removing build/ entirely"
+  rm -rf ./cameras_cpp/build
+  rm -f ./cameras_cpp/.cmake_config_stamp
+fi
+
+# Skip cmake reconfigure if CMakeLists.txt unchanged.
+# Reason: uvgRTP's configure_file regenerates include/uvgrtp/definitions.hh on
+# every reconfigure, bumping its mtime. Ninja then sees every uvgRTP .o as
+# out-of-date and rebuilds the whole library (~3 min). By skipping the
+# reconfigure when nothing changed, ninja reports "no work to do".
+NEW_HASH=\$( (md5sum ./cameras_cpp/CMakeLists.txt 2>/dev/null | awk '{print \$1}') || echo "none")
+OLD_HASH=\$(cat ./cameras_cpp/.cmake_config_stamp 2>/dev/null || echo "none")
+if [ "\$NEW_HASH" != "\$OLD_HASH" ] || [ ! -f ./cameras_cpp/build/build.ninja ]; then
+  echo "  CMakeLists.txt changed or no build dir: running cmake reconfigure"
+  cmake -S ./cameras_cpp -B ./cameras_cpp/build -G Ninja
+  echo "\$NEW_HASH" > ./cameras_cpp/.cmake_config_stamp
+else
+  echo "  CMakeLists.txt unchanged: skipping cmake reconfigure"
+fi
+ninja -C ./cameras_cpp/build -j 2
 EOF
 }
 
@@ -107,8 +146,12 @@ while read -r obj; do
 
   echo "Processing camera: ID=$id, Position=$position, IP=$ip, Hostname=$hostname"
 
-  echo "  Copying cameras_cpp/"
-  scp -r ./cameras_cpp kevin@"$ip":/home/kevin/ >/dev/null
+  echo "  Copying cameras_cpp/ sources (excluding build/, .cache/)"
+  rsync -a \
+    --exclude='build' --exclude='build/' \
+    --exclude='.cache' --exclude='.cache/' \
+    --exclude='.cmake_config_stamp' \
+    ./cameras_cpp/ kevin@"$ip":/home/kevin/cameras_cpp/
 
   if ! $SKIP_INSTALL; then
     echo "  Installing packages"
@@ -126,4 +169,4 @@ while read -r obj; do
   echo "Camera $id ($position) - deploy complete"
   echo
   echo
-done <<< "$CAMERAS"
+done <<<"$CAMERAS"

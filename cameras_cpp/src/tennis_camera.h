@@ -1,3 +1,5 @@
+#pragma once
+
 #include <functional>
 #include <libcamera/camera_manager.h>
 #include <libcamera/camera.h>
