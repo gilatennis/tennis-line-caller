@@ -28,8 +28,7 @@ H264Encoder::H264Encoder(int width, int height, int fps, int bitrate_bps) {
   ctx_->profile = FF_PROFILE_H264_BASELINE;
   ctx_->level = 41;
   ctx_->flags |= AV_CODEC_FLAG_LOW_DELAY;
-  ctx_->rc_max_rate = ctx_->bit_rate;
-  ctx_->rc_min_rate = ctx_->bit_rate;
+  ctx_->qmax = 35;
 
   if (std::string(codec_->name) == "libx264") {
     av_opt_set(ctx_->priv_data, "preset", "ultrafast", 0);

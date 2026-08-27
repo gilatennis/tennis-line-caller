@@ -30,8 +30,15 @@ static void onSigInt(int) {
 int main() {
   TennisCamera tennisCamera;
   RequestQueue rq;
+
+  // TODO: make configuration visible in 1 place, perhaps in a config file
+
   // INFO: 90 fps is not supported by hardware encoder in raspberry pi zero 2 w
-  H264Encoder encoder{1280, 720, 60, 2500000};
+  int bitrate = 5000000;
+  int width = 1280;
+  int height = 720;
+  int fps = 60;
+  H264Encoder encoder{width, height, fps, bitrate};
 
   // TODO: host and port should read from config file, or the environment
   const std::string& localAddress = "192.168.18.200";
