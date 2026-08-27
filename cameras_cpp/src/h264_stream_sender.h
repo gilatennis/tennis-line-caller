@@ -10,7 +10,7 @@ class H264StreamSender {
     ~H264StreamSender();
     H264StreamSender(const H264StreamSender&) = delete;
     H264StreamSender& operator=(const H264StreamSender&) = delete;
-    void sendNal(const uint8_t* nal, size_t nalSize);
+    void sendFrame(const uint8_t* data, size_t size, uint32_t rtpTs);
   private:
     uvgrtp::context ctx_;
     uvgrtp::session* sess_ = nullptr;

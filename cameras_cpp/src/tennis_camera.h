@@ -18,6 +18,7 @@ class TennisCamera {
     void start();
     void setRequestCompleteCallback(std::function<void(libcamera::Request*)>);
     void queueRequest(libcamera::Request* request);
+    void stop();
 
   private:
     std::unique_ptr<libcamera::CameraManager> cm_;

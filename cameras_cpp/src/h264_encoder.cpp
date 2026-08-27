@@ -28,10 +28,13 @@ H264Encoder::H264Encoder(int width, int height, int fps, int bitrate_bps) {
   ctx_->profile = FF_PROFILE_H264_BASELINE;
   ctx_->level = 41;
   ctx_->flags |= AV_CODEC_FLAG_LOW_DELAY;
+  ctx_->rc_max_rate = ctx_->bit_rate;
+  ctx_->rc_min_rate = ctx_->bit_rate;
 
   if (std::string(codec_->name) == "libx264") {
     av_opt_set(ctx_->priv_data, "preset", "ultrafast", 0);
     av_opt_set(ctx_->priv_data, "tune", "zerolatency", 0);
+    av_opt_set(ctx_->priv_data, "intra-refresh", "1", 0);
   }
 
   if (avcodec_open2(ctx_, codec_, nullptr) < 0) {
@@ -55,6 +58,9 @@ int H264Encoder::encode(const uint8_t* y, int y_stride,
                         const uint8_t* v, int v_stride,
                         int64_t pts)
 {
+  frame_->format = ctx_->pix_fmt;
+  frame_->height = ctx_->height;
+  frame_->width = ctx_->width;
   frame_->data[0] = const_cast<uint8_t*>(y);
   frame_->data[1] = const_cast<uint8_t*>(u);
   frame_->data[2] = const_cast<uint8_t*>(v);
@@ -63,14 +69,13 @@ int H264Encoder::encode(const uint8_t* y, int y_stride,
   frame_->linesize[2] = v_stride;
   frame_->pts = pts;
 
-  int rc = avcodec_send_frame(ctx_, frame_);
-  if (rc < 0) return rc;
-  return avcodec_receive_packet(ctx_, packet_);
+  return avcodec_send_frame(ctx_, frame_);
 }
 
 int H264Encoder::flush() {
-  int rc = avcodec_send_frame(ctx_, nullptr);
-  if (rc < 0) return rc;
-  return avcodec_receive_packet(ctx_, packet_);
+  return avcodec_send_frame(ctx_, nullptr);
 }
 
+int H264Encoder::receivePacket() {
+  return avcodec_receive_packet(ctx_, packet_);
+}

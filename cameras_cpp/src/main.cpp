@@ -1,14 +1,23 @@
+#include "h264_encoder.h"
+#include "h264_stream_sender.h"
+#include "mapped_buffer.h"
 #include "libcamera/request.h"
+#include "libcamera/framebuffer.h"
 #include "request_queue.h"
 #include "tennis_camera.h"
 
 #include <condition_variable>
-#include <iomanip>
+#include <cstdint>
+#include <ctime>
 #include <mutex>
 #include <atomic>
 #include <csignal>
+#include <string>
 #include <thread>
 
+extern "C" {
+#include <libavcodec/avcodec.h>
+}
 
 std::atomic<bool> g_stop{false};
 static std::condition_variable g_cv;
@@ -21,6 +30,13 @@ static void onSigInt(int) {
 int main() {
   TennisCamera tennisCamera;
   RequestQueue rq;
+  // INFO: 90 fps is not supported by hardware encoder in raspberry pi zero 2 w
+  H264Encoder encoder{1280, 720, 60, 2500000};
+
+  // TODO: host and port should read from config file
+  const std::string& host = "192.168.18.158";
+  uint16_t port = 5000;
+  H264StreamSender sender(host, port);
 
   tennisCamera.setRequestCompleteCallback([&](libcamera::Request* request) {
     rq.push(request);
@@ -28,20 +44,49 @@ int main() {
 
   std::thread requestProcessor([&] {
     while (auto req = rq.pop()) {
-      const std::map<const libcamera::Stream*, libcamera::FrameBuffer*> &buffers = (*req)->buffers();
+      const auto& buffers = (*req)->buffers();
       for (auto bufferPair : buffers) {
-        libcamera::FrameBuffer *buffer = bufferPair.second;
-        const libcamera::FrameMetadata &metadata = buffer->metadata();
-        std::cout << " seq: " << std::setw(6) << std::setfill('0') << metadata.sequence << " bytesused: ";
-        unsigned int nplane = 0;
-        for (const libcamera::FrameMetadata::Plane &plane : metadata.planes())
-        {
-            std::cout << plane.bytesused;
-            if (++nplane < metadata.planes().size()) std::cout << "/";
+        libcamera::FrameBuffer* buffer = bufferPair.second;
+
+        MappedBuffer mb;
+        if (!mb.map(buffer)) {
+          (*req)->reuse(libcamera::Request::ReuseBuffers);
+          tennisCamera.queueRequest(*req);
+          continue;
         }
 
-        std::cout << std::endl;
+        uint8_t* y = mb.plane(0).data;
+        uint8_t* u = mb.plane(1).data;
+        uint8_t* v = mb.plane(2).data;
 
+        const int h = 720;
+        int y_stride = mb.plane(0).length / h;
+        int u_stride = mb.plane(1).length / (h / 2);
+        int v_stride = mb.plane(2).length / (h / 2);
+
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        int64_t pts = (int64_t)ts.tv_sec * 90000 + (int64_t)ts.tv_nsec / 11111;
+
+        // DEBUG
+        // static int frameN = 0;
+        // if (frameN++ < 5) {
+        //   auto sum = [](uint8_t* p, size_t n){ uint64_t s=0; for(size_t i=0;i<n;i++) s+=p[i]; return s; };
+        //   std::cout << "frame " << frameN
+        //             << " Yavg=" << sum(y, mb.plane(0).length) / mb.plane(0).length
+        //             << " Uavg=" << sum(u, mb.plane(1).length) / mb.plane(1).length
+        //             << " Vavg=" << sum(v, mb.plane(2).length) / mb.plane(2).length << "\n";
+        // }
+
+        encoder.encode(y, y_stride, u, u_stride, v, v_stride, pts);
+        while (encoder.receivePacket() == 0) {
+          AVPacket* pkt = encoder.packet();
+          sender.sendFrame(pkt->data, pkt->size, (uint32_t)pkt->pts);
+          av_packet_unref(pkt);
+        }
+      }
+
+      if (!g_stop.load()) {
         (*req)->reuse(libcamera::Request::ReuseBuffers);
         tennisCamera.queueRequest(*req);
       }
@@ -55,6 +100,17 @@ int main() {
     std::unique_lock<std::mutex> lock(mtx);
     std::signal(SIGINT, onSigInt);
     g_cv.wait(lock, []{ return g_stop.load(); });
+  }
+
+  tennisCamera.stop();
+  rq.stop();
+  requestProcessor.join();
+  encoder.flush();
+
+  while (encoder.receivePacket() == 0) {
+    AVPacket* pkt = encoder.packet();
+    sender.sendFrame(pkt->data, pkt->size, (uint32_t)pkt->pts);
+    av_packet_unref(pkt);
   }
 
   return 0;

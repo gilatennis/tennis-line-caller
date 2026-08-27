@@ -64,25 +64,33 @@ void TennisCamera::configureCamera() {
   streamConfig.size = libcamera::Size(1280, 720);
   streamConfig.bufferCount = 6;
 
-  if (camConfig_->validate() == libcamera::CameraConfiguration::Status::Invalid) {
+  int status = camConfig_->validate();
+  if (status == libcamera::CameraConfiguration::Status::Invalid) {
     cm_->stop();
     throw std::runtime_error("error: configuration invalid \n");
   }
 
   cam_->configure(camConfig_.get());
+
+  std::cout << "negotiated pixelFormat: "
+          << camConfig_->at(0).pixelFormat.toString()
+          << " status=" << status
+          << " stride=" << camConfig_->at(0).stride << "\n";
 }
 
 void TennisCamera::setCameraControls() {
   ctrls_ = libcamera::ControlList(cam_->controls());
-  int64_t frame_time = 1000000 / 90; // 90fps | 1000000 is microseconds
+  // TODO: fps settings should be set by consumer.
+  int64_t frame_time = 1000000 / 60; // 60fps | 1000000 is microseconds
   ctrls_.set(libcamera::controls::FrameDurationLimits, libcamera::Span<const int64_t, 2>({ frame_time, frame_time }));
-  ctrls_.set(libcamera::controls::ExposureTimeMode, libcamera::controls::ExposureTimeModeManual);
-  ctrls_.set(libcamera::controls::ExposureTime, 1500);
-  ctrls_.set(libcamera::controls::AnalogueGainMode, libcamera::controls::AnalogueGainModeManual);
-  ctrls_.set(libcamera::controls::AnalogueGain, 1.0f);
-  ctrls_.set(libcamera::controls::AwbMode, 0);
-  ctrls_.set(libcamera::controls::ColourGains, libcamera::Span<const float, 2>({ 1.0f, 1.0f }));
-  ctrls_.set(libcamera::controls::AeEnable, false);
+  ctrls_.set(libcamera::controls::AeEnable, true);
+  // ctrls_.set(libcamera::controls::ExposureTimeMode, libcamera::controls::ExposureTimeModeManual);
+  // ctrls_.set(libcamera::controls::ExposureTime, 1500);
+  // ctrls_.set(libcamera::controls::AnalogueGainMode, libcamera::controls::AnalogueGainModeManual);
+  // ctrls_.set(libcamera::controls::AnalogueGain, 1.0f);
+  // ctrls_.set(libcamera::controls::AwbMode, 0);
+  // ctrls_.set(libcamera::controls::ColourGains, libcamera::Span<const float, 2>({ 1.0f, 1.0f }));
+  // ctrls_.set(libcamera::controls::AeEnable, false);
 }
 
 void TennisCamera::prepareStreamRequests() {
@@ -147,3 +155,6 @@ void TennisCamera::queueRequest(libcamera::Request* req) {
   cam_->queueRequest(req);
 }
 
+void TennisCamera::stop() {
+  cam_->stop();
+}

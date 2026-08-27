@@ -20,12 +20,11 @@ class H264Encoder {
                const uint8_t* u, int u_stride,
                const uint8_t* v, int v_stride,
                int64_t pts);
-
+    int receivePacket();
     int flush();
     AVPacket* packet() { return packet_; }
     AVCodecContext* codecContext() { return ctx_; }
     const std::string& backendName() const { return backendName_; }
-
 
   private:
     AVPacket* packet_ = nullptr;
