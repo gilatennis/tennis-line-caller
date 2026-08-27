@@ -33,10 +33,12 @@ int main() {
   // INFO: 90 fps is not supported by hardware encoder in raspberry pi zero 2 w
   H264Encoder encoder{1280, 720, 60, 2500000};
 
-  // TODO: host and port should read from config file
-  const std::string& host = "192.168.18.158";
-  uint16_t port = 5000;
-  H264StreamSender sender(host, port);
+  // TODO: host and port should read from config file, or the environment
+  const std::string& localAddress = "192.168.18.200";
+  const std::string& remoteHost = "192.168.18.134";
+  uint16_t localPort = 5000;
+  uint16_t remotePort = 5000;
+  H264StreamSender sender(localAddress, remoteHost, localPort, remotePort);
 
   tennisCamera.setRequestCompleteCallback([&](libcamera::Request* request) {
     rq.push(request);

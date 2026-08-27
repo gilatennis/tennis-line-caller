@@ -6,7 +6,7 @@
 
 class H264StreamSender {
   public:
-    H264StreamSender(const std::string& host, uint16_t port, uint16_t localPort = 0);
+    H264StreamSender(const std::string& localAddress, const std::string& remoteHost, uint16_t localPort, uint16_t remotePort);
     ~H264StreamSender();
     H264StreamSender(const H264StreamSender&) = delete;
     H264StreamSender& operator=(const H264StreamSender&) = delete;

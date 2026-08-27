@@ -1,9 +1,9 @@
 #include "h264_stream_sender.h"
 #include "uvgrtp/util.hh"
 
-H264StreamSender::H264StreamSender(const std::string& host, uint16_t port, uint16_t localPort) {
-  sess_ = ctx_.create_session(host);
-  strm_ = sess_->create_stream(localPort, port, RTP_FORMAT_H264, RCE_SEND_ONLY);
+H264StreamSender::H264StreamSender(const std::string& localAddress, const std::string& remoteHost, uint16_t localPort, uint16_t remotePort) {
+  sess_ = ctx_.create_session(std::make_pair(localAddress, remoteHost));
+  strm_ = sess_->create_stream(localPort, remotePort, RTP_FORMAT_H264, RCE_SEND_ONLY);
 }
 
 H264StreamSender::~H264StreamSender() {
