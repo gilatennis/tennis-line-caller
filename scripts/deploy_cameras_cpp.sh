@@ -59,6 +59,7 @@ REQUIRED_PACKAGES=(
   libavutil-dev
   libswscale-dev
   libavformat-dev
+  libcjson-dev
 )
 
 is_installed() {

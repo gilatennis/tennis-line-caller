@@ -6,6 +6,7 @@
 #include "libcamera/framebuffer.h"
 #include "request_queue.h"
 #include "sei_nal.h"
+#include "system_config.h"
 #include "tennis_camera.h"
 
 #include <condition_variable>
@@ -95,11 +96,15 @@ int main() {
             << std::endl;
 
   // TODO: make configuration visible in 1 place, perhaps in a config file
-  // TODO: host and port should read from config file, or the environment
-  const std::string& localAddress = "192.168.18.200";
-  const std::string& remoteHost = "192.168.18.137";
-  uint16_t localPort = 5000;
-  uint16_t remotePort = 5000;
+  SystemConfig config;
+  if (!load_config(config)) {
+    std::cerr << "error: failed to load config; aborting" << std::endl;
+    return 1;
+  }
+  const std::string& localAddress = config.local_address;
+  const std::string& remoteHost = config.remote_host;
+  uint16_t localPort = config.stream_port;
+  uint16_t remotePort = config.stream_port;
   H264StreamSender sender(localAddress, remoteHost, localPort, remotePort);
 
   tennisCamera.setRequestCompleteCallback([&](libcamera::Request* request) {

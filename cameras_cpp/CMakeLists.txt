@@ -52,6 +52,8 @@ pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET
   libavcodec libavutil libswscale libavformat
 )
 
+pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
+
 add_executable(cameras_cpp
   src/main.cpp
   src/tennis_camera.cpp
@@ -59,11 +61,13 @@ add_executable(cameras_cpp
   src/h264_encoder.cpp
   src/h264_stream_sender.cpp
   src/sei_nal.cpp
+  src/system_config.cpp
 )
 
 target_link_libraries(cameras_cpp PRIVATE
   ${LIBCAMERA_TARGET}
   PkgConfig::AVCODEC
+  PkgConfig::CJSON
   uvgrtp_headers
   uvgrtp
 )
