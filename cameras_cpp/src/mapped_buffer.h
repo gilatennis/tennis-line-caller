@@ -15,7 +15,7 @@ struct MappedPlane {
 };
 
 class MappedBuffer {
- public:
+public:
   MappedBuffer() = default;
 
   MappedBuffer(const MappedBuffer&) = delete;
@@ -59,7 +59,7 @@ class MappedBuffer {
     }
   }
 
- private:
+private:
   std::vector<std::pair<uint8_t*, std::size_t>> maps_;
   std::vector<MappedPlane> planes_;
 };

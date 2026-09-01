@@ -23,12 +23,12 @@ H264Encoder::H264Encoder(int width, int height, int fps, int bitrate_bps) {
   ctx_->time_base = {1, 90000}; // 90 kHz clock. Standard clock rate for MPEG-TS and RTP video. Hardcoded in every RTP spec, every MPEG muxer, every decoder.
   ctx_->pix_fmt = AV_PIX_FMT_YUV420P;
   ctx_->bit_rate = bitrate_bps;
-  ctx_->gop_size = 45;
-  ctx_->max_b_frames = 0;
+  ctx_->gop_size = fps / 2; // 0.5s keyframe interval
+  ctx_->max_b_frames = 0; // disable b frames for real-time streaming to minimize latency
   ctx_->profile = FF_PROFILE_H264_BASELINE;
   ctx_->level = 41;
   ctx_->flags |= AV_CODEC_FLAG_LOW_DELAY;
-  ctx_->qmax = 35;
+  ctx_->qmax = 35; // stabilize blocky frames in exchange for a bit of higher latency
 
   if (std::string(codec_->name) == "libx264") {
     av_opt_set(ctx_->priv_data, "preset", "ultrafast", 0);

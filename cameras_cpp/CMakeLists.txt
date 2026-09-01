@@ -39,15 +39,6 @@ if(EXISTS "${LIBCAMERA_LOCAL_SRC}/build/include/libcamera/formats.h")
     "${LIBCAMERA_LOCAL_SRC}/src"
   )
   set(LIBCAMERA_TARGET libcamera_headers)
-# TODO: if we can reliably build libcamera locally, we should remove this if block
-# elseif(EXISTS "${LIBCAMERA_LOCAL_SRC}/include/libcamera/camera.h")
-#   message(STATUS "using local libcamera headers (src dir, no generated headers) at ${LIBCAMERA_LOCAL_SRC}/include/")
-#   add_library(libcamera_headers INTERFACE)
-#   target_include_directories(libcamera_headers INTERFACE
-#     "${LIBCAMERA_LOCAL_SRC}/include"
-#     "${LIBCAMERA_LOCAL_SRC}/src"
-#   )
-#   set(LIBCAMERA_TARGET libcamera_headers)
 else()
   message(STATUS "libcamera: using system pkg-config")
   pkg_check_modules(LIBCAMERA REQUIRED libcamera)
@@ -67,6 +58,7 @@ add_executable(cameras_cpp
   src/request_queue.cpp
   src/h264_encoder.cpp
   src/h264_stream_sender.cpp
+  src/sei_nal.cpp
 )
 
 target_link_libraries(cameras_cpp PRIVATE

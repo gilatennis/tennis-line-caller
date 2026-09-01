@@ -3,7 +3,7 @@
 
 H264StreamSender::H264StreamSender(const std::string& localAddress, const std::string& remoteHost, uint16_t localPort, uint16_t remotePort) {
   sess_ = ctx_.create_session(std::make_pair(localAddress, remoteHost));
-  strm_ = sess_->create_stream(localPort, remotePort, RTP_FORMAT_H264, RCE_SEND_ONLY);
+  strm_ = sess_->create_stream(localPort, remotePort, RTP_FORMAT_H264, RCE_NO_FLAGS);
 }
 
 H264StreamSender::~H264StreamSender() {
