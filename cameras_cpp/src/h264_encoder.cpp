@@ -75,6 +75,10 @@ int H264Encoder::flush() {
   return avcodec_send_frame(ctx_, nullptr);
 }
 
+void H264Encoder::reset() {
+  avcodec_flush_buffers(ctx_);
+}
+
 int H264Encoder::receivePacket() {
   return avcodec_receive_packet(ctx_, packet_);
 }

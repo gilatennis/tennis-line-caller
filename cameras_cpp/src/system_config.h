@@ -12,6 +12,7 @@ struct SystemConfig {
   std::string remote_host;    // central_node.ip (stream target)
   std::string position;
   uint16_t stream_port = 0;   // per-camera port; used for both RTP bind & remote
+  uint16_t control_port = 0;  // per-camera UDP command port (play/stop/quit)
 };
 
 // Load identity + networking config. Returns false (and logs) on any failure:

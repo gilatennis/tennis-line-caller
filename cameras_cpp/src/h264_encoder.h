@@ -22,8 +22,11 @@ class H264Encoder {
                int64_t pts);
     int receivePacket();
     int flush();
+    // Reset the encoder's internal state so the next encoded frame is a
+    // keyframe. Used when (re)starting a stream so late-joining receivers get
+    // a decodable IDR.
+    void reset();
     AVPacket* packet() { return packet_; }
-    AVCodecContext* codecContext() { return ctx_; }
     const std::string& backendName() const { return backendName_; }
 
   private:

@@ -1,5 +1,11 @@
-#include "sei_nal.h"
+#include "capture_timestamp.h"
+
 #include <cstring>
+#include <ctime>
+#include <iostream>
+#include <optional>
+
+#include "libcamera/control_ids.h"
 
 // Marker UUID so receivers can identify OUR SEI among any others that may be
 // present in the stream. Content is arbitrary; the trailing 0x00...0x01 also
@@ -32,7 +38,38 @@ static size_t apply_emulation_prevention(const uint8_t* src, size_t src_len,
   return out;
 }
 
-size_t build_sei_nal(uint64_t capture_ns, uint8_t* out, size_t out_cap) {
+uint64_t capture_timestamp_for_request(const libcamera::Request* req) {
+  struct timespec rt, mono;
+  clock_gettime(CLOCK_REALTIME, &rt);
+  clock_gettime(CLOCK_MONOTONIC, &mono);
+  int64_t realtime_ns = (int64_t)rt.tv_sec * 1000000000 + rt.tv_nsec;
+  int64_t monotonic_ns = (int64_t)mono.tv_sec * 1000000000 + mono.tv_nsec;
+  int64_t offset_ns = realtime_ns - monotonic_ns;
+
+  int64_t sensor_ns;
+  std::optional<long long> sensor_monotonic_ns =
+      req->metadata().get(libcamera::controls::SensorTimestamp);
+  if (!sensor_monotonic_ns.has_value()) {
+    std::cerr << "error: failed to get sensor_monotonic_ns \n";
+    sensor_ns = monotonic_ns;
+  } else {
+    sensor_ns = static_cast<int64_t>(sensor_monotonic_ns.value());
+  }
+  return static_cast<uint64_t>(sensor_ns + offset_ns);
+}
+
+uint64_t ns_to_ticks(uint64_t capture_ns) {
+  return (capture_ns / 1000000) * 90               // whole 1 ms units * 90 ticks/ms
+       + ((capture_ns % 1000000) * 90) / 1000000;  // fractional remainder, 0..89 ticks
+}
+
+int64_t ticks_to_ns(uint64_t ticks) {
+  return (int64_t)((ticks / 90000) * 1000000000ULL)
+       + (int64_t)(((ticks % 90000) * 1000000000ULL) / 90000);
+}
+
+size_t build_capture_timestamp_sei(uint64_t capture_ns, uint8_t* out,
+                                   size_t out_cap) {
   // SEI message payload (user_data_unregistered, H.264 7.3.2.3.1):
   //   0x05    payload_type = 5  -> user_data_unregistered
   //   0x18    payload_size = 24 -> 16 (UUID) + 8 (capture_ns)
@@ -57,13 +94,14 @@ size_t build_sei_nal(uint64_t capture_ns, uint8_t* out, size_t out_cap) {
   return ep_len + 1;
 }
 
-size_t build_sei_annexb(uint64_t capture_ns, uint8_t* out, size_t out_cap) {
+size_t build_capture_timestamp_sei_annexb(uint64_t capture_ns, uint8_t* out,
+                                          size_t out_cap) {
   if (out_cap < 4) return 0;
   // Annex-B start code prefix (00 00 00 01): delimits NAL units in the byte
   // stream. The RTP packetizer scans for these to find NAL boundaries, then
   // strips the prefix before emitting a single-NAL-unit RTP packet.
   out[0] = 0x00; out[1] = 0x00; out[2] = 0x00; out[3] = 0x01;
-  size_t nal_len = build_sei_nal(capture_ns, out + 4, out_cap - 4);
+  size_t nal_len = build_capture_timestamp_sei(capture_ns, out + 4, out_cap - 4);
   if (nal_len == 0) return 0;
   return 4 + nal_len;
 }

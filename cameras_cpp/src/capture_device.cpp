@@ -1,6 +1,5 @@
-#include "tennis_camera.h"
+#include "capture_device.h"
 
-#include <csignal>  // for std::signal, SIGINT
 #include <iostream>
 #include <stdexcept>
 
@@ -15,14 +14,14 @@
 #include "libcamera/geometry.h"
 
 
-TennisCamera::TennisCamera() {
+CaptureDevice::CaptureDevice() {
   acquireCamera();
   configureCamera();
   setCameraControls();
   prepareStreamRequests();
 }
 
-TennisCamera::~TennisCamera() {
+CaptureDevice::~CaptureDevice() {
   cam_->stop();
   fbAllocator_->free(stream_);
   fbAllocator_.reset();
@@ -31,14 +30,32 @@ TennisCamera::~TennisCamera() {
   cm_->stop();
 }
 
-void TennisCamera::start() {
+void CaptureDevice::start() {
+  running_ = true;
   cam_->start(&ctrls_);
   std::cout << "Ok\n";
   for (std::unique_ptr<libcamera::Request> &request : requests_)
     cam_->queueRequest(request.get());
 }
 
-void TennisCamera::acquireCamera() {
+void CaptureDevice::stop() {
+  running_ = false;
+  cam_->stop();
+}
+
+void CaptureDevice::setFrameReadyCallback(
+    std::function<void(libcamera::Request*)> cb) {
+  frameReadyCallback_ = cb;
+}
+
+void CaptureDevice::recycle(libcamera::Request* request) {
+  request->reuse(libcamera::Request::ReuseBuffers);
+  if (running_) {
+    cam_->queueRequest(request);
+  }
+}
+
+void CaptureDevice::acquireCamera() {
   cm_ = std::make_unique<libcamera::CameraManager>();
   if (int rc = cm_->start(); rc != 0) {
     throw std::runtime_error("error: fatal CameraManager failed to start: " + std::to_string(rc));
@@ -57,7 +74,7 @@ void TennisCamera::acquireCamera() {
   }
 }
 
-void TennisCamera::configureCamera() {
+void CaptureDevice::configureCamera() {
   camConfig_ = cam_->generateConfiguration({ libcamera::StreamRole::VideoRecording });
   libcamera::StreamConfiguration &streamConfig = camConfig_->at(0);
   streamConfig.pixelFormat = libcamera::formats::YUV420;
@@ -78,7 +95,7 @@ void TennisCamera::configureCamera() {
           << " stride=" << camConfig_->at(0).stride << "\n";
 }
 
-void TennisCamera::setCameraControls() {
+void CaptureDevice::setCameraControls() {
   ctrls_ = libcamera::ControlList(cam_->controls());
   // TODO: fps settings should be set by consumer.
   int64_t frame_time = 1000000 / 60; // 60fps | 1000000 is microseconds
@@ -93,7 +110,7 @@ void TennisCamera::setCameraControls() {
   // ctrls_.set(libcamera::controls::AeEnable, false);
 }
 
-void TennisCamera::prepareStreamRequests() {
+void CaptureDevice::prepareStreamRequests() {
   fbAllocator_ = std::make_unique<libcamera::FrameBufferAllocator>(cam_);
   stream_ = camConfig_->at(0).stream();
   int ret = fbAllocator_->allocate(stream_);
@@ -129,32 +146,22 @@ void TennisCamera::prepareStreamRequests() {
     requests_.push_back(std::move(req));
   }
 
-  cam_->requestCompleted.connect(this, &TennisCamera::onRequestComplete);
+  cam_->requestCompleted.connect(this, &CaptureDevice::onRequestComplete);
 }
 
-void TennisCamera::setRequestCompleteCallback(std::function<void(libcamera::Request*)> cb) {
-  requestCompleteCallback_ = cb;
-}
-
-void TennisCamera::onRequestComplete(libcamera::Request *request) {
+void CaptureDevice::onRequestComplete(libcamera::Request *request) {
   if (request->status() == libcamera::Request::RequestCancelled) {
+    // Cancelled during stop(): reset the request so the next start() can
+    // re-queue it. It is not re-queued here (the device is stopped).
+    request->reuse(libcamera::Request::ReuseBuffers);
     return;
   }
 
   if (request->status() == libcamera::Request::RequestComplete) {
-    if (requestCompleteCallback_ == nullptr) {
-      std::cerr << "error: requestCompleteCallback_ not set \n";
+    if (frameReadyCallback_ == nullptr) {
+      std::cerr << "error: frameReadyCallback_ not set \n";
       return;
     }
-    requestCompleteCallback_(request);
+    frameReadyCallback_(request);
   }
-
-}
-
-void TennisCamera::queueRequest(libcamera::Request* req) {
-  cam_->queueRequest(req);
-}
-
-void TennisCamera::stop() {
-  cam_->stop();
 }

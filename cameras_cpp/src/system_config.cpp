@@ -85,6 +85,8 @@ bool load_config(SystemConfig& out) {
       const cJSON* position = cJSON_GetObjectItemCaseSensitive(cam, "position");
       const cJSON* stream_port =
           cJSON_GetObjectItemCaseSensitive(cam, "stream_port");
+      const cJSON* control_port =
+          cJSON_GetObjectItemCaseSensitive(cam, "control_port");
       if (!cJSON_IsString(ip) || !cJSON_IsNumber(stream_port)) {
         std::cerr << "error: camera " << camera_id
                   << " missing ip/stream_port in " << kSystemConfigPath
@@ -97,6 +99,9 @@ bool load_config(SystemConfig& out) {
       out.local_address = ip->valuestring;
       out.position = cJSON_IsString(position) ? position->valuestring : "";
       out.stream_port = static_cast<uint16_t>(stream_port->valueint);
+      out.control_port = cJSON_IsNumber(control_port)
+                             ? static_cast<uint16_t>(control_port->valueint)
+                             : 0;
       found = true;
       break;
     }

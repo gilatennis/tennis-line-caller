@@ -11,6 +11,8 @@ public:
   ~RequestQueue();
   void push(libcamera::Request*);
   std::optional<libcamera::Request*> pop();
+  // Non-blocking: returns the front request, or nullopt if empty.
+  std::optional<libcamera::Request*> tryPop();
   void stop();
 
 private:

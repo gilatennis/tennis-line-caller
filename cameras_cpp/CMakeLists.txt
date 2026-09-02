@@ -56,11 +56,13 @@ pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
 
 add_executable(cameras_cpp
   src/main.cpp
-  src/tennis_camera.cpp
-  src/request_queue.cpp
+  src/capture_device.cpp
+  src/capture_timestamp.cpp
+  src/command_listener.cpp
   src/h264_encoder.cpp
   src/h264_stream_sender.cpp
-  src/sei_nal.cpp
+  src/request_queue.cpp
+  src/stream_session.cpp
   src/system_config.cpp
 )
 

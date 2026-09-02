@@ -25,6 +25,14 @@ std::optional<libcamera::Request*> RequestQueue::pop() {
   return req;
 }
 
+std::optional<libcamera::Request*> RequestQueue::tryPop() {
+  std::lock_guard<std::mutex> lock(m_);
+  if (q_.empty()) return std::nullopt;
+  libcamera::Request *req = q_.front();
+  q_.pop();
+  return req;
+}
+
 void RequestQueue::stop() {
   std::lock_guard<std::mutex> lock(m_);
   stopped_ = true;
