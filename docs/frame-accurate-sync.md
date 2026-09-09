@@ -1,87 +1,91 @@
-# Frame-Accurate Multi-Camera Synchronization Plan
+# Frame-Accurate Multi-Camera Synchronization
 
 ## Problem
 
-Pi cameras stream independently. No shared wall-clock timestamp. `Frame.timestamp` is `Gst.CLOCK_TIME_NONE` (live) or `time.monotonic()` (simulated). `MultiStreamReceiver` grabs whatever frame is latest -- no cross-camera alignment.
+Pi cameras stream independently. No shared reference clock is assumed between
+their sensors and the central node, yet line-calling analysis must see the
+tennis ball's position from all cameras at the **same real-world moment**
+(within ~1 frame, ~11 ms at 90 fps).
 
-## Goal
+## Approach: SEI-embedded capture timestamp (implemented)
 
-Retrieve frames from all cameras that correspond to the **same real-world moment**, within ~1 frame (~11ms at 90fps). Line-calling analysis then sees the tennis ball's position from all angles simultaneously.
+The camera program (`cameras_cpp`) stamps every encoded frame with a realtime
+capture timestamp **at the sensor** and carries it on the wire. The receiver
+extracts that timestamp and retrieves synchronized frame groups keyed on it.
 
-## Approach: Gstreamer Pipeline Timestamps + PTS Alignment
+This supersedes the earlier plan of deriving wall-clock time from GStreamer
+RTP/NTP timestamps (`do-timestamp`, `rtpjitterbuffer`, NTP sync). The capture
+timestamp is stamped from `libcamera` sensor metadata at the moment of
+exposure, which is more precise than network-side timing and needs no NTP.
 
-### Phase 1 -- Producer side (Pi cameras)
+### Producer side — cameras_cpp (done)
 
-| Step | What | How |
-|------|------|-----|
-| 1a | Sync Pi system clocks | NTP via `systemd-timesyncd` -- all Pis within ~1ms of each other |
-| 1b | Embed capture time in Gstreamer RTP packets | Add `do-timestamp=true` on `appsrc` in the camera streaming pipeline. RTP header gets NTP timestamp. |
-| 1c | (Optional fallback) Burn timestamp into frame | Use `clockoverlay time="%F %T"` or `textoverlay` in Gstreamer pipeline. Visually verifiable, but intrusive. |
-| 1d | (Alternative) GPIO frame-counter | Wire a GPIO sync pulse to all Pis. Record frame index at each pulse rise in a sidecar file. Post-hoc alignment. |
+Per frame, `StreamSession` computes `capture_ns` (realtime wall-clock ns,
+derived from the sensor's monotonic timestamp offset against
+`CLOCK_REALTIME`) and:
 
-### Phase 2 -- Pipe side (receiver)
+- embeds it in a `user_data_unregistered` SEI NAL unit:
+  - NAL header `0x06`, payload type `0x05`, size `0x18`
+  - UUID `"GILATENNIS\0\0\0\0\0\1"` (16 bytes) + `capture_ns` (uint64, big-endian)
+  - H.264 emulation-prevention applied (see `cameras_cpp/src/capture_timestamp.cpp`)
+- sends it as a **standalone RTP packet sharing the frame's RTP timestamp**
+  (90 kHz, derived from `capture_ns`)
 
-| Step | What | How |
-|------|------|-----|
-| 2a | Extract timestamp from Gstreamer buffer | In `CameraStreamReceiver._on_new_sample`, read `buffer.pts` (running-time) and convert to wall-clock using pipeline's base time |
-| 2b | Populate `Frame.timestamp` with wall-clock time | `Frame.timestamp` becomes `float` (Unix epoch seconds). Use `Gst.util_get_timestamp()` or `time.time()` with base-time offset |
-| 2c | Add per-camera frame buffer to `MultiStreamReceiver` | `Dict[int, Deque[Frame]]` with ~1 second window (90 frames @ 90fps). Oldest frames evicted |
-| 2d | Synchronized frame retrieval | New method: `get_synchronized_frames(target_time=None) -> Dict[int, Frame]`. For each camera, find frame whose timestamp is closest to `target_time`. Default `target_time`: median of latest frame timestamps across all cameras |
+### Receiver side — processing (implemented)
 
-### Phase 3 -- Pipeline integration
+| Stage | Mechanism | File |
+|-------|-----------|------|
+| Extract | Buffer probe on `rtph264depay` src pad; scan each NAL for the SEI UUID; record `pts -> capture_ns` | `sei_timestamp.py` (`CaptureTimestampExtractor`) |
+| Stamp | On decode, resolve `buffer.pts` → `capture_ns`; fall back to arrival time | `stream_receiver.py` (`Frame.capture_ns`) |
+| Buffer | Per-camera deque, ~1 s window keyed on `capture_ns` | `synchronizer.py` (`FrameSynchronizer`) |
+| Retrieve | `get_synchronized_frames()`: target = median of latest `capture_ns`; nearest frame within tolerance | `synchronizer.py` |
+| Integrate | `StreamPipeline.tick()` uses synchronized groups for detection/record/display | `stream_pipeline.py` |
 
-| Step | What | How |
-|------|------|-----|
-| 3a | `StreamPipeline.tick()` calls synchronized retrieval | Replace `update_frames()` + `get_all_frames()` with `get_synchronized_frames()` |
-| 3b | Fallback for missing frames | If a camera's frame is >50ms off the target time, mark it as `None` and show placeholder. Log warning. |
-| 3c | State tracking | Add `synchronization_quality` metric (max time delta across cameras for current frame group). Display as overlay ("Sync: Δ 3ms") |
+`Frame.capture_ns` is a realtime nanosecond timestamp shared by all cameras
+(realtime timebase on every Pi), so cross-camera alignment is exact.
 
-### Phase 4 -- Recording
+### Tolerances
 
-| Step | What | How |
-|------|------|-----|
-| 4a | Embed wall-clock timestamp in recorded files | Add `creation-time` tag to mp4 muxer via `qtmux`. Or write sidecar `.timestamps.json` per camera with `(frame_idx, wall_clock_ts)` pairs |
-| 4b | Preserve per-camera temporal offset | Record the NTP offset of each Pi at session start. Useful for post-analysis |
+- Window: 1.0 s of buffered frames per camera.
+- `max_delta_ns`: frames farther than **50 ms** from the target moment are
+  reported as `None` (offline placeholder is shown) — see
+  `DEFAULT_MAX_DELTA_NS` in `synchronizer.py`.
+- A sync-quality metric (`last_delta_ns`) is tracked on the synchronizer for a
+  future overlay.
 
-### Phase 5 -- Simulation mode (video file playback)
+### Simulation mode
 
-| Step | What | How |
-|------|------|-----|
-| 5a | Extract PTS from video file | `cv2.CAP_PROP_POS_MSEC` gives per-frame offset in ms from start. If `creation-time` tag exists, add offset to get wall-clock |
-| 5b | Fallback: use file mtime as session start | If no `creation-time` tag, derive session start from file modification time or directory name (`13-06-41` -> 13:06:41 on `2026-02-23`) |
-| 5c | Cross-camera PTS matching | Same `get_synchronized_frames()` logic works -- PTS offsets from each camera's start are comparable if recordings started simultaneously |
+`VideoFileStreamReceiver` derives `capture_ns` from `CAP_PROP_POS_MSEC`
+(frame position in the file), so synchronized retrieval works identically on
+recorded sessions.
 
-## Changed Files
+## Verification
 
-| File | Changes |
-|------|---------|
-| `stream_receiver.py` -- `Frame` | Add `pts: float` (presentation timestamp in seconds from stream start) and `wall_clock: float` fields |
-| `stream_receiver.py` -- `CameraStreamReceiver` | Extract `buffer.pts` in `_on_new_sample`, compute wall-clock from pipeline base time |
-| `stream_receiver.py` -- `VideoFileStreamReceiver` | Set `pts` from `cap.get(CAP_PROP_POS_MSEC) / 1000.0` |
-| `stream_receiver.py` -- `MultiStreamReceiver` | Add per-camera `deque[Frame]` buffers. Add `get_synchronized_frames(target_time: Optional[float])` |
-| `stream_pipeline.py` | Update `tick()` to use synchronized retrieval |
-| `display_manager.py` | Add sync quality overlay (optional UI polish) |
-| `recorder.py` | Add sidecar `.timestamps.json` writing |
-| Camera-side streaming script | Add NTP timestamps to Gstreamer pipeline |
+- `processing/test_capture_timestamp.py` — end-to-end wire test: listens on the
+  RTP port, parses the SEI, verifies monotonicity and that `capture_ns` agrees
+  with the RTP timestamp and arrival wall-clock.
+- `processing/test_sei_sync.py` — unit tests for SEI parsing (against a byte
+  layout mirrored from `cameras_cpp`) and `FrameSynchronizer` selection.
 
-## Risks
+## Risks & mitigations
 
 | Risk | Mitigation |
 |------|-----------|
-| NTP drift between Pis | Accept <1ms; within 1 frame at 90fps (11ms) |
-| Variable network latency (different per camera) | Buffer ~1 second; use PTS from sender, not arrival time |
-| Gstreamer `buffer.pts` is `CLOCK_TIME_NONE` if `appsrc` not configured for timestamps | Add `do-timestamp=true` to `appsrc` property on sender side |
-| Frame drops (one camera drops, others don't) | `get_synchronized_frames()` returns `None` for cameras >50ms off; placeholder shown |
-| OpenCV `CAP_PROP_POS_MSEC` imprecise for h264 | Accept ~5ms error; alternative: extract PTS via `ffprobe` frame-by-frame |
+| Decoder re-times the frame (pts mismatch) | `CaptureTimestampExtractor` falls back to the most recent SEI capture_ns |
+| First frames before SPS/PPS/SEI | Fallback to arrival wall-clock time |
+| Frame drops (one camera drops, others don't) | Per-camera window; cameras >50 ms off report None → placeholder |
+| Variable network latency per camera | Timestamps are sensor-stamped, not arrival-based; per-camera buffering absorbs jitter |
+| Camera NTP/realtime clock skew | Both `capture_ns` and arrival fallback use the same realtime clock, so cross-camera skew is bounded by Pi clock accuracy |
 
-## Implementation Order (Recommended)
+## Implementation order (as executed)
 
-1. **Canonical**: `Frame` + `MultiStreamReceiver` buffer + `get_synchronized_frames()` with mock timestamps
-2. **Live**: Camera-side pipeline timestamp embedding -> receiver extraction
-3. **Simulation**: Video file PTS extraction + `creation-time` tag
-4. **Recording**: Sidecar timestamp file
-5. **UI**: Sync quality overlay
+1. SEI parser + `CaptureTimestampExtractor` probe (`sei_timestamp.py`)
+2. `Frame.capture_ns` stamping in the live receiver
+3. `FrameSynchronizer` per-camera buffering + synchronized retrieval
+4. Pipeline integration + simulation `capture_ns` from file PTS
+5. Tests + verification
 
-## Estimate
+## Not covered here
 
-~3-4 days total. Core plumbing (steps 1 + 2): ~1 day. Camera-side changes depend on Pi access.
+- Recording sidecar `.timestamps.json` per camera (post-analysis use).
+- Court-coordinate triangulation from synchronized groups (downstream analysis).

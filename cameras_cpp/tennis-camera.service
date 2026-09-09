@@ -1,0 +1,15 @@
+[Unit]
+Description=Tennis Line Caller Camera (cpp)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kevin
+WorkingDirectory=/home/kevin
+ExecStart=/home/kevin/cameras_cpp/build/cameras_cpp
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

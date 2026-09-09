@@ -21,25 +21,14 @@ import struct
 import sys
 import time
 
+from sei_timestamp import de_emulate, parse_sei_capture_ns
+
 SEI_UUID = bytes([
     0x47, 0x49, 0x4C, 0x41, 0x54, 0x45, 0x4E, 0x4E,
     0x49, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
 ])
 
 RTP_VERSION = 2
-
-
-def de_emulate(data):
-    """Reverse H.264 emulation-prevention bytes (remove 0x03 after 00 00)."""
-    out = bytearray()
-    zc = 0
-    for b in data:
-        if zc >= 2 and b == 0x03:
-            zc = 0
-            continue
-        out.append(b)
-        zc = zc + 1 if b == 0x00 else 0
-    return bytes(out)
 
 
 def parse_rtp(data):
@@ -60,23 +49,6 @@ def parse_rtp(data):
     rtp_ts = struct.unpack(">I", data[4:8])[0]
     ssrc = struct.unpack(">I", data[8:12])[0]
     return seq, rtp_ts, ssrc, header_len
-
-
-def parse_sei_capture_ns(payload):
-    """Return capture_ns if a user_data_unregistered SEI NAL is present."""
-    i = 0
-    while i + 3 < len(payload):
-        if (payload[i] & 0x1F) == 6 and payload[i + 1] == 0x05:
-            rbsp = de_emulate(payload[i + 1 :])
-            if (
-                len(rbsp) >= 2 + 16 + 8
-                and rbsp[0] == 0x05
-                and rbsp[1] == 0x18
-                and rbsp[2:18] == SEI_UUID
-            ):
-                return int.from_bytes(rbsp[18:26], "big")
-        i += 1
-    return None
 
 
 def hexdump(b, limit=64):

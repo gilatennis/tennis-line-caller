@@ -23,6 +23,7 @@ from command_handler import Command, handle_display_key, handle_stdin_cmd, print
 from stream_pipeline import StreamPipeline
 from ball_detector import BallDetector
 from ball_tracker import BallTracker
+from ntp_server import SntpServer
 import simulation
 
 
@@ -33,13 +34,17 @@ DEFAULT_MODEL_PATH = str(PROJECT_ROOT / "models" / "ball_detection" / "weights" 
 @dataclass
 class AppConfig:
   discovery_interval: float = 5.0
-  display_fps: int = 90
+  display_fps: int = 60
   simulate: bool = False
   session: Optional[str] = None
   detect: bool = False
   track: bool = False
   model_path: str = DEFAULT_MODEL_PATH
   config_path: str = "system_config.json"
+  sync_debug: bool = False
+  sync: bool = False
+  ntp_port: int = 4123
+  ntp_host: str = "0.0.0.0"
 
   @property
   def frame_delay(self) -> float:
@@ -63,6 +68,7 @@ class ProcessingProgram:
     self.controller: Optional[CameraController] = None
     self.pipeline: Optional[StreamPipeline] = None
     self.recorder = RecordingManager()
+    self.ntp_server: Optional[SntpServer] = None
 
     self.cameras: list[CameraInfo] = []
     self._selected_camera: Optional[int] = None
@@ -93,6 +99,8 @@ class ProcessingProgram:
     if self.config.simulate:
       self._run_simulated()
       return
+
+    self._start_ntp_server()
 
     print("\nInitializing...")
     self.discovery = CameraDiscovery(config_path=self.config.config_path, discovery_interval=self.config.discovery_interval)
@@ -127,7 +135,7 @@ class ProcessingProgram:
     display = PygameDisplayManager()
     display.add_cameras(cameras)
 
-    self.pipeline = StreamPipeline(receiver, self.recorder, display, ball_detector=self.ball_detector)
+    self.pipeline = StreamPipeline(receiver, self.recorder, display, ball_detector=self.ball_detector, sync_debug=self.config.sync_debug, sync_enabled=self.config.sync)
     self.state = AppState.STREAMING
     print_help(simulate=True)
 
@@ -177,7 +185,8 @@ class ProcessingProgram:
     display = PygameDisplayManager()
     display.add_cameras(self.cameras)
 
-    self.pipeline = StreamPipeline(receiver, self.recorder, display, ball_detector=self.ball_detector)
+    self.pipeline = StreamPipeline(receiver, self.recorder, display, ball_detector=self.ball_detector, sync_debug=self.config.sync_debug, sync_enabled=self.config.sync, live=True)
+    self.pipeline.start()
     self.state = AppState.STREAMING
     print("Streaming started!")
 
@@ -279,57 +288,11 @@ class ProcessingProgram:
           print("\nNo ball detector loaded (use --detect)")
       elif cmd.action == "help":
         print_help(simulate=False)
-      elif cmd.action == "gain_up":
-        self._adjust_gain(self._GAIN_STEP)
-      elif cmd.action == "gain_down":
-        self._adjust_gain(-self._GAIN_STEP)
-      elif cmd.action == "gain_big_up":
-        self._adjust_gain(self._GAIN_BIG_STEP)
-      elif cmd.action == "gain_big_down":
-        self._adjust_gain(-self._GAIN_BIG_STEP)
-      elif cmd.action == "exposure_up":
-        self._adjust_exposure(self._EXPOSURE_STEP)
-      elif cmd.action == "exposure_down":
-        self._adjust_exposure(-self._EXPOSURE_STEP)
-      elif cmd.action == "select_camera_0":
-        self._selected_camera = 0
-        print(
-          f"Selected Camera 0 (gain={self._gain.get(0, 1.0)}, "
-          f"expo={self._exposure.get(0, 1500)})"
-        )
-      elif cmd.action == "select_camera_1":
-        self._selected_camera = 1
-        print(
-          f"Selected Camera 1 (gain={self._gain.get(1, 1.0)}, "
-          f"expo={self._exposure.get(1, 1500)})"
-        )
-      elif cmd.action == "select_camera_2":
-        self._selected_camera = 2
-        print(
-          f"Selected Camera 2 (gain={self._gain.get(2, 1.0)}, "
-          f"expo={self._exposure.get(2, 1500)})"
-        )
-      elif cmd.action == "select_camera_3":
-        self._selected_camera = 3
-        print(
-          f"Selected Camera 3 (gain={self._gain.get(3, 1.0)}, "
-          f"expo={self._exposure.get(3, 1500)})"
-        )
-      elif cmd.action == "select_camera_4":
-        self._selected_camera = 4
-        print(
-          f"Selected Camera 4 (gain={self._gain.get(4, 1.0)}, "
-          f"expo={self._exposure.get(4, 1500)})"
-        )
-      elif cmd.action == "select_camera_5":
-        self._selected_camera = 5
-        print(
-          f"Selected Camera 5 (gain={self._gain.get(5, 1.0)}, "
-          f"expo={self._exposure.get(5, 1500)})"
-        )
-      elif cmd.action == "select_all_cameras":
-        self._selected_camera = None
-        print("Selected all cameras")
+      # NOTE: live exposure/gain tuning (gain_up/down/big_*, exposure_up/down)
+      # and camera selection (0-5, a) are commented out while cameras_cpp does
+      # not implement the `gain=`/`exposure=` control commands from the legacy
+      # C program (cameras/src/input/udp.c). Re-enable when cameras_cpp
+      # supports runtime exposure/gain control.
 
   def _adjust_gain(self, delta: float) -> None:
     assert self.controller
@@ -377,9 +340,38 @@ class ProcessingProgram:
     except KeyboardInterrupt:
       self.state = AppState.QUIT
 
+  def _start_ntp_server(self) -> None:
+    """Start the embedded SNTP server so the Pis' systemd-timesyncd can stay
+    synchronized on an offline LAN (no internet NTP pool). Non-fatal on
+    failure: the app keeps running, only time-sync is degraded."""
+    server = SntpServer(
+      host=self.config.ntp_host,
+      port=self.config.ntp_port,
+      verbose=self.config.sync_debug,
+    )
+    try:
+      server.start()
+    except OSError as e:
+      print(
+        f"WARNING: could not start SNTP server on {self.config.ntp_host}:"
+        f"{self.config.ntp_port}: {e}"
+      )
+      print(
+        "  Pis will not have a local time reference; cross-camera sync may"
+        " fail if there is no internet NTP."
+      )
+      return
+    self.ntp_server = server
+    print(
+      f"SNTP server listening on {self.config.ntp_host}:{self.config.ntp_port}"
+    )
+
   def _shutdown(self) -> None:
     print("\nShutting down...")
     self._stop_streaming()
+    if self.ntp_server is not None:
+      self.ntp_server.stop()
+      self.ntp_server = None
     if self.discovery:
       self.discovery.stop_periodic_discovery()
       self.discovery = None
@@ -430,6 +422,28 @@ def main():
     default="system_config.json",
     help="Path to camera config JSON (default: system_config.json)",
   )
+  parser.add_argument(
+    "--sync-debug",
+    action="store_true",
+    help="Print frame-synchronizer deltas and offline cameras ~1/s",
+  )
+  parser.add_argument(
+    "--sync",
+    action="store_true",
+    help="Display synchronized frame groups (default: eager per-camera frames)",
+  )
+  parser.add_argument(
+    "--ntp-port",
+    type=int,
+    default=4123,
+    help="UDP port for the embedded SNTP time server (default: 4123)",
+  )
+  parser.add_argument(
+    "--ntp-host",
+    type=str,
+    default="0.0.0.0",
+    help="Bind address for the embedded SNTP time server (default: 0.0.0.0)",
+  )
   args = parser.parse_args()
 
   if args.simulate and (not args.session_date or not args.session_time):
@@ -462,6 +476,10 @@ def main():
     track=args.track,
     model_path=args.model or DEFAULT_MODEL_PATH,
     config_path=args.config,
+    sync_debug=args.sync_debug,
+    sync=args.sync,
+    ntp_port=args.ntp_port,
+    ntp_host=args.ntp_host,
   )
 
   program = ProcessingProgram(config)

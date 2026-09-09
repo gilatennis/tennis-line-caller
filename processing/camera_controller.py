@@ -83,6 +83,10 @@ class CameraController:
     """Send 'quit' command to all cameras."""
     return self.send_command_to_all(cameras, "quit")
 
+  # NOTE: these two target the legacy C camera program protocol
+  # (cameras/src/input/udp.c). cameras_cpp does not yet implement the
+  # `gain=`/`exposure=` commands — future work. Until then the processing
+  # UI keeps tuning disabled.
   def set_gain(self, camera: CameraInfo, value: float) -> bool:
     clamped = max(GAIN_MIN, min(GAIN_MAX, value))
     if clamped != value:

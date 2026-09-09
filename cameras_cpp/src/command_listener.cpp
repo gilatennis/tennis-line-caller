@@ -68,6 +68,10 @@ void CommandListener::loop() {
     buf[len] = '\0';
     buf[strcspn(buf, "\r\n")] = '\0';
 
+    // The legacy C camera program protocol (cameras/src/input/udp.c) also
+    // accepted "gain=" and "exposure=" control commands. Those are not
+    // implemented here yet — future work once the central node (processing
+    // program) requires runtime exposure/gain tuning.
     if (strcmp(buf, "play") == 0) {
       onCommand_(StreamCommand::Play);
     } else if (strcmp(buf, "stop") == 0) {

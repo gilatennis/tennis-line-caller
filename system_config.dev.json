@@ -1,6 +1,6 @@
 {
   "central_node": {
-    "ip": "192.168.18.46",
+    "ip": "192.168.18.140",
     "name": "central-processing"
   },
   "cameras": [

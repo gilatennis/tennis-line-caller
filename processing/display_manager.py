@@ -1,6 +1,7 @@
 """Display manager module - OpenCV or pygame grid layout for multiple streams."""
 
 from abc import ABC, abstractmethod
+import time
 import cv2
 import numpy as np
 from typing import Dict, List, Optional, Tuple
@@ -40,6 +41,10 @@ class DisplayManager(ABC):
     self.is_recording = False
     self._recording_blink_counter = 0
 
+    self._last_frame: Dict[int, np.ndarray] = {}
+    self._last_seen_ns: Dict[int, int] = {}
+    self._stale_grace_ns = 500_000_000  # show last frame instead of OFFLINE
+
     self._init_window()
 
   @abstractmethod
@@ -61,6 +66,8 @@ class DisplayManager(ABC):
     """Add cameras and calculate grid layout."""
     self.cameras.clear()
     self.camera_positions.clear()
+    self._last_frame.clear()
+    self._last_seen_ns.clear()
 
     for i, camera in enumerate(cameras):
       self.cameras[camera.id] = camera
@@ -115,6 +122,21 @@ class DisplayManager(ABC):
         img, line, (x, y), cv2.FONT_HERSHEY_SIMPLEX, font_scale, color, thickness
       )
 
+    return img
+
+  def _mark_stale(self, frame: np.ndarray, camera: CameraInfo) -> np.ndarray:
+    """Dim a last-known frame and label it STALE (brief sync jitter)."""
+    img = self._resize_frame(frame)
+    img = (img * 0.75).astype(np.uint8)
+    text = "STALE"
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    (text_width, text_height), _ = cv2.getTextSize(text, font, 0.9, 2)
+    x = (img.shape[1] - text_width) // 2
+    y = img.shape[0] - 30
+    cv2.rectangle(
+      img, (x - 8, y - text_height - 12), (x + text_width + 8, y + 8), (0, 0, 0), -1
+    )
+    cv2.putText(img, text, (x, y), font, 0.9, (0, 255, 255), 2)
     return img
 
   def _resize_frame(self, frame: np.ndarray) -> np.ndarray:
@@ -245,15 +267,23 @@ class DisplayManager(ABC):
   ) -> np.ndarray:
     grid = np.zeros((self.target_height, self.target_width, 3), dtype=np.uint8)
 
+    now_ns = time.monotonic_ns()
     for camera_id, camera in self.cameras.items():
       row, col = self.camera_positions[camera_id]
       frame = frames.get(camera_id)
       if frame is not None:
+        self._last_frame[camera_id] = frame
+        self._last_seen_ns[camera_id] = now_ns
         cell_image = self._resize_frame(frame)
         cell_image = self._add_overlay(cell_image, camera, is_streaming=True)
         if detections and camera_id in detections:
           h, w = frame.shape[:2]
           cell_image = self._draw_detections(cell_image, detections[camera_id], w, h)
+      elif (
+        camera_id in self._last_frame
+        and now_ns - self._last_seen_ns.get(camera_id, 0) <= self._stale_grace_ns
+      ):
+        cell_image = self._mark_stale(self._last_frame[camera_id], camera)
       else:
         cell_image = self._create_placeholder(camera_id, camera.position)
 
