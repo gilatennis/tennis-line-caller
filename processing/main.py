@@ -236,63 +236,73 @@ class ProcessingProgram:
   def _execute_cmd(self, cmd: Command) -> None:
     assert self.pipeline is not None
     if self.config.simulate:
-      if cmd.action == "quit":
-        self.state = AppState.QUIT
-      elif cmd.action == "play":
-        print("\nPlay started (already playing)")
-      elif cmd.action == "toggle_recording":
-        self._toggle_recording()
-      elif cmd.action == "pause_toggle":
-        self._paused = not self._paused
-        self.pipeline.set_paused(self._paused)
-        print(f"\n{'Paused' if self._paused else 'Resumed'}")
-      elif cmd.action == "step_forward":
-        self.pipeline.step_forward()
-      elif cmd.action == "step_backward":
-        self.pipeline.step_backward()
-      elif cmd.action == "step_forward_10":
-        self.pipeline.step_forward_n(50)
-      elif cmd.action == "step_backward_10":
-        self.pipeline.step_backward_n(50)
-      elif cmd.action == "toggle_detection":
-        if self.ball_detector is not None:
-          enabled = not self.ball_detector.enabled
-          self.ball_detector.set_enabled(enabled)
-          print(f"\nBall detection: {'ON' if enabled else 'OFF'}")
-        else:
-          print("\nNo ball detector loaded (use --detect)")
-      elif cmd.action == "help":
-        print_help(simulate=True)
+      self._handle_simulate_cmd(cmd)
     else:
-      if cmd.action == "quit":
-        self.state = AppState.QUIT
-      elif cmd.action == "stop":
-        self._stop_streaming(stopped_by_user=True)
-      elif cmd.action == "play":
-        print("\nPlay started (already playing)")
-      elif cmd.action == "rediscover":
-        self._stop_streaming(stopped_by_user=False)
-      elif cmd.action == "toggle_discovery":
-        self.show_discovery_status = not self.show_discovery_status
-        print(f"\nDiscovery status: {'ON' if self.show_discovery_status else 'OFF'}")
-        if self.show_discovery_status and self.discovery:
-          self.discovery.print_status()
-      elif cmd.action == "toggle_recording":
-        self._toggle_recording()
-      elif cmd.action == "toggle_detection":
-        if self.ball_detector is not None:
-          enabled = not self.ball_detector.enabled
-          self.ball_detector.set_enabled(enabled)
-          print(f"\nBall detection: {'ON' if enabled else 'OFF'}")
-        else:
-          print("\nNo ball detector loaded (use --detect)")
-      elif cmd.action == "help":
-        print_help(simulate=False)
-      # NOTE: live exposure/gain tuning (gain_up/down/big_*, exposure_up/down)
-      # and camera selection (0-5, a) are commented out while cameras_cpp does
-      # not implement the `gain=`/`exposure=` control commands from the legacy
-      # C program (cameras/src/input/udp.c). Re-enable when cameras_cpp
-      # supports runtime exposure/gain control.
+      self._handle_live_cmd(cmd)
+
+  def _handle_common_cmd(self, cmd: Command) -> bool:
+    """Handle actions valid in both simulated and live modes.
+
+    Returns True when the action was recognized, False otherwise so the
+    caller can dispatch its mode-specific actions.
+    """
+    if cmd.action == "quit":
+      self.state = AppState.QUIT
+    elif cmd.action == "play":
+      print("\nPlay started (already playing)")
+    elif cmd.action == "toggle_recording":
+      self._toggle_recording()
+    elif cmd.action == "toggle_detection":
+      self._toggle_detection()
+    elif cmd.action == "help":
+      print_help(simulate=self.config.simulate)
+    else:
+      return False
+    return True
+
+  def _handle_simulate_cmd(self, cmd: Command) -> None:
+    assert self.pipeline is not None
+    if self._handle_common_cmd(cmd):
+      return
+    if cmd.action == "pause_toggle":
+      self._paused = not self._paused
+      self.pipeline.set_paused(self._paused)
+      print(f"\n{'Paused' if self._paused else 'Resumed'}")
+    elif cmd.action == "step_forward":
+      self.pipeline.step_forward()
+    elif cmd.action == "step_backward":
+      self.pipeline.step_backward()
+    elif cmd.action == "step_forward_10":
+      self.pipeline.step_forward_n(50)
+    elif cmd.action == "step_backward_10":
+      self.pipeline.step_backward_n(50)
+
+  def _handle_live_cmd(self, cmd: Command) -> None:
+    assert self.pipeline is not None
+    if self._handle_common_cmd(cmd):
+      return
+    if cmd.action == "stop":
+      self._stop_streaming(stopped_by_user=True)
+    elif cmd.action == "rediscover":
+      self._stop_streaming(stopped_by_user=False)
+    elif cmd.action == "toggle_discovery":
+      self.show_discovery_status = not self.show_discovery_status
+      print(f"\nDiscovery status: {'ON' if self.show_discovery_status else 'OFF'}")
+      if self.show_discovery_status and self.discovery:
+        self.discovery.print_status()
+    # NOTE: live exposure/gain tuning (gain_up/down/big_*, exposure_up/down)
+    # and camera selection (0-5, a) are commented out while cameras_cpp does
+    # not implement the `gain=`/`exposure=` control commands from the legacy
+    # C program (cameras/src/input/udp.c). Re-enable when cameras_cpp
+    # supports runtime exposure/gain control.
+
+  def _toggle_detection(self) -> None:
+    if self.ball_detector is not None:
+      enabled = not self.ball_detector.enabled
+      self.ball_detector.set_enabled(enabled)
+      print(f"\nBall detection: {'ON' if enabled else 'OFF'}")
+    else:
+      print("\nNo ball detector loaded (use --detect)")
 
   def _adjust_gain(self, delta: float) -> None:
     assert self.controller
