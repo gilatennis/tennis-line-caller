@@ -4,8 +4,11 @@ Two read modes, selected by `sync_enabled`:
   - sync enabled  → display/detector read synchronized groups from the
                     FrameSynchronizer (frames aligned to a shared capture time).
   - sync disabled → display/detector eagerly read each camera's latest frame,
-                    unsynchronized. Frames are recorded on arrival (the
-                    recorder dedups by capture_ns), independent of display rate.
+                    unsynchronized.
+
+Recording follows the same frame group the display/detector sees: each tick
+hands one synchronized group to the recorder, so frame *i* in every camera's
+file is the same real-world instant.
 """
 
 import threading
@@ -57,6 +60,8 @@ class StreamPipeline:
 
   def _consume_loop(self) -> None:
     while self._consume_running:
+      # Drain arrivals into the cache/synchronizer; recording is driven by the
+      # synchronized group on each display tick, not by raw arrivals.
       self.receiver.update_frames(
         self.synchronizer if self.sync_enabled else None
       )
@@ -94,7 +99,9 @@ class StreamPipeline:
 
   def tick(self) -> int:
     if not self.live:
-      self.receiver.update_frames(self.synchronizer if self.sync_enabled else None)
+      self.receiver.update_frames(
+        self.synchronizer if self.sync_enabled else None
+      )
     frame_objs = self._current_frame_objs()
     frames = {cid: (f.data if f is not None else None) for cid, f in frame_objs.items()}
 
@@ -106,8 +113,10 @@ class StreamPipeline:
       detections = self.ball_detector.process(frames, self._tick)
     self._tick += 1
 
+    # Record the same synchronized group the display/detector sees, so frame i
+    # in every camera's file is the same real-world instant.
     if self.recorder.is_recording:
-      self.recorder.write_frames(frame_objs)
+      self.recorder.write_synced_group(frame_objs)
     return self.display.render_and_poll_key(
       frames,
       recording_elapsed=self.recorder.get_elapsed_time(),

@@ -352,7 +352,12 @@ class VideoFileStreamReceiver(StreamReceiver):
     )
 
   def _capture_ns(self) -> int:
-    """File-relative capture timestamp (ns) so simulate mode can sync."""
+    """Realtime capture timestamp (ns) for the current frame.
+
+    Derived from the file-relative position (CAP_PROP_POS_MSEC). Recordings
+    are written frame-aligned per camera, so frame *i* in every file is the
+    same real-world instant.
+    """
     if self.cap is None:
       return time.time_ns()
     pos_ms = self.cap.get(cv2.CAP_PROP_POS_MSEC)
