@@ -496,6 +496,7 @@ class MultiStreamReceiver:
   def get_fps(self) -> float:
     """Stream fps of the first receiver that reports one, else 30.0."""
     for receiver in self.receivers.values():
+      # TODO: how to get fps value from stream
       fps = getattr(receiver, "fps", None)
       if fps:
         return float(fps)

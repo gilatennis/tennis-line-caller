@@ -32,7 +32,7 @@ from abc import ABC, abstractmethod
 from collections import deque
 import threading
 import time
-from typing import Any, Callable, Deque, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional
 
 # Frames whose capture_ns is more than this from the target moment are
 # considered out of sync; the camera reports None (placeholder) that tick.
@@ -256,29 +256,18 @@ class TimestampGridSynchronizer(SyncStrategy):
 
     def __init__(
         self,
-        slot_duration_ns: Optional[int] = None,
+        slot_duration_ns: int,
         watermark_delay_ns: int = DEFAULT_WATERMARK_DELAY_NS,
         max_delta_ns: int = DEFAULT_MAX_DELTA_NS,
-        fps_provider: Optional[Callable[[], Optional[float]]] = None,
     ):
         self.slot_duration_ns = slot_duration_ns
         self.watermark_delay_ns = watermark_delay_ns
         self.max_delta_ns = max_delta_ns
-        self._fps_provider = fps_provider
         self._buffers: Dict[int, Deque] = {}
         self._next_slot_ns: Optional[int] = None
         self._lock = threading.Lock()
         self.last_watermark_ns: Optional[int] = None
         self.slots_finalized = 0
-
-    def _resolve_slot_duration(self) -> int:
-        """Pick the slot length from the stream fps (once), else the default."""
-        fps = None
-        if self._fps_provider is not None:
-            fps = self._fps_provider()
-        if fps and fps > 0:
-            return int(1e9 / fps)
-        return DEFAULT_SLOT_DURATION_NS
 
     def on_frame(self, frame) -> None:
         if frame.capture_ns is None or frame.data is None:
@@ -302,8 +291,6 @@ class TimestampGridSynchronizer(SyncStrategy):
         )
         if first is None:
             return False
-        if self.slot_duration_ns is None:
-            self.slot_duration_ns = self._resolve_slot_duration()
         self._next_slot_ns = (first // self.slot_duration_ns) * self.slot_duration_ns
         return True
 
@@ -397,7 +384,7 @@ def make_sync_strategy(strategy: str, receiver) -> SyncStrategy:
     if strategy == "median":
         return MedianTargetSynchronizer()
     if strategy == "grid":
-        return TimestampGridSynchronizer(
-            fps_provider=lambda: receiver.get_fps() if hasattr(receiver, "get_fps") else None
-        )
+        fps = receiver.get_fps()
+        slot_ns = int(1e9 / fps) if fps and fps > 0 else DEFAULT_SLOT_DURATION_NS
+        return TimestampGridSynchronizer(slot_duration_ns=slot_ns)
     raise ValueError(f"unknown sync strategy: {strategy!r}")
