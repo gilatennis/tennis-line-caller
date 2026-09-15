@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 import gi
 
-from synchronizer import FrameSynchronizer
+from synchronizer import SyncStrategy
 
 gi.require_version("Gst", "1.0")
 gi.require_version("GstApp", "1.0")
@@ -46,6 +46,12 @@ class StreamReceiver(ABC):
     self.is_running = False
     self._frame_count = 0
     self._offset_samples: deque = deque(maxlen=30)
+    self._diag_fps_start: Optional[float] = None
+    self._diag_fps_count: int = 0
+    # Live cameras stream at 30fps (cam1/cam4 sensors cap there); hardcoded for
+    # now. The timestamp grid sizes its slots from this. File receivers
+    # override it with the file's fps.
+    self.fps: float = 30.0
 
   @abstractmethod
   def read_next_frame(self) -> Optional[np.ndarray]:
@@ -131,9 +137,6 @@ class CameraStreamReceiver(StreamReceiver):
     self._pipeline_thread: Optional[threading.Thread] = None
     self._pipeline_running = False
     self.extractor = CaptureTimestampExtractor()
-    self._offset_samples: deque = deque(maxlen=30)
-    self._diag_fps_start: Optional[float] = None
-    self._diag_fps_count: int = 0
 
     Gst.init(None)
     self._build_pipeline()
@@ -458,7 +461,7 @@ class MultiStreamReceiver:
     self._frame_objs.clear()
 
   def update_frames(
-    self, synchronizer: Optional[FrameSynchronizer] = None
+    self, synchronizer: Optional[SyncStrategy] = None
   ) -> list[Frame]:
     """Pull available frames into the cache and feed an optional synchronizer.
 
@@ -489,6 +492,14 @@ class MultiStreamReceiver:
   def get_camera_count(self) -> int:
     """Get number of cameras being received."""
     return len(self.receivers)
+
+  def get_fps(self) -> float:
+    """Stream fps of the first receiver that reports one, else 30.0."""
+    for receiver in self.receivers.values():
+      fps = getattr(receiver, "fps", None)
+      if fps:
+        return float(fps)
+    return 30.0
 
   def diag_info(self) -> dict[int, tuple[Optional[float], float]]:
     """Per-camera (median_clock_offset_ms, fps) diagnostic info."""
@@ -522,6 +533,7 @@ class MultiStreamReceiver:
 if __name__ == "__main__":
   # Test stream receiver
   from camera_discovery import CameraDiscovery
+  from synchronizer import MedianTargetSynchronizer
   import time
 
   discovery = CameraDiscovery()
@@ -533,7 +545,7 @@ if __name__ == "__main__":
     # Create receivers for all available cameras
     receivers = MultiStreamReceiver()
     receivers.add_cameras(available)
-    synchronizer = FrameSynchronizer()
+    synchronizer = MedianTargetSynchronizer()
 
     # Start all
     receivers.start_all()

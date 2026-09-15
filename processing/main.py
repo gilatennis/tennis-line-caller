@@ -21,6 +21,7 @@ from recorder import RecordingManager
 from app_state import AppState
 from command_handler import Command, handle_display_key, handle_stdin_cmd, print_help
 from stream_pipeline import StreamPipeline
+from synchronizer import make_sync_strategy
 from ball_detector import BallDetector
 from ball_tracker import BallTracker
 from ntp_server import SntpServer
@@ -34,7 +35,7 @@ DEFAULT_MODEL_PATH = str(PROJECT_ROOT / "models" / "ball_detection" / "weights" 
 @dataclass
 class AppConfig:
   discovery_interval: float = 5.0
-  display_fps: int = 60
+  display_fps: int = 30
   simulate: bool = False
   session: Optional[str] = None
   detect: bool = False
@@ -42,7 +43,7 @@ class AppConfig:
   model_path: str = DEFAULT_MODEL_PATH
   config_path: str = "system_config.json"
   sync_debug: bool = False
-  sync: bool = False
+  sync_strategy: str = "eager"
   ntp_port: int = 4123
   ntp_host: str = "0.0.0.0"
 
@@ -135,7 +136,14 @@ class ProcessingProgram:
     display = PygameDisplayManager()
     display.add_cameras(cameras)
 
-    self.pipeline = StreamPipeline(receiver, self.recorder, display, ball_detector=self.ball_detector, sync_debug=self.config.sync_debug, sync_enabled=self.config.sync)
+    self.pipeline = StreamPipeline(
+      receiver,
+      self.recorder,
+      display,
+      make_sync_strategy(self.config.sync_strategy, receiver),
+      ball_detector=self.ball_detector,
+      sync_debug=self.config.sync_debug,
+    )
     self.state = AppState.STREAMING
     print_help(simulate=True)
 
@@ -185,7 +193,15 @@ class ProcessingProgram:
     display = PygameDisplayManager()
     display.add_cameras(self.cameras)
 
-    self.pipeline = StreamPipeline(receiver, self.recorder, display, ball_detector=self.ball_detector, sync_debug=self.config.sync_debug, sync_enabled=self.config.sync, live=True)
+    self.pipeline = StreamPipeline(
+      receiver,
+      self.recorder,
+      display,
+      make_sync_strategy(self.config.sync_strategy, receiver),
+      ball_detector=self.ball_detector,
+      sync_debug=self.config.sync_debug,
+      live=True,
+    )
     self.pipeline.start()
     self.state = AppState.STREAMING
     print("Streaming started!")
@@ -204,6 +220,8 @@ class ProcessingProgram:
     print("\n--- Stopping streaming ---")
 
     if self.recorder.is_recording:
+      if self.pipeline:
+        self.pipeline.flush_recording()
       self.recorder.stop_recording()
       if self.pipeline:
         self.pipeline.set_recording_state(False)
@@ -225,6 +243,8 @@ class ProcessingProgram:
 
   def _toggle_recording(self) -> None:
     if self.recorder.is_recording:
+      if self.pipeline:
+        self.pipeline.flush_recording()
       self.recorder.stop_recording()
       if self.pipeline:
         self.pipeline.set_recording_state(False)
@@ -435,12 +455,22 @@ def main():
   parser.add_argument(
     "--sync-debug",
     action="store_true",
-    help="Print frame-synchronizer deltas and offline cameras ~1/s",
+    help="Print sync diagnostics for the active strategy (~1/s)",
   )
   parser.add_argument(
     "--sync",
     action="store_true",
-    help="Display synchronized frame groups (default: eager per-camera frames)",
+    help="Deprecated alias for --sync-strategy median",
+  )
+  parser.add_argument(
+    "--sync-strategy",
+    choices=["eager", "median", "grid"],
+    default=None,
+    help=(
+      "Cross-camera sync strategy: eager (latest frame, no sync), "
+      "median (tick-paced median target), grid (capture-time grid with "
+      "watermark and explicit gaps). Default: eager, or median with --sync."
+    ),
   )
   parser.add_argument(
     "--ntp-port",
@@ -479,6 +509,8 @@ def main():
             print(f"  {d.name}")
     sys.exit(1)
 
+  sync_strategy = args.sync_strategy or ("median" if args.sync else "eager")
+
   config = AppConfig(
     simulate=args.simulate,
     session=f"{args.session_date}/{args.session_time}",
@@ -487,7 +519,7 @@ def main():
     model_path=args.model or DEFAULT_MODEL_PATH,
     config_path=args.config,
     sync_debug=args.sync_debug,
-    sync=args.sync,
+    sync_strategy=sync_strategy,
     ntp_port=args.ntp_port,
     ntp_host=args.ntp_host,
   )

@@ -1,6 +1,7 @@
 """Recording module - saves per-camera MP4 files organized by date/time.
 
-Recording is driven by synchronized frame groups from the FrameSynchronizer:
+Recording is driven by synchronized frame groups from the active sync
+strategy (see synchronizer.py):
 on each display/detector tick the pipeline hands the recorder one group (one
 frame per camera, aligned to a shared capture moment). The recorder writes
 frame *i* of every camera to that camera's MP4, so frame *i* in each file

@@ -7,9 +7,11 @@ Pure logic only — no camera or GStreamer runtime required.
 import unittest
 from dataclasses import dataclass
 from typing import Optional
+from unittest import mock
 
+import synchronizer as sync_mod
 from sei_timestamp import SEI_UUID, de_emulate, parse_sei_capture_ns
-from synchronizer import FrameSynchronizer
+from synchronizer import MedianTargetSynchronizer, TimestampGridSynchronizer
 
 
 def _apply_emulation_prevention(data: bytes) -> bytes:
@@ -66,45 +68,152 @@ class _Frame:
     capture_ns: Optional[int] = None
 
 
-class FrameSynchronizerTest(unittest.TestCase):
+class MedianTargetSynchronizerTest(unittest.TestCase):
+    def _group(self, sync):
+        groups = sync.get_synchronized_frame_objs()
+        self.assertEqual(len(groups), 1)
+        return groups[0]
+
     def test_returns_group_at_median_target(self):
-        sync = FrameSynchronizer()
+        sync = MedianTargetSynchronizer()
         sync.on_frame(_Frame(0, "a0", 1_000))
         sync.on_frame(_Frame(1, "b0", 1_100))
-        frames = sync.get_synchronized_frame_objs()
+        frames = self._group(sync)
         self.assertEqual(frames[0].data, "a0")
         self.assertEqual(frames[1].data, "b0")
 
     def test_stale_camera_reports_none(self):
-        sync = FrameSynchronizer(max_delta_ns=50_000_000)
+        sync = MedianTargetSynchronizer(max_delta_ns=50_000_000)
         sync.on_frame(_Frame(0, "a0", 1_000_000))        # ~1s behind target
         sync.on_frame(_Frame(1, "b0", 1_000_000_000))    # target time
-        frames = sync.get_synchronized_frame_objs()
+        frames = self._group(sync)
         self.assertIsNone(frames[0])
         self.assertEqual(frames[1].data, "b0")
 
     def test_picks_closest_frame_to_target(self):
-        sync = FrameSynchronizer()
+        sync = MedianTargetSynchronizer()
         # cam0 has frames at 0/1/2; cam1 latest 3, cam2 latest 4 -> median 3.
         sync.on_frame(_Frame(0, "f0", 0))
         sync.on_frame(_Frame(0, "f1", 1))
         sync.on_frame(_Frame(0, "f2", 2))
         sync.on_frame(_Frame(1, "b0", 3))
         sync.on_frame(_Frame(2, "c0", 4))
-        frames = sync.get_synchronized_frame_objs()
+        frames = self._group(sync)
         self.assertEqual(frames[0].data, "f2")  # nearest cam0 frame to target 3
 
     def test_window_pruning_keeps_recent_frames(self):
-        sync = FrameSynchronizer(window_s=1.0)
+        sync = MedianTargetSynchronizer(window_s=1.0)
         for i in range(10):
             sync.on_frame(_Frame(0, f"f{i}", i * 200_000_000))
         buf = sync._buffers[0]
         self.assertLessEqual(len(buf), 6)  # 1.0s window at 0.2s steps
         self.assertEqual(buf[-1].capture_ns, 9 * 200_000_000)
 
+    def test_no_frames_returns_empty_group(self):
+        sync = MedianTargetSynchronizer()
+        self.assertEqual(sync.get_synchronized_frame_objs(), [{}])
+
+    def test_flush_is_noop(self):
+        sync = MedianTargetSynchronizer()
+        sync.on_frame(_Frame(0, "a0", 1_000))
+        self.assertEqual(sync.flush(), [])
+
+
+# --- TimestampGridSynchronizer -------------------------------------------------
+
+# A base timestamp chosen divisible by SLOT so slot boundaries are predictable.
+_GRID_BASE = 1_000_000_000_000
+_SLOT = 10_000_000  # 10 ms slots (test reads easier than 1/60 s)
+_WATERMARK = 100_000_000  # 100 ms
+
+
+class TimestampGridSynchronizerTest(unittest.TestCase):
+    def _grid(self, **kwargs):
+        kwargs.setdefault("slot_duration_ns", _SLOT)
+        kwargs.setdefault("watermark_delay_ns", _WATERMARK)
+        kwargs.setdefault("max_delta_ns", 50_000_000)
+        return TimestampGridSynchronizer(**kwargs)
+
+    def _patch_now(self, now_ns):
+        return mock.patch.object(sync_mod.time, "time_ns", return_value=now_ns)
+
     def test_no_frames_returns_empty(self):
-        sync = FrameSynchronizer()
-        self.assertEqual(sync.get_synchronized_frame_objs(), {})
+        sync = self._grid()
+        self.assertEqual(sync.get_synchronized_frame_objs(), [])
+
+    def test_waits_for_watermark(self):
+        sync = self._grid()
+        sync.on_frame(_Frame(0, "a0", _GRID_BASE + 2_000_000))
+        sync.on_frame(_Frame(1, "b0", _GRID_BASE + 3_000_000))
+        # now == base -> watermark is before slot 0 -> nothing finalized yet.
+        with self._patch_now(_GRID_BASE):
+            self.assertEqual(sync.get_synchronized_frame_objs(), [])
+
+    def test_emits_group_once_watermark_passes(self):
+        sync = self._grid()
+        sync.on_frame(_Frame(0, "a0", _GRID_BASE + 2_000_000))
+        sync.on_frame(_Frame(1, "b0", _GRID_BASE + 3_000_000))
+        with self._patch_now(_GRID_BASE + _WATERMARK + 1):
+            groups = sync.get_synchronized_frame_objs()
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0][0].data, "a0")
+        self.assertEqual(groups[0][1].data, "b0")
+
+    def test_missing_camera_gets_none(self):
+        sync = self._grid()
+        # cam0 only; cam1 never delivers.
+        sync.on_frame(_Frame(0, "a0", _GRID_BASE + 2_000_000))
+        with self._patch_now(_GRID_BASE + _WATERMARK + 1):
+            groups = sync.get_synchronized_frame_objs()
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0][0].data, "a0")
+        self.assertIsNone(groups[0].get(1))
+
+    def test_far_frame_is_rejected(self):
+        sync = self._grid()
+        # cam0 frame 200ms from the slot midpoint -> outside max_delta (50ms).
+        sync.on_frame(_Frame(0, "a0", _GRID_BASE + 200_000_000))
+        sync.on_frame(_Frame(1, "b0", _GRID_BASE + 3_000_000))
+        with self._patch_now(_GRID_BASE + _WATERMARK + 1):
+            groups = sync.get_synchronized_frame_objs()
+        self.assertIsNone(groups[0][0])
+        self.assertEqual(groups[0][1].data, "b0")
+
+    def test_multiple_slots_finalized_in_one_call(self):
+        sync = self._grid()
+        sync.on_frame(_Frame(0, "s0", _GRID_BASE + 2_000_000))
+        sync.on_frame(_Frame(0, "s1", _GRID_BASE + _SLOT + 2_000_000))
+        with self._patch_now(_GRID_BASE + _WATERMARK + _SLOT + 1):
+            groups = sync.get_synchronized_frame_objs()
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(groups[0][0].data, "s0")
+        self.assertEqual(groups[1][0].data, "s1")
+
+    def test_frame_consumed_so_not_reused(self):
+        # A frame in slot 0 must not be re-emitted for the empty slot 1.
+        sync = self._grid()
+        sync.on_frame(_Frame(0, "only", _GRID_BASE + 2_000_000))
+        with self._patch_now(_GRID_BASE + _WATERMARK + 2 * _SLOT + 1):
+            groups = sync.get_synchronized_frame_objs()
+        self.assertEqual(groups[0][0].data, "only")
+        self.assertIsNone(groups[1][0])
+
+    def test_flush_drains_remaining_slots(self):
+        sync = self._grid()
+        sync.on_frame(_Frame(0, "s0", _GRID_BASE + 2_000_000))
+        # No watermark advance -> get() yields nothing...
+        with self._patch_now(_GRID_BASE):
+            self.assertEqual(sync.get_synchronized_frame_objs(), [])
+        # ...but flush() finalizes everything still buffered.
+        groups = sync.flush()
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0][0].data, "s0")
+
+    def test_reset_clears_state(self):
+        sync = self._grid()
+        sync.on_frame(_Frame(0, "s0", _GRID_BASE + 2_000_000))
+        sync.reset()
+        self.assertEqual(sync.get_synchronized_frame_objs(), [])
 
 
 if __name__ == "__main__":
