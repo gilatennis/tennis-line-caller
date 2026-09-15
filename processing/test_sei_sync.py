@@ -70,7 +70,7 @@ class _Frame:
 
 class MedianTargetSynchronizerTest(unittest.TestCase):
     def _group(self, sync):
-        groups = sync.get_synchronized_frame_objs()
+        groups = sync.get_synchronized_frames()
         self.assertEqual(len(groups), 1)
         return groups[0]
 
@@ -111,7 +111,7 @@ class MedianTargetSynchronizerTest(unittest.TestCase):
 
     def test_no_frames_returns_empty_group(self):
         sync = MedianTargetSynchronizer()
-        self.assertEqual(sync.get_synchronized_frame_objs(), [{}])
+        self.assertEqual(sync.get_synchronized_frames(), [{}])
 
     def test_flush_is_noop(self):
         sync = MedianTargetSynchronizer()
@@ -139,7 +139,7 @@ class TimestampGridSynchronizerTest(unittest.TestCase):
 
     def test_no_frames_returns_empty(self):
         sync = self._grid()
-        self.assertEqual(sync.get_synchronized_frame_objs(), [])
+        self.assertEqual(sync.get_synchronized_frames(), [])
 
     def test_waits_for_watermark(self):
         sync = self._grid()
@@ -147,14 +147,14 @@ class TimestampGridSynchronizerTest(unittest.TestCase):
         sync.on_frame(_Frame(1, "b0", _GRID_BASE + 3_000_000))
         # now == base -> watermark is before slot 0 -> nothing finalized yet.
         with self._patch_now(_GRID_BASE):
-            self.assertEqual(sync.get_synchronized_frame_objs(), [])
+            self.assertEqual(sync.get_synchronized_frames(), [])
 
     def test_emits_group_once_watermark_passes(self):
         sync = self._grid()
         sync.on_frame(_Frame(0, "a0", _GRID_BASE + 2_000_000))
         sync.on_frame(_Frame(1, "b0", _GRID_BASE + 3_000_000))
         with self._patch_now(_GRID_BASE + _WATERMARK + 1):
-            groups = sync.get_synchronized_frame_objs()
+            groups = sync.get_synchronized_frames()
         self.assertEqual(len(groups), 1)
         self.assertEqual(groups[0][0].data, "a0")
         self.assertEqual(groups[0][1].data, "b0")
@@ -164,7 +164,7 @@ class TimestampGridSynchronizerTest(unittest.TestCase):
         # cam0 only; cam1 never delivers.
         sync.on_frame(_Frame(0, "a0", _GRID_BASE + 2_000_000))
         with self._patch_now(_GRID_BASE + _WATERMARK + 1):
-            groups = sync.get_synchronized_frame_objs()
+            groups = sync.get_synchronized_frames()
         self.assertEqual(len(groups), 1)
         self.assertEqual(groups[0][0].data, "a0")
         self.assertIsNone(groups[0].get(1))
@@ -175,7 +175,7 @@ class TimestampGridSynchronizerTest(unittest.TestCase):
         sync.on_frame(_Frame(0, "a0", _GRID_BASE + 200_000_000))
         sync.on_frame(_Frame(1, "b0", _GRID_BASE + 3_000_000))
         with self._patch_now(_GRID_BASE + _WATERMARK + 1):
-            groups = sync.get_synchronized_frame_objs()
+            groups = sync.get_synchronized_frames()
         self.assertIsNone(groups[0][0])
         self.assertEqual(groups[0][1].data, "b0")
 
@@ -184,7 +184,7 @@ class TimestampGridSynchronizerTest(unittest.TestCase):
         sync.on_frame(_Frame(0, "s0", _GRID_BASE + 2_000_000))
         sync.on_frame(_Frame(0, "s1", _GRID_BASE + _SLOT + 2_000_000))
         with self._patch_now(_GRID_BASE + _WATERMARK + _SLOT + 1):
-            groups = sync.get_synchronized_frame_objs()
+            groups = sync.get_synchronized_frames()
         self.assertEqual(len(groups), 2)
         self.assertEqual(groups[0][0].data, "s0")
         self.assertEqual(groups[1][0].data, "s1")
@@ -194,7 +194,7 @@ class TimestampGridSynchronizerTest(unittest.TestCase):
         sync = self._grid()
         sync.on_frame(_Frame(0, "only", _GRID_BASE + 2_000_000))
         with self._patch_now(_GRID_BASE + _WATERMARK + 2 * _SLOT + 1):
-            groups = sync.get_synchronized_frame_objs()
+            groups = sync.get_synchronized_frames()
         self.assertEqual(groups[0][0].data, "only")
         self.assertIsNone(groups[1][0])
 
@@ -203,7 +203,7 @@ class TimestampGridSynchronizerTest(unittest.TestCase):
         sync.on_frame(_Frame(0, "s0", _GRID_BASE + 2_000_000))
         # No watermark advance -> get() yields nothing...
         with self._patch_now(_GRID_BASE):
-            self.assertEqual(sync.get_synchronized_frame_objs(), [])
+            self.assertEqual(sync.get_synchronized_frames(), [])
         # ...but flush() finalizes everything still buffered.
         groups = sync.flush()
         self.assertEqual(len(groups), 1)
@@ -213,7 +213,7 @@ class TimestampGridSynchronizerTest(unittest.TestCase):
         sync = self._grid()
         sync.on_frame(_Frame(0, "s0", _GRID_BASE + 2_000_000))
         sync.reset()
-        self.assertEqual(sync.get_synchronized_frame_objs(), [])
+        self.assertEqual(sync.get_synchronized_frames(), [])
 
 
 if __name__ == "__main__":

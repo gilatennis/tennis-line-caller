@@ -4,7 +4,7 @@ The pipeline no longer knows *how* frames are aligned - it owns a
 `synchronizer` (a `SyncStrategy`) and always asks it for the next group(s):
 
   - the receiver feeds every arrival into the synchronizer (`on_frame`),
-  - each display tick pulls finalized groups (`get_synchronized_frame_objs`),
+  - each display tick pulls finalized groups (`get_synchronized_frames`),
   - the recorder writes exactly those groups, so frame *i* in every camera's
     file corresponds to the same real-world instant.
 
@@ -74,7 +74,7 @@ class StreamPipeline:
   def tick(self) -> int:
     if not self.live:
       self.receiver.update_frames(self.synchronizer)
-    groups = self.synchronizer.get_synchronized_frame_objs()
+    groups = self.synchronizer.get_synchronized_frames()
 
     if self.sync_debug and self._tick % 60 == 0:
       self._log_sync_debug()

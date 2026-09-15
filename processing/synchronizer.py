@@ -23,7 +23,7 @@ ship here:
                                  latency for exact per-instant alignment and
                                  explicit gap detection.
 
-`get_synchronized_frame_objs()` returns a *list* of groups: most strategies
+`get_synchronized_frames()` returns a *list* of groups: most strategies
 produce one group per call, but the grid strategy may finalize several slots
 between calls (e.g. after the tick loop lags) and returns all of them.
 """
@@ -62,7 +62,7 @@ class SyncStrategy(ABC):
         """Record one freshly received frame (called from the consume thread)."""
 
     @abstractmethod
-    def get_synchronized_frame_objs(self) -> List[Group]:
+    def get_synchronized_frames(self) -> List[Group]:
         """Return every group finalized since the last call (possibly empty)."""
 
     @abstractmethod
@@ -107,7 +107,7 @@ class EagerLatestSynchronizer(SyncStrategy):
     def on_frame(self, frame) -> None:
         pass
 
-    def get_synchronized_frame_objs(self) -> List[Group]:
+    def get_synchronized_frames(self) -> List[Group]:
         return [self._receiver.get_all_frame_objs()]
 
     def reset(self) -> None:
@@ -188,7 +188,7 @@ class MedianTargetSynchronizer(SyncStrategy):
                 frames[camera_id] = None
         return frames
 
-    def get_synchronized_frame_objs(self) -> List[Group]:
+    def get_synchronized_frames(self) -> List[Group]:
         with self._lock:
             return [self._compute_group()]
 
@@ -333,7 +333,7 @@ class TimestampGridSynchronizer(SyncStrategy):
             self._next_slot_ns += self.slot_duration_ns
             self.slots_finalized += 1
 
-    def get_synchronized_frame_objs(self) -> List[Group]:
+    def get_synchronized_frames(self) -> List[Group]:
         out: List[Group] = []
         with self._lock:
             if self._next_slot_ns is None and not self._seed():
