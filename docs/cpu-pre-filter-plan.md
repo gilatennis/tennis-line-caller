@@ -1,5 +1,11 @@
 # CPU Ball-Candidate Pre-Filter — Integration Plan
 
+> **REQUIRED** for line-calling. Complements `docs/async-detector-refactor.md`.
+> Async alone gives ~8.3 Hz/cam round-robin (~120ms camera handoff lag).
+> Async + pre-filter gives ~50 Hz on ball-cam (~12ms handoff). 120ms at
+> 12 m/s = 1.5m of ball travel — would miss line calls. Build order:
+> async refactor first, then this pre-filter.
+
 ## Goal
 
 Reduce YOLO inference load by pre-filtering frames on CPU before GPU.

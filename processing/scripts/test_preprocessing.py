@@ -151,7 +151,7 @@ def detect(
     frame: np.ndarray,
     conf: float,
     iou: float = 0.45,
-    imgsz: int = 960,
+    imgsz: int = 1280,
     device: str = "cpu",
 ) -> list[tuple[list[float], float]]:
     results = model(frame, conf=conf, iou=iou, imgsz=imgsz, device=device, verbose=False)

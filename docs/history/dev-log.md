@@ -1,4 +1,10 @@
-# Development Log
+# Development Log (frozen 2026-08-07)
+
+> Frozen historical record. The YOLO v1 model referenced here
+> (`tennis_ball_nearside_yolov11s`) has been replaced by
+> `tennis_ball_v2_yolo26s` (mAP50 93.8%). The 2024 improvement plan
+> was executed via the v2 retraining. See `models/ball_detection/README.md`
+> for the current model.
 
 ## 2024-03-08: YOLO Model Performance Analysis & Improvement Plan
 

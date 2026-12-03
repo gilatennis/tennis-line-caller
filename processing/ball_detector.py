@@ -22,7 +22,8 @@ class BallDetector:
   def __init__(
     self,
     model_path: str,
-    imgsz: int = 960,
+    # imgsz: int = 960,
+    imgsz: int = 1280,
     conf: float = 0.45,
     iou: float = 0.45,
     device: str = "auto",
