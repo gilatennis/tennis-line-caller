@@ -1,0 +1,27 @@
+#!/bin/bash
+# tennis-set-time-source <ipv4> — point chrony at the central machine's SNTP
+# server. Installed to /usr/local/sbin by deploy_cameras_cpp.sh, with a sudoers
+# rule so cameras_cpp (user kevin) can run it when the processing program
+# sends "discover sync". Needs `sourcedir /etc/chrony/sources.d` in chrony.conf.
+set -euo pipefail
+
+NTP_PORT=4123
+FILE=/etc/chrony/sources.d/tennis-central.sources
+
+ip="${1:-}"
+if [[ ! "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
+  echo "usage: $0 <ipv4>" >&2
+  exit 2
+fi
+for o in "${BASH_REMATCH[@]:1}"; do
+  ((o <= 255)) || { echo "bad address: $ip" >&2; exit 2; }
+done
+
+line="server $ip port $NTP_PORT iburst"
+mkdir -p "$(dirname "$FILE")"
+if [[ -f "$FILE" && "$(cat "$FILE")" == "$line" ]]; then
+  exit 0
+fi
+printf '%s\n' "$line" >"$FILE.tmp"
+mv "$FILE.tmp" "$FILE"
+chronyc reload sources >/dev/null

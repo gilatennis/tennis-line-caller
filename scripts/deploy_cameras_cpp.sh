@@ -3,7 +3,13 @@
 # deploy_cameras_cpp.sh — build and deploy cameras_cpp/ to every reachable Pi.
 #
 # Usage: deploy_cameras_cpp.sh [--skip-install-packages] [--skip-build] [--clean]
-#                              [--target=<id>] [--serial] [config.json]
+#                              [--target=<id>] [--serial] [cameras.json]
+#
+# Targets come from a discovery pass (processing/camera_status.py): each Pi is
+# deployed at the address it answered from, or the first of its cameras.json
+# "ips" hints that answers ping. Nothing network-specific is deployed: the Pis
+# stream to whoever sends "play" and their clock follows the processing
+# program ("discover sync"), so the same deploy works on any network.
 #
 # Pis are deployed in parallel (one log per Pi; --serial for one at a time).
 # uvgRTP is built once per Pi (cameras_cpp/scripts/build_uvgrtp.sh) so our
@@ -16,14 +22,7 @@ SKIP_BUILD=false
 CLEAN_BUILD=false
 TARGET_ID=""
 SERIAL=false
-CONFIG_FILE="system_config.json"
-
-# Local time reference for the Pis' systemd-timesyncd. The processing program
-# embeds an SNTP server on the central machine; point every Pi at it so the
-# cameras stay mutually synchronized even on an offline (production) router.
-# The central IP is derived from the config's central_node.ip so it adapts to
-# whichever network (dev .18.x / production .0.x) the config describes.
-NTP_PORT="4123"
+CONFIG_FILE="cameras.json"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -59,13 +58,16 @@ if ! command -v jq >/dev/null; then
   exit 1
 fi
 
-CAMERAS=$(jq -c '.cameras[]' "$CONFIG_FILE")
-
-CENTRAL_IP=$(jq -r '.central_node.ip // empty' "$CONFIG_FILE")
-if [[ -z "$CENTRAL_IP" ]]; then
-  echo "error: missing central_node.ip in $CONFIG_FILE"
+if ! jq -e '.cameras | length > 0' "$CONFIG_FILE" >/dev/null; then
+  echo "error: no cameras in $CONFIG_FILE"
   exit 1
 fi
+
+# One discovery pass: [{hostname, id, position, addr, state, ...}]. addr is the
+# address the Pi answered from, or (silent Pi) the first hint that pings.
+echo "Discovering Pis..."
+CAMERAS=$(python3 "$(dirname "$0")/../processing/camera_status.py" \
+  --config "$CONFIG_FILE" --json --timeout 1.5 | jq -c '.[]')
 
 # Reported by each Pi in its discovery status reply ("ver").
 CODE_VERSION="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
@@ -132,6 +134,15 @@ if [ "${CLEAN_BUILD:-false}" = "true" ]; then
   rm -f ./cameras_cpp/.cmake_config_stamp
 fi
 
+# The Pis have no RTC: with no time server reachable the clock can be days
+# behind, so rsync'd sources look like they're from the future and ninja loops
+# ("manifest still dirty ... perhaps system time is not set"). Clamp them.
+future=\$(find ./cameras_cpp -newermt now -type f 2>/dev/null | wc -l)
+if [ "\$future" -gt 0 ]; then
+  echo "  clock behind (\$(date)): touching \$future future-dated file(s)"
+  find ./cameras_cpp -newermt now -type f -exec touch {} +
+fi
+
 # Skip cmake reconfigure if CMakeLists.txt unchanged.
 # Reason: uvgRTP's configure_file regenerates include/uvgrtp/definitions.hh on
 # every reconfigure, bumping its mtime. Ninja then sees every uvgRTP .o as
@@ -152,12 +163,12 @@ EOF
 
 setup_config_files() {
   ip=$1
-  camera_id=$2
-  scp "$CONFIG_FILE" kevin@"$ip":/home/kevin/system_config.json >/dev/null
+  scp "$CONFIG_FILE" kevin@"$ip":/home/kevin/cameras.json >/dev/null
   ssh kevin@"$ip" <<EOF
 echo "Connected to \$(hostname)"
 set -e
-echo "CAMERA_ID=$camera_id" > camera.conf
+# Pre-cameras.json identity files (camera id + central IP); no longer read.
+rm -f camera.conf system_config.json
 echo "$CODE_VERSION" > /home/kevin/cameras_cpp/VERSION
 EOF
 }
@@ -176,8 +187,8 @@ EOF
 
 setup_ntp() {
   ip=$1
-  ssh kevin@"$ip" <<EOF
-echo "Connected to \$(hostname)"
+  ssh kevin@"$ip" <<'EOF'
+echo "Connected to $(hostname)"
 set -e
 
 # chrony works with NetworkManager and supports a non-standard port, unlike
@@ -192,18 +203,27 @@ if systemctl list-unit-files systemd-timesyncd.service >/dev/null 2>&1; then
   sudo systemctl disable --now systemd-timesyncd >/dev/null 2>&1 || true
 fi
 
+# The time server is not fixed here: the processing program sends
+# "discover sync" and cameras_cpp runs tennis-set-time-source <its IP>, which
+# writes /etc/chrony/sources.d/tennis-central.sources (kept across deploys).
+sudo install -m 755 /home/kevin/cameras_cpp/scripts/tennis-set-time-source \
+  /usr/local/sbin/tennis-set-time-source
+echo 'kevin ALL=(root) NOPASSWD: /usr/local/sbin/tennis-set-time-source' |
+  sudo tee /etc/sudoers.d/tennis-time-source >/dev/null
+sudo chmod 440 /etc/sudoers.d/tennis-time-source
+sudo visudo -cf /etc/sudoers.d/tennis-time-source >/dev/null
+
+sudo mkdir -p /etc/chrony/sources.d
 cat <<CHRONY | sudo tee /etc/chrony/chrony.conf >/dev/null
-server ${CENTRAL_IP} port ${NTP_PORT} iburst
+# Time server = the processing program, set at runtime (tennis-set-time-source).
+sourcedir /etc/chrony/sources.d
 makestep 1 -1
 CHRONY
 
 sudo systemctl enable chrony >/dev/null 2>&1
 sudo systemctl restart chrony
-
-# Wait for the first sync attempt, then report.
-sleep 6
-echo "  time server: \$(chronyc tracking 2>/dev/null | grep -E 'Reference ID' | sed 's/^ *//')"
-echo "  clock offset: \$(chronyc tracking 2>/dev/null | grep -E 'System time' | sed 's/^ *//')"
+src=$(cat /etc/chrony/sources.d/tennis-central.sources 2>/dev/null || echo "none yet (start the processing program)")
+echo "  time server: $src"
 EOF
 }
 
@@ -232,12 +252,12 @@ deploy_one() {
   fi
 
   echo "  Setting up config files"
-  setup_config_files "$ip" "$id"
+  setup_config_files "$ip"
 
   echo "  Installing systemd service"
   install_service "$ip"
 
-  echo "  Configuring NTP to central ($CENTRAL_IP:$NTP_PORT)"
+  echo "  Configuring chrony + time-source helper"
   setup_ntp "$ip"
 
   echo "Camera $id ($position) - deploy complete in $((SECONDS - t0))s"
@@ -255,20 +275,16 @@ T_START=$SECONDS
 while read -r obj; do
   id=$(echo "$obj" | jq -r '.id')
   position=$(echo "$obj" | jq -r '.position')
-  ip=$(echo "$obj" | jq -r '.ip')
+  ip=$(echo "$obj" | jq -r '.addr // empty')
   hostname=$(echo "$obj" | jq -r '.hostname')
+  state=$(echo "$obj" | jq -r '.state')
 
   if [[ -n "$TARGET_ID" && "$id" != "$TARGET_ID" ]]; then
     continue
   fi
 
-  if [[ "$ip" == "null" || -z "$ip" ]]; then
-    echo "skip: camera $id has no ip"
-    continue
-  fi
-
-  if ! ping -c 1 -W 1 "$ip" >/dev/null 2>&1; then
-    echo "skip: $hostname at $ip NOT reachable"
+  if [[ "$state" == "offline" || -z "$ip" ]]; then
+    echo "skip: $hostname not found (no discovery reply, no hint answers ping)"
     continue
   fi
 

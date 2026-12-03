@@ -1,0 +1,66 @@
+{
+  "_comment": "Camera identity, keyed by Pi hostname. Network-independent: the Pis stream to whoever sends play, and the processing program finds them by broadcast. ips = static addresses the Pi may have (court router, home router), used only as unicast/ssh hints.",
+  "control_port": 6000,
+  "cameras": [
+    {
+      "hostname": "pi-camera-0",
+      "id": 0,
+      "position": "BASELINE_NEAR",
+      "stream_port": 5000,
+      "ips": [
+        "192.168.0.200",
+        "192.168.18.200"
+      ]
+    },
+    {
+      "hostname": "pi-camera-1",
+      "id": 1,
+      "position": "NET_NEAR_LEFT",
+      "stream_port": 5001,
+      "ips": [
+        "192.168.0.201",
+        "192.168.18.201"
+      ]
+    },
+    {
+      "hostname": "pi-camera-2",
+      "id": 2,
+      "position": "NET_NEAR_RIGHT",
+      "stream_port": 5002,
+      "ips": [
+        "192.168.0.202",
+        "192.168.18.202"
+      ]
+    },
+    {
+      "hostname": "pi-camera-3",
+      "id": 3,
+      "position": "NET_FAR_LEFT",
+      "stream_port": 5003,
+      "ips": [
+        "192.168.0.203",
+        "192.168.18.203"
+      ]
+    },
+    {
+      "hostname": "pi-camera-4",
+      "id": 4,
+      "position": "NET_FAR_RIGHT",
+      "stream_port": 5004,
+      "ips": [
+        "192.168.0.204",
+        "192.168.18.204"
+      ]
+    },
+    {
+      "hostname": "pi-camera-5",
+      "id": 5,
+      "position": "BASELINE_FAR",
+      "stream_port": 5005,
+      "ips": [
+        "192.168.0.205",
+        "192.168.18.205"
+      ]
+    }
+  ]
+}

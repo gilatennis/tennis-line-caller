@@ -88,6 +88,7 @@ add_executable(cameras_cpp
   src/request_queue.cpp
   src/stream_session.cpp
   src/system_config.cpp
+  src/time_source.cpp
 )
 
 target_link_libraries(cameras_cpp PRIVATE

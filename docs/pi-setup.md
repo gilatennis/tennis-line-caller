@@ -106,13 +106,29 @@ $ sudo nmcli connection down "Rumah-2.4G" && sudo nmcli connection up "Rumah-2.4
 Both scripts push code + config to all Pis, build, and install the systemd service.
 
 ```bash
-# C++ app (current) — also points each Pi's timesyncd at the central SNTP server
-./scripts/deploy_cameras_cpp.sh [--skip-install-packages] [--skip-build] [system_config.dev.json]
+# C++ app (current): finds the Pis by discovery, works on any network
+./scripts/deploy_cameras_cpp.sh [--skip-install-packages] [--skip-build] [--target=<id>] [cameras.json]
 
-# C app (legacy)
+# C app (legacy, still uses system_config*.json with fixed IPs)
 ./scripts/deploy_cameras.sh
 ./scripts/deploy_cameras.sh system_config.dev.json
 ```
 
-The config file is copied to the Pi as `system_config.json`; the camera binary
-always reads that path.
+`cameras.json` (repo root) is the single camera identity map: hostname → id,
+position, stream_port, plus `ips` hints (the static addresses a Pi may have on
+the court/home routers, used for unicast and ssh). It is copied to the Pi as
+`~/cameras.json`; the Pi looks itself up by hostname. Nothing network-specific
+is deployed:
+
+- the Pi streams to whichever machine sent `play`;
+- its clock follows the processing program, which sends `discover sync`.
+  cameras_cpp runs `/usr/local/sbin/tennis-set-time-source <ip>` (sudoers rule
+  installed by the deploy), which writes
+  `/etc/chrony/sources.d/tennis-central.sources`. Plain `discover`
+  (`camera_status.py`, the standalone status page) never moves the clock;
+  `camera_status.py --claim-clock` does, if something serves SNTP on :4123
+  (`python processing/ntp_server.py`).
+
+The Pis have no RTC. With no time server their clock is wrong after a reboot
+(seen: 89 days behind); the deploy clamps future-dated sources so the build
+still works.

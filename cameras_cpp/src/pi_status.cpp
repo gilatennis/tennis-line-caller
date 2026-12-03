@@ -111,12 +111,18 @@ void apply_nmcli_connections(const std::string& nmcli_out,
 std::string build_status_json(const StatusInputs& in) {
   cJSON* o = cJSON_CreateObject();
   cJSON_AddStringToObject(o, "type", "status");
-  cJSON_AddNumberToObject(o, "proto", 1);
+  // proto 2: stream goes to whoever sent "play"; identity from cameras.json by
+  // hostname; "sensor" field.
+  cJSON_AddNumberToObject(o, "proto", 2);
   cJSON_AddStringToObject(o, "host", in.hostname.c_str());
   cJSON_AddStringToObject(o, "ver", in.version.c_str());
   cJSON_AddNumberToObject(o, "camera_id", in.camera_id);
   cJSON_AddStringToObject(o, "position", in.position.c_str());
   cJSON_AddStringToObject(o, "state", in.streaming ? "streaming" : "idle");
+  cJSON_AddStringToObject(o, "sensor", in.sensor_ok ? "ok" : "missing");
+  if (!in.sensor_ok) {
+    cJSON_AddStringToObject(o, "sensor_error", in.sensor_error.c_str());
+  }
   if (in.fps >= 0) {
     cJSON_AddNumberToObject(o, "fps", std::round(in.fps * 10) / 10);
   } else {

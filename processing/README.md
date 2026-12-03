@@ -4,7 +4,7 @@ Python-based central processing node that receives video streams from multiple R
 
 ## Features
 
-- **Camera Discovery**: Periodically pings cameras from `system_config.json` to check availability
+- **Camera Discovery**: Broadcasts `discover sync` to find the cameras in `cameras.json` on any network (status: `camera_status.py`, web page on `--status-port`)
 - **Stream Control**: Sends UDP commands (play/stop/quit) to cameras
 - **Stream Reception**: Receives RTP/H264 streams via GStreamer
 - **Grid Display**: Shows all camera feeds in a configurable grid layout (1x1, 1x2, 2x2, 2x3)
@@ -64,10 +64,10 @@ If you're running on a Wayland display server and encounter Qt platform plugin e
 
 ## How It Works
 
-1. **Discovery Phase**: When not streaming, the program periodically pings all cameras listed in `system_config.json` (every 5 seconds by default)
+1. **Discovery Phase**: When not streaming, the program broadcasts `discover sync` on UDP 6000 (every 5 seconds by default). Each Pi replies with its status; its clock follows this machine's SNTP server (:4123). Commands go to the address each Pi answered from
 
 2. **Streaming Phase**: When cameras are available:
-   - Sends "play" command via UDP to each camera
+   - Sends "play" command via UDP to each camera; the Pi streams back to the sender
    - Starts GStreamer pipeline for each camera to receive RTP/H264 streams
    - Displays streams in a grid layout using OpenCV
    - Pauses discovery to avoid network interference
@@ -80,32 +80,29 @@ If you're running on a Wayland display server and encounter Qt platform plugin e
 Camera → RTP/H264 → UDP Port → udpsrc → rtph264depay → avdec_h264 → videoconvert → appsink → OpenCV
 ```
 
-Each camera streams to a unique port (5000-5005) as configured in `system_config.json`.
+Each camera streams to a unique port (5000-5005) as configured in `cameras.json`.
 
 ## Configuration
 
-Cameras are configured in `../system_config.json`:
+Cameras are configured in `../cameras.json`, keyed by Pi hostname:
 
 ```json
 {
-  "central_node": {
-    "ip": "192.168.18.63",
-    "name": "central-processing"
-  },
+  "control_port": 6000,
   "cameras": [
     {
+      "hostname": "pi-camera-0",
       "id": 0,
       "position": "BASELINE_NEAR",
       "stream_port": 5000,
-      "control_port": 6000,
-      "ip": "192.168.18.200",
-      "hostname": "pi-camera-0"
+      "ips": ["192.168.0.200", "192.168.18.200"]
     }
   ]
 }
 ```
 
-**Note**: The program validates that the `central_node.ip` matches this machine's actual IP address on startup. If there's a mismatch, the program will exit with an error to prevent camera configuration issues.
+No IP of this machine is configured: the Pis stream to whoever sends `play`.
+`ips` are optional hints (unicast discovery, ping fallback, ssh).
 
 ## Grid Layout
 
@@ -138,8 +135,8 @@ pip install PyGObject-stubs
 ### Keyboard commands not working
 Click on the video window to give it focus before using keyboard commands. A hint message appears at the bottom of the window for the first 5 seconds.
 
-### "IP mismatch" error on startup
-The `central_node.ip` in `system_config.json` must match this machine's actual IP address. Update the config file with the correct IP or use a tool like `hostname -I` to find your current IP.
+### A camera is missing or shows a problem
+Run `python camera_status.py` (or open the status page): every problem comes with a one-line fix.
 
 ### Qt platform plugin errors
 If you see errors about "Could not find the Qt platform plugin", the program should automatically handle this by forcing the X11 backend. If issues persist, try setting the environment variable manually:

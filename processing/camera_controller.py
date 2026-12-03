@@ -41,6 +41,9 @@ class CameraController:
       True if command sent successfully
     """
     assert self._socket is not None
+    if not camera.ip:
+      print(f"Cannot send '{command}' to Camera {camera.id}: address unknown (not discovered)")
+      return False
     try:
       message = command.encode("utf-8")
       self._socket.sendto(message, (camera.ip, camera.control_port))

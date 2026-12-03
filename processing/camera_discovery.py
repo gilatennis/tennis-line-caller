@@ -1,7 +1,9 @@
-"""Camera discovery: find the Pis listed in system_config.json and check health.
+"""Camera discovery: find the Pis listed in cameras.json and check health.
 
-Uses the broadcast "discover" status protocol (camera_status.py); Pis that
-don't answer are pinged, so old-firmware Pis are still found."""
+Uses the broadcast "discover sync" status protocol (camera_status.py): Pis are
+found on whatever network they're on, and their clocks follow this machine's
+SNTP server. Commands go to the address each Pi answered from. Pis that don't
+answer are pinged at their address hints, so old-firmware Pis are still found."""
 
 import json
 import threading
@@ -11,7 +13,6 @@ from typing import List, Optional
 
 import camera_status as cs
 from pathlib import Path
-import socket
 
 
 @dataclass
@@ -20,7 +21,7 @@ class CameraInfo:
 
   id: int
   position: str
-  ip: str
+  ip: Optional[str]  # where the Pi answered from (else a hint); None = unknown
   hostname: str
   stream_port: int
   control_port: int
@@ -29,21 +30,25 @@ class CameraInfo:
 
 
 class CameraDiscovery:
-  """Discovers cameras by pinging IPs from system config."""
+  """Discovers the cameras in cameras.json by broadcast."""
 
   def __init__(
-    self, config_path: str = "system_config.json", discovery_interval: float = 5.0
+    self, config_path: str = "cameras.json", discovery_interval: float = 5.0,
+    claim_clock: bool = True,
   ):
     """
     Initialize camera discovery.
 
     Args:
-        config_path: Path to system_config.json
+        config_path: Path to cameras.json (a legacy system_config.json works too)
         discovery_interval: Seconds between discovery checks when not streaming
+        claim_clock: make the Pis' clocks follow this machine (set when this
+            process serves SNTP on :4123, as main.py does)
     """
     self.config_path = Path(config_path)
     self.discovery_interval = discovery_interval
-    self.central_node_ip: Optional[str] = None
+    self.claim_clock = claim_clock
+    self.expected: List[cs.ExpectedCamera] = []
     self.all_cameras: List[CameraInfo] = []
     self.available_cameras: List[CameraInfo] = []
     self._discovery_thread: Optional[threading.Thread] = None
@@ -55,63 +60,40 @@ class CameraDiscovery:
     self._load_config()
 
   def _load_config(self) -> None:
-    """Load camera configuration from JSON file."""
-    try:
-      with open(self.config_path, "r") as f:
-        config = json.load(f)
-
-      # INFO: this should be this machine's IP running this script
-      self.central_node_ip = config.get("central_node", {}).get("ip")
-
-      # Validate central_node_ip matches interface that reaches cameras
-      cameras = config.get("cameras", [])
-      if not cameras:
-        raise RuntimeError("No cameras in config to validate IP against")
-      probe_ip = cameras[0]["ip"]
-      s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-      s.connect((probe_ip, 1))
-      local_ip_address = s.getsockname()[0]
-      if local_ip_address != self.central_node_ip:
-        raise RuntimeError(
-          f"IP mismatch: config central_node_ip ({self.central_node_ip}) "
-          f"does not match this machine's IP ({local_ip_address}). "
-          f"Cameras central_node_ip is out of sync."
-        )
-
-      for cam in config.get("cameras", []):
-        camera = CameraInfo(
-          id=cam["id"],
-          position=cam["position"],
-          ip=cam["ip"],
-          hostname=cam["hostname"],
-          stream_port=cam["stream_port"],
-          control_port=cam["control_port"],
-        )
-        self.all_cameras.append(camera)
-
-      print(f"Loaded {len(self.all_cameras)} cameras from config")
-
-    except Exception as e:
-      print(f"Error loading config: {e}")
-      raise
+    """Load camera identities from the config file."""
+    with open(self.config_path, "r") as f:
+      config = json.load(f)
+    default_control = config.get("control_port", cs.CONTROL_PORT)
+    self.expected = cs.parse_expected(config)
+    by_host = {c["hostname"]: c for c in config.get("cameras", [])}
+    for e in self.expected:
+      self.all_cameras.append(CameraInfo(
+        id=e.id,
+        position=e.position,
+        ip=e.ips[0] if e.ips else None,
+        hostname=e.hostname,
+        stream_port=e.stream_port or 0,
+        control_port=by_host[e.hostname].get("control_port", default_control),
+      ))
+    if not self.all_cameras:
+      raise RuntimeError(f"no cameras in {self.config_path}")
+    print(f"Loaded {len(self.all_cameras)} cameras from {self.config_path}")
 
   def discover(self) -> List[CameraInfo]:
-    """One discovery pass: broadcast "discover", ping silent Pis.
+    """One discovery pass: broadcast "discover sync", ping silent Pis.
 
     A camera is available if its program answered, or (old firmware) if the
-    Pi answers ping.
+    Pi answers ping. Its ip becomes the address it answered from.
     """
-    expected = [
-      cs.ExpectedCamera(c.id, c.position, c.hostname, c.ip, c.stream_port)
-      for c in self.all_cameras
-    ]
-    health = cs.collect(expected)
+    health = cs.collect(self.expected, claim_clock=self.claim_clock)
     by_host = {h.hostname: h for h in health}
     available = []
     for camera in self.all_cameras:
       h = by_host.get(camera.hostname)
       camera.health = h
-      camera.available = bool(h and (h.status is not None or h.pingable))
+      if h and h.addr and (h.status is not None or h.pingable):
+        camera.ip = h.addr
+      camera.available = bool(h and camera.ip and (h.status is not None or h.pingable))
       if camera.available:
         available.append(camera)
 

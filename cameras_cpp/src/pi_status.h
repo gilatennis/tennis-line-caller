@@ -30,6 +30,8 @@ struct StatusInputs {
   int camera_id = -1;
   std::string position;
   bool streaming = false;
+  bool sensor_ok = true;
+  std::string sensor_error;  // why the sensor is unusable (when !sensor_ok)
   double fps = -1.0;  // < 0: unknown (not enough samples yet)
   std::string stream_dest;  // "ip:port" the RTP stream is sent to
   ClockStatus clock;

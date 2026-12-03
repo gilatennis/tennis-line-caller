@@ -19,8 +19,8 @@ CENTRAL = "192.168.18.46"
 
 def _status(**over) -> dict:
   s = {
-    "type": "status", "proto": 1, "host": "pi-camera-1", "ver": "abc123",
-    "camera_id": 1, "position": "NET_NEAR_LEFT", "state": "idle", "fps": 0,
+    "type": "status", "proto": 2, "host": "pi-camera-1", "ver": "abc123",
+    "camera_id": 1, "position": "NET_NEAR_LEFT", "state": "idle", "sensor": "ok", "fps": 0,
     "stream_dest": f"{CENTRAL}:5001", "clock_synced": True,
     "clock_offset_us": 12.0, "clock_source": CENTRAL,
     "wifi": [{"iface": "wlan0", "dbm": -58, "conn": "Rumah-2.4G"}],
@@ -51,7 +51,7 @@ class FakePi:
       except socket.timeout:
         continue
       self.received.append(data)
-      if data == b"discover":
+      if data in (b"discover", b"discover sync"):
         self.sock.sendto(json.dumps(self.status).encode(), addr)
 
   def close(self):
@@ -60,7 +60,7 @@ class FakePi:
     self.sock.close()
 
 
-EXPECTED_1 = cs.ExpectedCamera(1, "NET_NEAR_LEFT", "pi-camera-1", "127.0.0.1", 5001)
+EXPECTED_1 = cs.ExpectedCamera(1, "NET_NEAR_LEFT", "pi-camera-1", ["127.0.0.1"], 5001)
 
 
 class ParseTest(unittest.TestCase):
@@ -113,9 +113,29 @@ class EvaluateTest(unittest.TestCase):
     self.assertIn("redeploy", nosvc.problems[0].fix)
 
   def test_wrong_stream_destination_is_error(self):
-    h = _health(_status(stream_dest="192.168.0.144:5001"))
+    # proto 1: fixed destination baked in at deploy time.
+    h = _health(_status(proto=1, stream_dest="192.168.0.144:5001"))
     self.assertEqual(h.state, "problem")
     self.assertTrue(any("streams to 192.168.0.144" in m for m in self.messages(h)))
+
+  def test_proto2_destination_only_matters_while_streaming(self):
+    # proto 2 streams to whoever pressed play: an old idle destination is fine.
+    idle = _health(_status(stream_dest="192.168.0.144:5001"))
+    self.assertEqual(idle.problems, [])
+    self.assertEqual(_health(_status(stream_dest="")).problems, [])
+    busy = _health(_status(state="streaming", fps=60.0, stream_dest="192.168.0.144:5001"))
+    self.assertEqual(busy.state, "problem")
+    self.assertTrue(any("another machine (192.168.0.144)" in m for m in self.messages(busy)))
+
+  def test_sensor_missing_is_error(self):
+    h = _health(_status(sensor="missing", sensor_error="error: no cameras found"))
+    self.assertEqual(h.state, "problem")
+    self.assertIn("ribbon cable", h.problems[0].fix)
+
+  def test_unassigned_pi(self):
+    h = _health(_status(camera_id=-1, position=""))
+    self.assertEqual(h.state, "problem")
+    self.assertIn("cameras.json", self.messages(h)[0])
 
   def test_clock_rules(self):
     self.assertEqual(_health(_status(clock_synced=False)).state, "problem")
@@ -125,6 +145,8 @@ class EvaluateTest(unittest.TestCase):
     self.assertTrue(any("offset 5.0 ms" in m for m in self.messages(big)))
     other = _health(_status(clock_source="192.168.0.144"))
     self.assertTrue(any("clock follows 192.168.0.144" in m for m in self.messages(other)))
+    nosrc = _health(_status(clock_synced=False, clock_source=""))
+    self.assertIn("claims the clocks", nosrc.problems[0].fix)
 
   def test_identity_mismatch(self):
     h = _health(_status(camera_id=1, position="BASELINE_FAR"))
@@ -154,8 +176,8 @@ class CollectTest(unittest.TestCase):
   def test_merges_config_replies_and_ping(self):
     expected = [
       EXPECTED_1,
-      cs.ExpectedCamera(0, "BASELINE_NEAR", "pi-camera-0", "10.0.0.200", 5000),
-      cs.ExpectedCamera(4, "NET_FAR_RIGHT", "pi-camera-4", "10.0.0.204", 5004),
+      cs.ExpectedCamera(0, "BASELINE_NEAR", "pi-camera-0", ["10.0.0.200", "10.1.0.200"], 5000),
+      cs.ExpectedCamera(4, "NET_FAR_RIGHT", "pi-camera-4", ["10.0.0.204"], 5004),
     ]
     replies = {
       "pi-camera-1": ("127.0.0.1", _status(stream_dest="127.0.0.1:5001", clock_source="127.0.0.1")),
@@ -166,13 +188,14 @@ class CollectTest(unittest.TestCase):
 
     def pinger(ip):
       pinged.append(ip)
-      return ip == "10.0.0.200"
+      return ip == "10.1.0.200"
 
     cams = cs.collect(expected, replies=replies, pinger=pinger)
     by = {c.hostname: c for c in cams}
     self.assertEqual([c.hostname for c in cams], ["pi-camera-0", "pi-camera-1", "pi-camera-4", "pi-camera-7"])
-    self.assertEqual(sorted(pinged), ["10.0.0.200", "10.0.0.204"])  # only silent ones
+    self.assertEqual(sorted(pinged), ["10.0.0.200", "10.0.0.204", "10.1.0.200"])  # only silent ones
     self.assertEqual(by["pi-camera-0"].state, "no-service")
+    self.assertEqual(by["pi-camera-0"].addr, "10.1.0.200")  # the hint that answered
     self.assertEqual(by["pi-camera-4"].state, "offline")
     self.assertEqual(by["pi-camera-1"].state, "ready")
     self.assertIsNone(by["pi-camera-7"].expected)
@@ -184,9 +207,42 @@ class CollectTest(unittest.TestCase):
       "pi-camera-2": ("127.0.0.1", _status(host="pi-camera-2", camera_id=2, position="P2", ver="old",
                                            stream_dest="127.0.0.1:5002", clock_source="127.0.0.1")),
     }
-    expected = [EXPECTED_1, cs.ExpectedCamera(2, "P2", "pi-camera-2", "127.0.0.1")]
+    expected = [EXPECTED_1, cs.ExpectedCamera(2, "P2", "pi-camera-2", ["127.0.0.1"])]
     cams = cs.collect(expected, replies=replies, pinger=lambda ip: False)
     self.assertTrue(all(any("differs" in p.message for p in c.problems) for c in cams))
+
+
+class ConfigTest(unittest.TestCase):
+  def test_parse_cameras_json_and_legacy(self):
+    new = cs.parse_expected({"cameras": [
+      {"hostname": "pi-camera-0", "id": 0, "position": "A", "stream_port": 5000,
+       "ips": ["192.168.0.200", "192.168.18.200"]}]})
+    self.assertEqual(new[0].ips, ["192.168.0.200", "192.168.18.200"])
+    legacy = cs.parse_expected({"cameras": [
+      {"hostname": "pi-camera-0", "id": 0, "position": "A", "stream_port": 5000, "ip": "10.0.0.1"}]})
+    self.assertEqual(legacy[0].ips, ["10.0.0.1"])
+
+  def test_repo_cameras_json_loads(self):
+    from pathlib import Path
+    cams = cs.load_expected(str(Path(__file__).resolve().parent.parent / "cameras.json"))
+    self.assertEqual([c.id for c in cams], list(range(6)))
+    self.assertTrue(all(c.hostname == f"pi-camera-{c.id}" and c.ips for c in cams))
+
+  def test_discover_sync_message(self):
+    pi = FakePi(_status())
+    self.addCleanup(pi.close)
+    cs.discover(timeout=0.3, port=pi.port, unicast=["127.0.0.1"], broadcast=(), claim_clock=True)
+    self.assertIn(b"discover sync", pi.received)
+
+  def test_band_label(self):
+    s = _status(wifi=[{"iface": "wlan_24g", "dbm": -60, "conn": "Rumah-2.4G"}])
+    self.assertIn("2.4G", cs._fmt_link(s))
+    s = _status(wifi=[{"iface": "wlan_5g", "dbm": -50, "conn": "Rumah-5G"}])
+    self.assertIn("5G", cs._fmt_link(s))
+    self.assertNotIn("2.4G", cs._fmt_link(s))
+    both = _status(wifi=[{"iface": "wlan_24g", "dbm": -40, "conn": "Rumah-2.4G"},
+                         {"iface": "wlan_5g", "dbm": -55, "conn": "Rumah-5G"}])
+    self.assertEqual(cs._fmt_link(both), "-55dBm 5G")  # the link carrying traffic
 
 
 class EndToEndTest(unittest.TestCase):

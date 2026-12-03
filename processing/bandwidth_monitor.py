@@ -37,7 +37,7 @@ _SAMPLE_LINES = [
 
 
 def stream_ports_from_config(config_path: str) -> list[int]:
-  """Collect every camera stream_port from system_config.json."""
+  """Collect every camera stream_port from cameras.json."""
   with open(config_path, "r") as f:
     config = json.load(f)
   ports = [cam["stream_port"] for cam in config.get("cameras", [])]
@@ -184,8 +184,8 @@ def _dry_run() -> int:
 
 def main() -> int:
   parser = argparse.ArgumentParser(description="Measure camera stream bandwidth.")
-  parser.add_argument("--config", type=str, default="system_config.json",
-                      help="Path to system_config.json")
+  parser.add_argument("--config", type=str, default="cameras.json",
+                      help="Path to cameras.json")
   parser.add_argument("--iface", type=str, default="any",
                       help="Interface to capture on (default: any)")
   parser.add_argument("--seconds", type=float, default=0.0,

@@ -42,7 +42,7 @@ class AppConfig:
   detect: bool = False
   track: bool = False
   model_path: str = DEFAULT_MODEL_PATH
-  config_path: str = "system_config.json"
+  config_path: str = "cameras.json"
   sync_debug: bool = False
   sync_strategy: str = "eager"
   # Live stream fps; sizes the grid slots. None -> receiver default (60).
@@ -475,8 +475,8 @@ def main():
   parser.add_argument(
     "--config",
     type=str,
-    default="system_config.json",
-    help="Path to camera config JSON (default: system_config.json)",
+    default="cameras.json",
+    help="Path to cameras.json (default: cameras.json)",
   )
   parser.add_argument(
     "--sync-debug",

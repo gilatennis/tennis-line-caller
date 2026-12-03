@@ -8,9 +8,29 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-CommandListener::CommandListener(uint16_t port,
-                                 std::function<void(StreamCommand)> onCommand,
-                                 std::function<std::string()> statusProvider)
+bool parse_control_message(const std::string& text, ControlMessage& out) {
+  std::string t = text.substr(0, text.find_first_of("\r\n"));
+  out.claimClock = false;
+  if (t == "play") {
+    out.cmd = StreamCommand::Play;
+  } else if (t == "stop") {
+    out.cmd = StreamCommand::Stop;
+  } else if (t == "quit") {
+    out.cmd = StreamCommand::Quit;
+  } else if (t == "discover") {
+    out.cmd = StreamCommand::Discover;
+  } else if (t == "discover sync") {
+    out.cmd = StreamCommand::Discover;
+    out.claimClock = true;
+  } else {
+    return false;
+  }
+  return true;
+}
+
+CommandListener::CommandListener(
+    uint16_t port, std::function<void(const ControlMessage&)> onCommand,
+    std::function<std::string()> statusProvider)
     : onCommand_(onCommand), statusProvider_(statusProvider) {
   fd_ = socket(AF_INET, SOCK_DGRAM, 0);
   if (fd_ < 0) {
@@ -76,20 +96,22 @@ void CommandListener::loop() {
     // accepted "gain=" and "exposure=" control commands. Those are not
     // implemented here yet — future work once the central node (processing
     // program) requires runtime exposure/gain tuning.
-    if (strcmp(buf, "play") == 0) {
-      onCommand_(StreamCommand::Play);
-    } else if (strcmp(buf, "stop") == 0) {
-      onCommand_(StreamCommand::Stop);
-    } else if (strcmp(buf, "discover") == 0) {
-      if (statusProvider_) {
-        std::string reply = statusProvider_();
-        sendto(fd_, reply.data(), reply.size(), 0,
-               reinterpret_cast<sockaddr*>(&from), fromLen);
+    ControlMessage msg;
+    if (!parse_control_message(buf, msg)) {
+      if (buf[0] != '\0') {
+        std::cout << "control: unknown command '" << buf << "'\n";
       }
-    } else if (strcmp(buf, "quit") == 0) {
-      onCommand_(StreamCommand::Quit);
-    } else if (buf[0] != '\0') {
-      std::cout << "control: unknown command '" << buf << "'\n";
+      continue;
     }
+    char peer[INET_ADDRSTRLEN] = {0};
+    inet_ntop(AF_INET, &from.sin_addr, peer, sizeof(peer));
+    msg.peer = peer;
+
+    if (msg.cmd == StreamCommand::Discover && statusProvider_) {
+      std::string reply = statusProvider_();
+      sendto(fd_, reply.data(), reply.size(), 0,
+             reinterpret_cast<sockaddr*>(&from), fromLen);
+    }
+    onCommand_(msg);
   }
 }

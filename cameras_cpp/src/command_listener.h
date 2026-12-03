@@ -7,16 +7,32 @@
 #include <thread>
 
 // Command received on the camera control plane.
-enum class StreamCommand { Play, Stop, Quit };
+enum class StreamCommand { Play, Stop, Quit, Discover };
 
-// UDP transport for the camera control plane. Binds a datagram socket to
-// INADDR_ANY:port and parses the ASCII protocol ("play"/"stop"/"quit") into
-// StreamCommand, dispatching each to the provided callback on the listener
-// thread. "discover" (usually broadcast by the central machine) is answered
-// with statusProvider()'s JSON, sent unicast back to the sender.
+struct ControlMessage {
+  StreamCommand cmd;
+  std::string peer;         // sender IPv4 address
+  bool claimClock = false;  // "discover sync": follow the sender's time server
+};
+
+// Parse one control datagram (trailing CR/LF ignored). Returns false for
+// unknown/empty input. Pure, for off-Pi tests.
+bool parse_control_message(const std::string& text, ControlMessage& out);
+
+// UDP transport for the camera control plane. Binds INADDR_ANY:port.
+// Protocol (ASCII):
+//   play           start streaming to the sender (its address, our stream_port)
+//   stop / quit
+//   discover       reply (unicast to the sender) with statusProvider()'s JSON
+//   discover sync  same, and the sender becomes our time server (sent by the
+//                  processing program, which serves SNTP; read-only status
+//                  tools send plain "discover" so they don't steal the clock)
+// Each message is dispatched to onCommand on the listener thread; for
+// discover the reply is sent first.
 class CommandListener {
   public:
-    CommandListener(uint16_t port, std::function<void(StreamCommand)> onCommand,
+    CommandListener(uint16_t port,
+                    std::function<void(const ControlMessage&)> onCommand,
                     std::function<std::string()> statusProvider = nullptr);
     ~CommandListener();
 
@@ -32,7 +48,7 @@ class CommandListener {
   private:
     void loop();
 
-    std::function<void(StreamCommand)> onCommand_;
+    std::function<void(const ControlMessage&)> onCommand_;
     std::function<std::string()> statusProvider_;
     int fd_ = -1;
     std::thread thread_;

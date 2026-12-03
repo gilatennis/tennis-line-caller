@@ -3,7 +3,7 @@
 Serves a phone-friendly page that refreshes every 2s from a background
 discovery loop (see camera_status.py).
 
-  python status_server.py --config ../system_config.dev.json [--port 8080]
+  python status_server.py --config ../cameras.json [--port 8080]
 
 Then open http://<this machine>:8080 on a laptop or phone on the same network.
 """
@@ -173,7 +173,7 @@ def serve(source, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServe
 
 
 def main() -> None:
-  default_cfg = Path(__file__).resolve().parent.parent / "system_config.json"
+  default_cfg = Path(__file__).resolve().parent.parent / "cameras.json"
   ap = argparse.ArgumentParser(description="Camera status web page")
   ap.add_argument("--config", default=str(default_cfg))
   ap.add_argument("--port", type=int, default=8080)

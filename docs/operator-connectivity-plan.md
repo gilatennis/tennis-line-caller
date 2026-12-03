@@ -1,6 +1,6 @@
 # Plan — Easier Pi Discovery & Connectivity
 
-Last updated: 2026-12-03. Status: Phase 0 done, Phase 1 done (see Progress).
+Last updated: 2026-12-03. Status: Phases 0–2 done (see Progress).
 
 ## Goal
 
@@ -141,6 +141,37 @@ clients follow `192.168.18.46` (offsets ≤ 1.5 µs).
 - Known limit: discovery pauses while streaming (page says so). Phase 3's
   pre-record check and live fps need it to keep polling during streaming.
 
+**Phase 2 (done 2026-12-03).** Pis are network-agnostic (status reply `proto: 2`).
+- (B) `play` → the Pi opens the RTP sender towards the sender of `play`
+  (`H264StreamSender::open`, bound to 0.0.0.0); a `play` from another machine
+  while streaming moves the stream. `central_node.ip` and per-camera `ip` are
+  gone from the Pi side.
+- (C) The clock follows whoever sends **`discover sync`**: the processing program
+  (it serves SNTP). Plain `discover` (CLI, standalone page, the Mac) never moves
+  it, so two machines can't make the clocks flap. Root helper
+  `cameras_cpp/scripts/tennis-set-time-source` + sudoers rule, installed by the
+  deploy; chrony uses `sourcedir /etc/chrony/sources.d`.
+  `camera_status.py --claim-clock` for use without the processing program.
+- (D) `cameras.json` (repo root): hostname → id/position/stream_port + `ips` hints.
+  The Pi looks itself up by hostname; an unknown hostname runs "unassigned"
+  (answers discovery, refuses play). The deploy removes `camera.conf` /
+  `system_config.json` on the Pis. `system_config*.json` remain only for the
+  legacy C program (`deploy_cameras.sh`).
+- Central: no IP check; commands go to the address each Pi answered from
+  (`CameraInfo.ip`); silent Pis are pinged at every hint.
+- (G, early) `deploy_cameras_cpp.sh` takes its targets from a discovery pass.
+- Sensor: a missing/broken sensor no longer crash-loops the service; the
+  reply says `"sensor":"missing"` with the libcamera error and the status view
+  shows "camera sensor not detected → reseat the ribbon cable…". (Not yet seen
+  on hardware: pi-camera-4's sensor is answering again.)
+- Status view: shows the 5 GHz link when connected (it carries the stream), and
+  labels `wlan_24g`/`wlan_5g` correctly.
+- Verified on all 6 Pis: deploy with no IPs, `--claim-clock` → all synced
+  (≤ 0.02 ms) to 192.168.18.46, `play` from this machine → RTP from all six to
+  `192.168.18.46:500x`. Tests: `cameras_cpp/tests/control_test.cpp`,
+  `processing/test_camera_status.py`.
+- Not yet tested: switching the Pis between the home and court networks.
+
 **Deploy speed (2026-12-03).** uvgRTP is now built once per Pi into
 `~/uvgrtp-v4.0.1` (`cameras_cpp/scripts/build_uvgrtp.sh`, run by the deploy script)
 and linked as a prebuilt library, so a `CMakeLists.txt` change no longer recompiles
@@ -152,8 +183,8 @@ it (~4 min → 1 s). The deploy script runs all Pis in parallel, one log per Pi
 `ov9282 10-0060: fail to write MIPI_CTRL00 … probe failed with error -5`, every boot,
 and on a manual re-probe; a reboot didn't help. It recorded fine on 2026-09-15.
 Suspect ribbon cable or sensor → reseat, then swap the cable, then swap the sensor. It
-also dropped off wifi ~10 min after the reboot. TODO: report "sensor missing"
-in the status reply instead of crash-looping.
+also dropped off wifi ~10 min after the reboot. "Sensor missing" is now reported in
+the status reply (Phase 2). Later the same day its sensor was answering again.
 
 ## Testing
 
@@ -170,12 +201,12 @@ in the status reply instead of crash-looping.
   the central machine has already decoded (MJPEG, ~640px, ~10fps), so the Pis'
   wifi load and encoder are unchanged. If MJPEG lag is a problem, move to WebRTC later.
 - **Wifi:** the Pis pick networks by priority from `/boot/firmware/network_config.txt`
-  (`pi-wifi-setup.md`): `tennis-line-caller` (3, wlan1 5 GHz) > `Rumah-5G`
-  (2, wlan1) > `Rumah-2.4G` (1, wlan0 onboard, failover). Static IP on one
+  (`pi-wifi-setup.md`): `tennis-line-caller` (3, wlan_5g 5 GHz) > `Rumah-5G`
+  (2, wlan_5g) > `Rumah-2.4G` (1, wlan_24g onboard, failover). Static IP on one
   profile, DHCP on the rest → a Pi's IP depends on which network it joined, which
   is one more reason for broadcast discovery.
 - **Hardware:** only pi-camera-0 and pi-camera-5 have the T2U Nano (5 GHz,
-  wlan1). The other four use onboard 2.4 GHz wifi only. On 2026-12-03 all six were on
+  wlan_5g). The other four use onboard 2.4 GHz wifi only. On 2026-12-03 all six were on
   `Rumah-2.4G`. The status view should show the active interface/band per Pi.
 - **IPs are static by choice**, set by hand with `nmcli` on each Pi so the operator
   can reach them easily. Keep that: discovery doesn't depend on it, and static
