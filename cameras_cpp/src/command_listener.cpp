@@ -9,8 +9,9 @@
 #include <unistd.h>
 
 CommandListener::CommandListener(uint16_t port,
-                                 std::function<void(StreamCommand)> onCommand)
-    : onCommand_(onCommand) {
+                                 std::function<void(StreamCommand)> onCommand,
+                                 std::function<std::string()> statusProvider)
+    : onCommand_(onCommand), statusProvider_(statusProvider) {
   fd_ = socket(AF_INET, SOCK_DGRAM, 0);
   if (fd_ < 0) {
     std::cerr << "error: failed to create control socket\n";
@@ -58,7 +59,10 @@ void CommandListener::shutdown() {
 void CommandListener::loop() {
   char buf[128];
   while (!stop_.load()) {
-    ssize_t len = recvfrom(fd_, buf, sizeof(buf) - 1, 0, nullptr, nullptr);
+    sockaddr_in from {};
+    socklen_t fromLen = sizeof(from);
+    ssize_t len = recvfrom(fd_, buf, sizeof(buf) - 1, 0,
+                           reinterpret_cast<sockaddr*>(&from), &fromLen);
     if (len < 0) {
       if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue;
       std::cerr << "error: control recvfrom failed\n";
@@ -76,6 +80,12 @@ void CommandListener::loop() {
       onCommand_(StreamCommand::Play);
     } else if (strcmp(buf, "stop") == 0) {
       onCommand_(StreamCommand::Stop);
+    } else if (strcmp(buf, "discover") == 0) {
+      if (statusProvider_) {
+        std::string reply = statusProvider_();
+        sendto(fd_, reply.data(), reply.size(), 0,
+               reinterpret_cast<sockaddr*>(&from), fromLen);
+      }
     } else if (strcmp(buf, "quit") == 0) {
       onCommand_(StreamCommand::Quit);
     } else if (buf[0] != '\0') {

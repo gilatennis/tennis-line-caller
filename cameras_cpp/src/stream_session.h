@@ -36,6 +36,10 @@ class StreamSession {
     // Permanently stop and join the worker thread (call before destruction).
     void shutdown();
 
+    bool isPlaying() const { return playing_.load(); }
+    // Frames encoded and sent since startup (monotonic).
+    uint64_t framesSent() const { return framesSent_.load(); }
+
   private:
     void onFrameReady(libcamera::Request* request);
     void workerLoop();
@@ -53,6 +57,7 @@ class StreamSession {
 
     std::atomic<bool> playing_{false};
     std::atomic<int> processing_{0};
+    std::atomic<uint64_t> framesSent_{0};
     std::mutex idleMutex_;
     std::condition_variable idleCv_;
 };

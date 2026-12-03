@@ -2,10 +2,12 @@
 #include "command_listener.h"
 #include "h264_encoder.h"
 #include "h264_stream_sender.h"
+#include "pi_status.h"
 #include "stream_session.h"
 #include "system_config.h"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <csignal>
 #include <iostream>
@@ -42,6 +44,28 @@ int main() {
   std::cout << "info: capture timestamp via SEI NAL enabled (uuid=GILATENNIS)"
             << std::endl;
 
+  // Called on the listener thread only, so the meter needs no locking.
+  FpsMeter fpsMeter;
+  auto statusProvider = [&]() {
+    StatusInputs in;
+    in.camera_id = config.camera_id;
+    in.position = config.position;
+    in.streaming = session.isPlaying();
+    double now = std::chrono::duration<double>(
+                     std::chrono::steady_clock::now().time_since_epoch())
+                     .count();
+    if (in.streaming) {
+      in.fps = fpsMeter.sample(session.framesSent(), now);
+    } else {
+      fpsMeter.reset();
+      in.fps = 0.0;
+    }
+    in.stream_dest =
+        config.remote_host + ":" + std::to_string(config.stream_port);
+    collect_system_status(in);
+    return build_status_json(in);
+  };
+
   CommandListener listener(config.control_port, [&](StreamCommand cmd) {
     switch (cmd) {
       case StreamCommand::Play:
@@ -55,7 +79,7 @@ int main() {
         g_cv.notify_all();
         break;
     }
-  });
+  }, statusProvider);
 
   if (!listener.ok()) {
     std::cerr << "error: failed to start control listener; aborting"

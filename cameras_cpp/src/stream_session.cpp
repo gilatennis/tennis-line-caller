@@ -113,6 +113,7 @@ void StreamSession::processFrame(libcamera::Request* request) {
     while (encoder_.receivePacket() == 0) {
       sendEncodedPacket(encoder_.packet());
     }
+    framesSent_.fetch_add(1);
   }
 }
 

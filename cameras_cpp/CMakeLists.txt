@@ -7,25 +7,48 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(PkgConfig REQUIRED)
 
-include(FetchContent)
-FetchContent_Declare(
-  uvgrtp
-  GIT_REPOSITORY https://github.com/ultravideo/uvgRTP.git
-  GIT_TAG v4.0.1
-  GIT_SHALLOW true
-)
-FetchContent_MakeAvailable(uvgrtp)
+find_package(Threads REQUIRED)
 
-# Force-include <algorithm> for every uvgRTP translation unit.
-# uvgRTP v4.0.1 uses std::find_if without including <algorithm>.
-# GCC 14.2.0 libstdc++ fails on this; libc++ works by accident.
-target_compile_options(uvgrtp PRIVATE -include "algorithm")
+# uvgRTP: prefer a prebuilt copy (scripts/build_uvgrtp.sh, run once per Pi by
+# the deploy script). Building it inside this tree means any CMakeLists.txt
+# change regenerates its definitions.hh and recompiles all of uvgRTP (~4 min on
+# a Pi Zero 2 W). Fall back to FetchContent when no prebuilt copy exists
+# (macOS dev, first deploy).
+set(UVGRTP_ROOT "$ENV{HOME}/uvgrtp-v4.0.1" CACHE PATH "Prebuilt uvgRTP (src/ + build/)")
+if(EXISTS "${UVGRTP_ROOT}/build/libuvgrtp.a" AND EXISTS "${UVGRTP_ROOT}/.built")
+  message(STATUS "uvgRTP: using prebuilt ${UVGRTP_ROOT}")
+  add_library(uvgrtp STATIC IMPORTED)
+  set_target_properties(uvgrtp PROPERTIES
+    IMPORTED_LOCATION "${UVGRTP_ROOT}/build/libuvgrtp.a"
+  )
+  target_link_libraries(uvgrtp INTERFACE Threads::Threads)
+  add_library(uvgrtp_headers INTERFACE)
+  target_include_directories(uvgrtp_headers INTERFACE
+    "${UVGRTP_ROOT}/src/include"
+    "${UVGRTP_ROOT}/build/include"
+  )
+else()
+  message(STATUS "uvgRTP: no prebuilt copy, building from source (FetchContent)")
+  include(FetchContent)
+  FetchContent_Declare(
+    uvgrtp
+    GIT_REPOSITORY https://github.com/ultravideo/uvgRTP.git
+    GIT_TAG v4.0.1
+    GIT_SHALLOW true
+  )
+  FetchContent_MakeAvailable(uvgrtp)
 
-add_library(uvgrtp_headers INTERFACE)
-target_include_directories(uvgrtp_headers INTERFACE
-  "${uvgrtp_SOURCE_DIR}/include"
-  "${uvgrtp_BINARY_DIR}/include"
-)
+  # Force-include <algorithm> for every uvgRTP translation unit.
+  # uvgRTP v4.0.1 uses std::find_if without including <algorithm>.
+  # GCC 14.2.0 libstdc++ fails on this; libc++ works by accident.
+  target_compile_options(uvgrtp PRIVATE -include "algorithm")
+
+  add_library(uvgrtp_headers INTERFACE)
+  target_include_directories(uvgrtp_headers INTERFACE
+    "${uvgrtp_SOURCE_DIR}/include"
+    "${uvgrtp_BINARY_DIR}/include"
+  )
+endif()
 
 set(LIBCAMERA_LOCAL_SRC "$ENV{HOME}/libcamera-src")
 # Prefer build dir (has generated headers: formats.h, control_ids.h, property_ids.h)
@@ -61,6 +84,7 @@ add_executable(cameras_cpp
   src/command_listener.cpp
   src/h264_encoder.cpp
   src/h264_stream_sender.cpp
+  src/pi_status.cpp
   src/request_queue.cpp
   src/stream_session.cpp
   src/system_config.cpp
