@@ -29,7 +29,9 @@ while IFS=',' read -r ssid password priority iface || [[ -n "$ssid" ]]; do
     ssid=$(echo "$ssid" | xargs)
     password=$(echo "$password" | xargs)
     priority=$(echo "$priority" | xargs)
-    iface=$(echo "${iface:-wlan0}" | xargs)
+    iface=$(echo "${iface:-wlan_24g}" | xargs)
+    # Legacy names from before 70-wifi-stable-names.rules used wlan_24g/wlan_5g.
+    case "$iface" in wlan0) iface=wlan_24g ;; wlan1) iface=wlan_5g ;; esac
 
     if [[ -z "$password" || ! "$priority" =~ ^[0-9]+$ ]]; then
         log "WARN: malformed line for '$ssid', skipping"
@@ -41,6 +43,10 @@ while IFS=',' read -r ssid password priority iface || [[ -n "$ssid" ]]; do
         continue
     fi
 
+    # Both radios sit in the same subnet, so the route metric decides which one
+    # carries outgoing traffic (RTP). Lower wins: prefer the 5 GHz USB adapter.
+    if [[ "$iface" == "wlan_5g" ]]; then metric=100; else metric=700; fi
+
     if nmcli -t -f NAME connection show | grep -qxF "$ssid"; then
         log "Updating '$ssid' on $iface (priority=$priority)"
         nmcli connection modify "$ssid" \
@@ -48,7 +54,8 @@ while IFS=',' read -r ssid password priority iface || [[ -n "$ssid" ]]; do
             wifi-sec.psk "$password" \
             connection.autoconnect yes \
             connection.autoconnect-priority "$priority" \
-            connection.interface-name "$iface"
+            connection.interface-name "$iface" \
+            ipv4.route-metric "$metric"
     else
         log "Creating '$ssid' on $iface (priority=$priority)"
         nmcli connection add \
@@ -59,7 +66,8 @@ while IFS=',' read -r ssid password priority iface || [[ -n "$ssid" ]]; do
             wifi-sec.key-mgmt wpa-psk \
             wifi-sec.psk "$password" \
             connection.autoconnect yes \
-            connection.autoconnect-priority "$priority"
+            connection.autoconnect-priority "$priority" \
+            ipv4.route-metric "$metric"
     fi
 done < "$CONFIG_FILE"
 

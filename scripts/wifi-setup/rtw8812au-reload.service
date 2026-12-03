@@ -1,9 +1,11 @@
 [Unit]
 Description=Reload rtw_8821au driver to initialize 5GHz band
 Documentation=https://github.com/lwfinger/rtw88
+# Runs after network-setup.service, which itself runs after network.target.
+# Do NOT add Before=network.target: that creates an ordering cycle and systemd
+# silently drops this job at boot.
 After=network-setup.service NetworkManager.service
-Before=network.target
-Requires=network-setup.service
+Wants=network-setup.service
 
 [Service]
 Type=oneshot
@@ -12,7 +14,6 @@ RemainAfterExit=yes
 # Some Realtek chips do not initialize the 5GHz radio on first probe.
 ExecStart=/usr/sbin/modprobe -r rtw_8821au
 ExecStart=/usr/sbin/modprobe rtw_8821au
-ExecStart=/bin/sleep 5
 
 [Install]
 WantedBy=multi-user.target

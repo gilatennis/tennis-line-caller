@@ -1,9 +1,10 @@
 # Network Configuration File
 # Format: SSID,password,priority,interface
-# Higher priority = tried first. Interface optional (defaults to wlan0).
-# NOTE: Pi Zero 2 W onboard wifi is 2.4 GHz only. 5 GHz SSIDs MUST be on wlan1.
-# For Pi 4/5 with 5 GHz onboard, change wlan1 to wlan0 for tennis-line-caller.
+# Higher priority = tried first. Interface optional (defaults to wlan_24g).
+# NOTE: Pi Zero 2 W onboard wifi is 2.4 GHz only. 5 GHz SSIDs MUST be on wlan_5g (T2U Nano).
+# Legacy wlan0/wlan1 are accepted and mapped to wlan_24g/wlan_5g.
+# For Pi 4/5 with 5 GHz onboard, change wlan_5g to wlan_24g for tennis-line-caller.
 
-tennis-line-caller,Prostaff97,3,wlan1
-Rumah-5G,rumah1234,2,wlan1
-Rumah-2.4G,rumah1234,1,wlan0
+tennis-line-caller,Prostaff97,3,wlan_5g
+Rumah-5G,rumah1234,2,wlan_5g
+Rumah-2.4G,rumah1234,1,wlan_24g
