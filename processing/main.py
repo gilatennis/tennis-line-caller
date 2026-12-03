@@ -44,6 +44,8 @@ class AppConfig:
   config_path: str = "system_config.json"
   sync_debug: bool = False
   sync_strategy: str = "eager"
+  # Live stream fps; sizes the grid slots. None -> receiver default (60).
+  stream_fps: Optional[float] = None
   ntp_port: int = 4123
   ntp_host: str = "0.0.0.0"
 
@@ -140,7 +142,7 @@ class ProcessingProgram:
       receiver,
       self.recorder,
       display,
-      make_sync_strategy(self.config.sync_strategy, receiver),
+      make_sync_strategy(self.config.sync_strategy, receiver, live=False),
       ball_detector=self.ball_detector,
       sync_debug=self.config.sync_debug,
     )
@@ -197,7 +199,7 @@ class ProcessingProgram:
       receiver,
       self.recorder,
       display,
-      make_sync_strategy(self.config.sync_strategy, receiver),
+      make_sync_strategy(self.config.sync_strategy, receiver, fps=self.config.stream_fps),
       ball_detector=self.ball_detector,
       sync_debug=self.config.sync_debug,
       live=True,
@@ -249,7 +251,15 @@ class ProcessingProgram:
       if self.pipeline:
         self.pipeline.set_recording_state(False)
     else:
-      self.recorder.start_recording(self.cameras, fps=self.config.display_fps)
+      fps = self.pipeline.recording_fps() if self.pipeline else None
+      if fps is None:
+        fps = self.config.display_fps
+        print(
+          f"WARNING: recording at the display rate ({fps}fps) with the "
+          f"'{self.config.sync_strategy}' strategy. Use --sync-strategy grid "
+          "to record every camera frame with exact alignment."
+        )
+      self.recorder.start_recording(self.cameras, fps=fps)
       if self.pipeline:
         self.pipeline.set_recording_state(True)
 
@@ -473,6 +483,12 @@ def main():
     ),
   )
   parser.add_argument(
+    "--stream-fps",
+    type=float,
+    default=None,
+    help="Live camera stream fps, sets the grid slot length (default: 60, cameras_cpp rate)",
+  )
+  parser.add_argument(
     "--ntp-port",
     type=int,
     default=4123,
@@ -520,6 +536,7 @@ def main():
     config_path=args.config,
     sync_debug=args.sync_debug,
     sync_strategy=sync_strategy,
+    stream_fps=args.stream_fps,
     ntp_port=args.ntp_port,
     ntp_host=args.ntp_host,
   )

@@ -19,6 +19,9 @@ from dataclasses import dataclass
 from camera_discovery import CameraInfo
 from sei_timestamp import CaptureTimestampExtractor
 
+# Must match the fps cameras_cpp streams at (cameras_cpp/src/main.cpp).
+DEFAULT_LIVE_FPS = 60.0
+
 
 @dataclass
 class Frame:
@@ -48,10 +51,10 @@ class StreamReceiver(ABC):
     self._offset_samples: deque = deque(maxlen=30)
     self._diag_fps_start: Optional[float] = None
     self._diag_fps_count: int = 0
-    # Live cameras stream at 30fps (cam1/cam4 sensors cap there); hardcoded for
-    # now. The timestamp grid sizes its slots from this. File receivers
-    # override it with the file's fps.
-    self.fps: float = 30.0
+    # Live cameras stream at cameras_cpp's rate (60fps, cameras_cpp/src/main.cpp).
+    # The timestamp grid sizes its slots from this; override with --stream-fps.
+    # File receivers override it with the file's fps.
+    self.fps: float = DEFAULT_LIVE_FPS
 
   @abstractmethod
   def read_next_frame(self) -> Optional[np.ndarray]:
@@ -364,7 +367,9 @@ class VideoFileStreamReceiver(StreamReceiver):
     if self.cap is None:
       return time.time_ns()
     pos_ms = self.cap.get(cv2.CAP_PROP_POS_MSEC)
-    if pos_ms and pos_ms > 0:
+    # The first frame sits at 0ms; it must not fall back to wall-clock time,
+    # or the grid synchronizer seeds there and drops every later frame.
+    if pos_ms is not None and pos_ms >= 0:
       return int(pos_ms * 1_000_000)
     return time.time_ns()
 
@@ -494,13 +499,12 @@ class MultiStreamReceiver:
     return len(self.receivers)
 
   def get_fps(self) -> float:
-    """Stream fps of the first receiver that reports one, else 30.0."""
+    """Stream fps of the first receiver that reports one, else DEFAULT_LIVE_FPS."""
     for receiver in self.receivers.values():
-      # TODO: how to get fps value from stream
       fps = getattr(receiver, "fps", None)
       if fps:
         return float(fps)
-    return 30.0
+    return DEFAULT_LIVE_FPS
 
   def diag_info(self) -> dict[int, tuple[Optional[float], float]]:
     """Per-camera (median_clock_offset_ms, fps) diagnostic info."""

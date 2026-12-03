@@ -78,10 +78,18 @@ Already done (MacBook, 2026-09-01 → 09-15): SEI `capture_ns`, central SNTP,
 synchronizer strategies, grid-synchronized recording.
 
 Remaining:
-- [ ] **Record at camera rate (60fps).** Decouple the recorder from the display tick:
-  drive it from the grid synchronizer with a 16.67ms slot, independent of `display_fps`.
-- [ ] **Per-frame `capture_ns` sidecar** per camera (`cam<N>.capture_ns.csv`:
-  frame_idx, capture_ns), written alongside the grid-aligned MP4.
+- [x] **Record at camera rate (60fps)** — *code done, needs a live check.* The real
+  cause was the grid slot size coming from a hardcoded 30fps in `stream_receiver.py`.
+  Now: 60fps default (`--stream-fps` to override), every grid group is recorded,
+  the MP4 fps equals the slot rate, and only the newest group per tick goes to the
+  display and detector. Recording with `eager`/`median` warns that it is display-rate.
+  Grid tolerance is now ±½ slot, so a slow camera leaves gaps instead of shifting frames.
+  **Use `--sync-strategy grid` when recording.**
+- [x] **Per-frame `capture_ns` sidecar**: `camera_<id>_<pos>.capture_ns.csv`
+  (frame_idx, capture_ns; empty = missing frame). Gap rate per camera printed on stop.
+- [ ] **Live check:** record ~30s with all 6 Pis using `--sync-strategy grid` and
+  confirm ~60 frames/s and a gap rate under 10% per camera. An old code comment said
+  cam1/cam4 cap at 30fps; if so, they will show about 50% gaps.
 - [ ] **Measure sync accuracy.** Film one shared visual event (LED flash or phone
   screen flash, clap board) with all 6 cameras and compare `capture_ns` of the first
   frame showing it. Target: ≤ 2ms offset between Pis.

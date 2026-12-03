@@ -77,6 +77,15 @@ class SyncStrategy(ABC):
     def flush(self) -> List[Group]:
         """Finalize and return any groups still buffered (end of stream)."""
 
+    @property
+    def output_fps(self) -> Optional[float]:
+        """Rate at which groups are produced, if fixed by the strategy.
+
+        None means groups are tick-paced (one per display tick), so the
+        caller's tick rate is the output rate.
+        """
+        return None
+
     def debug_lines(self, frame_objs: Optional[Group], receiver) -> List[str]:
         """Human-readable diagnostic lines for --sync-debug."""
         return []
@@ -246,6 +255,11 @@ class TimestampGridSynchronizer(SyncStrategy):
     frame is ever reused across slots. A camera with no frame for a slot reports
     None (the recorder then writes a black frame).
 
+    `max_delta_ns` defaults to half a slot, i.e. a frame can only fill the slot
+    whose window contains its capture time. A wider tolerance lets a camera
+    running slower than the grid (or with a gap) donate frames to the wrong
+    slot, silently shifting its alignment.
+
     A slot is only finalized once `now - watermark_delay_ns` has passed its
     start, because until then a frame could still arrive (the jitterbuffer can
     hold a packet for its latency). `watermark_delay_ns` should match that
@@ -258,11 +272,18 @@ class TimestampGridSynchronizer(SyncStrategy):
         self,
         slot_duration_ns: int,
         watermark_delay_ns: int = DEFAULT_WATERMARK_DELAY_NS,
-        max_delta_ns: int = DEFAULT_MAX_DELTA_NS,
+        max_delta_ns: Optional[int] = None,
+        wall_clock: bool = True,
     ):
         self.slot_duration_ns = slot_duration_ns
         self.watermark_delay_ns = watermark_delay_ns
-        self.max_delta_ns = max_delta_ns
+        # wall_clock=False (file playback): capture_ns is file time, not wall
+        # time, so the watermark comes from the data - a slot is complete once
+        # every camera has delivered a frame past its end.
+        self.wall_clock = wall_clock
+        self.max_delta_ns = (
+            max_delta_ns if max_delta_ns is not None else slot_duration_ns // 2
+        )
         self._buffers: Dict[int, Deque] = {}
         self._next_slot_ns: Optional[int] = None
         self._lock = threading.Lock()
@@ -325,7 +346,14 @@ class TimestampGridSynchronizer(SyncStrategy):
         with self._lock:
             if self._next_slot_ns is None and not self._seed():
                 return out
-            watermark = time.time_ns() - self.watermark_delay_ns
+            if self.wall_clock:
+                watermark = time.time_ns() - self.watermark_delay_ns
+            else:
+                latest = [buf[-1].capture_ns for buf in self._buffers.values() if buf]
+                if len(latest) < len(self._buffers) or not latest:
+                    return out  # some camera has nothing buffered past the cursor
+                # Finalize slots whose end is <= the slowest camera's latest frame.
+                watermark = min(latest) - self.slot_duration_ns + 1
             self.last_watermark_ns = watermark
             self._finalize_until(watermark, out)
         return out
@@ -346,6 +374,10 @@ class TimestampGridSynchronizer(SyncStrategy):
                 last_slot_ns = (latest // self.slot_duration_ns) * self.slot_duration_ns
                 self._finalize_until(last_slot_ns + self.slot_duration_ns, out)
         return out
+
+    @property
+    def output_fps(self) -> float:
+        return 1e9 / self.slot_duration_ns
 
     def sync_status(self) -> Dict[str, Any]:
         with self._lock:
@@ -373,18 +405,22 @@ class TimestampGridSynchronizer(SyncStrategy):
         ]
 
 
-def make_sync_strategy(strategy: str, receiver) -> SyncStrategy:
+def make_sync_strategy(
+    strategy: str, receiver, fps: Optional[float] = None, live: bool = True
+) -> SyncStrategy:
     """Build a sync strategy by name.
 
     `receiver` is used by the eager strategy (it reads the receiver's frame
-    cache) and to derive the grid slot length from the negotiated stream fps.
+    cache) and to derive the grid slot length from the stream fps. `fps`
+    overrides the receiver's fps for the grid slot length. `live=False`
+    (file playback) makes the grid's watermark data-driven, not wall-clock.
     """
     if strategy == "eager":
         return EagerLatestSynchronizer(receiver)
     if strategy == "median":
         return MedianTargetSynchronizer()
     if strategy == "grid":
-        fps = receiver.get_fps()
+        fps = fps or receiver.get_fps()
         slot_ns = int(1e9 / fps) if fps and fps > 0 else DEFAULT_SLOT_DURATION_NS
-        return TimestampGridSynchronizer(slot_duration_ns=slot_ns)
+        return TimestampGridSynchronizer(slot_duration_ns=slot_ns, wall_clock=live)
     raise ValueError(f"unknown sync strategy: {strategy!r}")

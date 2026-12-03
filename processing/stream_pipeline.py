@@ -10,6 +10,9 @@ The pipeline no longer knows *how* frames are aligned - it owns a
 
 Most strategies emit one group per tick; the timestamp-grid strategy can emit
 several (or none while its watermark warms up), so `tick` handles a list.
+Every group is recorded, so the recording runs at the grid's slot rate (the
+camera rate) regardless of the display tick. Only the newest group per tick
+goes to the detector and display, which cannot keep up with every group.
 """
 
 import threading
@@ -89,7 +92,14 @@ class StreamPipeline:
         detections=None,
       )
 
-    for frame_objs in groups:
+    # Record every finalized group, so frame i in every camera's file is the
+    # same real-world instant and the file runs at the full group rate.
+    if self.recorder.is_recording:
+      for frame_objs in groups:
+        self.recorder.write_synced_group(frame_objs)
+
+    if groups:
+      frame_objs = groups[-1]
       frames = {
         cid: (f.data if f is not None else None) for cid, f in frame_objs.items()
       }
@@ -99,11 +109,6 @@ class StreamPipeline:
         detections = self.ball_detector.process(frames, self._tick)
       self._tick += 1
 
-      # Record the same group the display/detector sees, so frame i in every
-      # camera's file is the same real-world instant.
-      if self.recorder.is_recording:
-        self.recorder.write_synced_group(frame_objs)
-
       self._last_frames = frames
       key = self.display.render_and_poll_key(
         frames,
@@ -111,6 +116,10 @@ class StreamPipeline:
         detections=detections,
       )
     return key
+
+  def recording_fps(self) -> Optional[float]:
+    """Rate of recorded groups, or None if tick-paced (eager/median)."""
+    return self.synchronizer.output_fps
 
   def flush_recording(self) -> None:
     """Finalize buffered groups and write them before recording stops.

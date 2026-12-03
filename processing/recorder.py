@@ -5,8 +5,16 @@ strategy (see synchronizer.py):
 on each display/detector tick the pipeline hands the recorder one group (one
 frame per camera, aligned to a shared capture moment). The recorder writes
 frame *i* of every camera to that camera's MP4, so frame *i* in each file
-corresponds to the same real-world instant. No sidecar timestamp file is
-needed - alignment is encoded in the file frame index.
+corresponds to the same real-world instant.
+
+Next to each MP4 a sidecar `<video>.capture_ns.csv` (frame_idx,capture_ns)
+keeps every written frame's exact sensor capture time. Frames in a group can
+still be up to half a grid slot apart, so precise triangulation interpolates
+each camera's track to a common time using these values. Missing frames have
+an empty capture_ns.
+
+The MP4's fps should equal the group rate (the grid's slot rate), so playback
+runs at real speed and frame index maps to time.
 
 A camera that missed the tick (its frame is None or farther than the sync
 tolerance) is handled by `missing_strategy`:
@@ -47,6 +55,9 @@ class CameraRecorder:
     self.black_frame: Optional[np.ndarray] = None
     self.last_frame: Optional[np.ndarray] = None
     self.frame_count = 0
+    self.missing_count = 0
+    self.sidecar_path = os.path.splitext(output_path)[0] + ".capture_ns.csv"
+    self._sidecar = None
 
   def open(self, shape: tuple) -> None:
     """Open the writer using the frame dimensions (h, w) from a real frame."""
@@ -57,9 +68,18 @@ class CameraRecorder:
     if not self.writer.isOpened():
       print(f"  WARNING: Failed to open writer for {self.output_path}")
       self.writer = None
+      return
+    self._sidecar = open(self.sidecar_path, "w", buffering=1 << 16)
+    self._sidecar.write("frame_idx,capture_ns\n")
 
-  def write_synced_frame(self, frame: Optional[np.ndarray]) -> None:
-    """Write one frame for this tick, applying the missing-frame strategy."""
+  def write_synced_frame(
+    self, frame: Optional[np.ndarray], capture_ns: Optional[int] = None
+  ) -> None:
+    """Write one frame for this tick, applying the missing-frame strategy.
+
+    `capture_ns` is the frame's sensor capture time; it is ignored when
+    `frame` is None (a filled frame has no capture time of its own).
+    """
     if self.writer is None:
       return
     if frame is not None:
@@ -71,13 +91,22 @@ class CameraRecorder:
       self.writer.write(self.black_frame)
     else:
       return
+    if frame is None:
+      self.missing_count += 1
+      capture_ns = None
+    if self._sidecar is not None:
+      ts = "" if capture_ns is None else str(capture_ns)
+      self._sidecar.write(f"{self.frame_count},{ts}\n")
     self.frame_count += 1
 
   def release(self) -> None:
-    """Release the writer."""
+    """Release the writer and close the sidecar."""
     if self.writer is not None:
       self.writer.release()
       self.writer = None
+    if self._sidecar is not None:
+      self._sidecar.close()
+      self._sidecar = None
 
 
 class RecordingManager:
@@ -163,7 +192,10 @@ class RecordingManager:
 
         for camera_id, recorder in self.recorders.items():
           frame = frame_objs.get(camera_id)
-          recorder.write_synced_frame(frame.data if frame is not None else None)
+          if frame is None:
+            recorder.write_synced_frame(None)
+          else:
+            recorder.write_synced_frame(frame.data, getattr(frame, "capture_ns", None))
       except Exception as e:  # noqa: BLE001 - keep the thread alive
         print(f"  ERROR writing synchronized group: {e}")
 
@@ -180,11 +212,21 @@ class RecordingManager:
     elapsed = self.get_elapsed_time()
     total_frames = 0
 
+    per_camera = []
     for camera_id, recorder in self.recorders.items():
       recorder.release()
       total_frames += recorder.frame_count
+      per_camera.append((camera_id, recorder))
 
     print(f"Recording stopped: {elapsed:.1f}s, {total_frames} total frames")
+    for camera_id, recorder in sorted(per_camera, key=lambda x: x[0]):
+      n = recorder.frame_count
+      missing_pct = 100.0 * recorder.missing_count / n if n else 0.0
+      flag = "  <-- WARNING: high gap rate" if missing_pct > 10.0 else ""
+      print(
+        f"  cam{camera_id}: {n} frames @ {recorder.fps:.0f}fps, "
+        f"{recorder.missing_count} missing ({missing_pct:.1f}%){flag}"
+      )
     print(f"  Saved to: {self.session_path}")
 
     path = self.session_path
