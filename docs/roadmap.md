@@ -87,6 +87,10 @@ Remaining:
   **Use `--sync-strategy grid` when recording.**
 - [x] **Per-frame `capture_ns` sidecar**: `camera_<id>_<pos>.capture_ns.csv`
   (frame_idx, capture_ns; empty = missing frame). Gap rate per camera printed on stop.
+- [x] **Pi clocks synced to this machine** (2026-12-03): dev config pointed the Pis
+  at the court IP; fixed and redeployed. All 6 track `192.168.18.46` within a few µs.
+  Check anytime with `python processing/camera_status.py` or the status page
+  (`docs/operator-connectivity-plan.md`).
 - [ ] **Live check:** record ~30s with all 6 Pis using `--sync-strategy grid` and
   confirm ~60 frames/s and a gap rate under 10% per camera. An old code comment said
   cam1/cam4 cap at 30fps; if so, they will show about 50% gaps.

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from camera_discovery import CameraDiscovery, CameraInfo
+import status_server
 from camera_controller import CameraController
 from stream_receiver import MultiStreamReceiver
 from display_manager import PygameDisplayManager
@@ -34,7 +35,7 @@ DEFAULT_MODEL_PATH = str(PROJECT_ROOT / "models" / "ball_detection" / "weights" 
 
 @dataclass
 class AppConfig:
-  discovery_interval: float = 5.0
+  discovery_interval: float = 2.0
   display_fps: int = 30
   simulate: bool = False
   session: Optional[str] = None
@@ -48,6 +49,8 @@ class AppConfig:
   stream_fps: Optional[float] = None
   ntp_port: int = 4123
   ntp_host: str = "0.0.0.0"
+  # Camera status web page port; 0 disables it.
+  status_port: int = 8080
 
   @property
   def frame_delay(self) -> float:
@@ -72,6 +75,7 @@ class ProcessingProgram:
     self.pipeline: Optional[StreamPipeline] = None
     self.recorder = RecordingManager()
     self.ntp_server: Optional[SntpServer] = None
+    self.status_server = None
 
     self.cameras: list[CameraInfo] = []
     self._selected_camera: Optional[int] = None
@@ -109,6 +113,7 @@ class ProcessingProgram:
     self.discovery = CameraDiscovery(config_path=self.config.config_path, discovery_interval=self.config.discovery_interval)
     self.controller = CameraController()
     self.discovery.start_periodic_discovery()
+    self._start_status_page()
     self.state = AppState.DISCOVERING
     print_help(simulate=False)
 
@@ -164,11 +169,8 @@ class ProcessingProgram:
     print("\n--- Discovering cameras ---")
     self.discovery.discover()
     self.cameras = list(self.discovery.available_cameras)
-
-    if self.show_discovery_status:
-      self.discovery.print_status()
-    else:
-      print(f"Found {len(self.cameras)} available cameras")
+    self.discovery.print_status()
+    print(f"Found {len(self.cameras)} available cameras")
 
     if self.cameras:
       self._start_streaming()
@@ -406,12 +408,26 @@ class ProcessingProgram:
       f"SNTP server listening on {self.config.ntp_host}:{self.config.ntp_port}"
     )
 
+  def _start_status_page(self) -> None:
+    """Serve the camera status page (non-fatal if the port is taken)."""
+    if not self.config.status_port or self.discovery is None:
+      return
+    try:
+      self.status_server = status_server.serve(self.discovery, port=self.config.status_port)
+    except OSError as e:
+      print(f"WARNING: status page not started on port {self.config.status_port}: {e}")
+      return
+    print(f"Camera status page: http://localhost:{self.config.status_port}")
+
   def _shutdown(self) -> None:
     print("\nShutting down...")
     self._stop_streaming()
     if self.ntp_server is not None:
       self.ntp_server.stop()
       self.ntp_server = None
+    if self.status_server is not None:
+      self.status_server.shutdown()
+      self.status_server = None
     if self.discovery:
       self.discovery.stop_periodic_discovery()
       self.discovery = None
@@ -500,6 +516,12 @@ def main():
     default="0.0.0.0",
     help="Bind address for the embedded SNTP time server (default: 0.0.0.0)",
   )
+  parser.add_argument(
+    "--status-port",
+    type=int,
+    default=8080,
+    help="Port for the camera status web page (default: 8080, 0 disables)",
+  )
   args = parser.parse_args()
 
   if args.simulate and (not args.session_date or not args.session_time):
@@ -539,6 +561,7 @@ def main():
     stream_fps=args.stream_fps,
     ntp_port=args.ntp_port,
     ntp_host=args.ntp_host,
+    status_port=args.status_port,
   )
 
   program = ProcessingProgram(config)

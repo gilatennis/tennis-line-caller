@@ -1,6 +1,6 @@
 {
   "central_node": {
-    "ip": "192.168.18.140",
+    "ip": "192.168.18.46",
     "name": "central-processing"
   },
   "cameras": [
@@ -14,7 +14,7 @@
     },
     {
       "id": 1,
-      "position": "BASELINE_FAR",
+      "position": "NET_NEAR_LEFT",
       "stream_port": 5001,
       "control_port": 6000,
       "ip": "192.168.18.201",
@@ -22,7 +22,7 @@
     },
     {
       "id": 2,
-      "position": "NET_NEAR_LEFT",
+      "position": "NET_NEAR_RIGHT",
       "stream_port": 5002,
       "control_port": 6000,
       "ip": "192.168.18.202",
@@ -30,7 +30,7 @@
     },
     {
       "id": 3,
-      "position": "NET_NEAR_RIGHT",
+      "position": "NET_FAR_LEFT",
       "stream_port": 5003,
       "control_port": 6000,
       "ip": "192.168.18.203",
@@ -38,7 +38,7 @@
     },
     {
       "id": 4,
-      "position": "NET_FAR_LEFT",
+      "position": "NET_FAR_RIGHT",
       "stream_port": 5004,
       "control_port": 6000,
       "ip": "192.168.18.204",
@@ -46,7 +46,7 @@
     },
     {
       "id": 5,
-      "position": "NET_FAR_RIGHT",
+      "position": "BASELINE_FAR",
       "stream_port": 5005,
       "control_port": 6000,
       "ip": "192.168.18.205",

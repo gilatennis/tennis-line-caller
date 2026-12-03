@@ -1,11 +1,15 @@
-"""Camera discovery module - ping cameras from system_config.json periodically."""
+"""Camera discovery: find the Pis listed in system_config.json and check health.
+
+Uses the broadcast "discover" status protocol (camera_status.py); Pis that
+don't answer are pinged, so old-firmware Pis are still found."""
 
 import json
-import subprocess
 import threading
 import time
 from dataclasses import dataclass
 from typing import List, Optional
+
+import camera_status as cs
 from pathlib import Path
 import socket
 
@@ -21,6 +25,7 @@ class CameraInfo:
   stream_port: int
   control_port: int
   available: bool = False
+  health: Optional[cs.CameraHealth] = None
 
 
 class CameraDiscovery:
@@ -44,6 +49,8 @@ class CameraDiscovery:
     self._discovery_thread: Optional[threading.Thread] = None
     self._stop_discovery = threading.Event()
     self._is_streaming = threading.Event()
+    self._lock = threading.Lock()
+    self._snapshot: dict = {"updated": 0, "cameras": []}
 
     self._load_config()
 
@@ -88,35 +95,39 @@ class CameraDiscovery:
       print(f"Error loading config: {e}")
       raise
 
-  def _ping_camera(self, camera: CameraInfo) -> bool:
-    """Ping a single camera and return True if reachable."""
-    try:
-      result = subprocess.run(
-        ["ping", "-c", "1", "-W", "1", camera.ip],
-        capture_output=True,
-        text=True,
-        timeout=2,
-      )
-      return result.returncode == 0
-    except (subprocess.TimeoutExpired, Exception):
-      return False
-
   def discover(self) -> List[CameraInfo]:
-    """
-    Perform one discovery pass and return available cameras.
+    """One discovery pass: broadcast "discover", ping silent Pis.
 
-    Returns:
-        List of cameras that responded to ping
+    A camera is available if its program answered, or (old firmware) if the
+    Pi answers ping.
     """
+    expected = [
+      cs.ExpectedCamera(c.id, c.position, c.hostname, c.ip, c.stream_port)
+      for c in self.all_cameras
+    ]
+    health = cs.collect(expected)
+    by_host = {h.hostname: h for h in health}
     available = []
-
     for camera in self.all_cameras:
-      camera.available = self._ping_camera(camera)
+      h = by_host.get(camera.hostname)
+      camera.health = h
+      camera.available = bool(h and (h.status is not None or h.pingable))
       if camera.available:
         available.append(camera)
 
     self.available_cameras = available
+    with self._lock:
+      self._snapshot = {
+        "updated": time.time(),
+        "paused": self._is_streaming.is_set(),
+        "cameras": [h.to_dict() for h in health],
+      }
     return available
+
+  def snapshot(self) -> dict:
+    """Latest health snapshot (for the status web page)."""
+    with self._lock:
+      return dict(self._snapshot, paused=self._is_streaming.is_set())
 
   def _discovery_loop(self) -> None:
     """Background thread: periodically discover cameras when not streaming."""
@@ -167,15 +178,10 @@ class CameraDiscovery:
 
   def print_status(self) -> None:
     """Print current discovery status."""
-    print("\n--- Camera Discovery Status ---")
-    print(f"Total cameras in config: {len(self.all_cameras)}")
-    print(f"Available cameras: {len(self.available_cameras)}")
-
-    for cam in self.all_cameras:
-      status = "✓ ONLINE" if cam.available else "✗ OFFLINE"
-      print(f"  Camera {cam.id} ({cam.hostname} @ {cam.ip}): {status}")
-
-    print("------------------------------\n")
+    health = [c.health for c in self.all_cameras if c.health is not None]
+    print("\n--- Camera Status ---")
+    print(cs.format_table(health) if health else "(no discovery pass yet)")
+    print("---------------------\n")
 
 
 if __name__ == "__main__":
