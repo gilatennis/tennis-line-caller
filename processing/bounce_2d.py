@@ -1,0 +1,236 @@
+"""Per-camera 2D bounce detection.
+
+Ball detections from one camera are linked into tracks with a constant-velocity
+Kalman filter, then bounces are found as down->up flips of image y (image y
+grows downward, so a bounce is a local MAXIMUM of v) with sub-frame timing from
+the intersection of parabolas fitted either side of the flip.
+
+Standalone: does not depend on court.py or calibration.py.
+"""
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+# Tuned on 2026-09-15/10-58-29, then frozen.
+MEAS_SIGMA = 2.0      # px, detection noise
+ACC_SIGMA_U = 3.0     # px/frame², process noise (white acceleration), u
+ACC_SIGMA_V = 6.0     # px/frame², process noise, v
+GATE_CHI2 = 16.0      # Mahalanobis d² gate for linking
+MAX_GAP = 3           # frames a track may go unmatched before it ends
+MIN_TRACK = 5         # points; shorter tracks are dropped
+VY_MIN = 1.5          # px/frame, vertical speed needed either side of a flip
+NIS_BREAK = 9.0       # NIS below this at the flip -> "weak_break"
+FIT_POINTS = 6        # points per side for the sub-frame parabola fits
+
+INIT_VEL_SIGMA = 40.0          # px/frame, prior on velocity of a new track
+BOUNCE_RHOS = (0.4, 0.6, 0.8)  # restitution hypotheses for the bounce gate
+
+_F = np.array([[1, 0, 1, 0],
+               [0, 1, 0, 1],
+               [0, 0, 1, 0],
+               [0, 0, 0, 1]], dtype=float)
+_H = np.array([[1, 0, 0, 0],
+               [0, 1, 0, 0]], dtype=float)
+_R = np.eye(2) * MEAS_SIGMA ** 2
+
+
+def _process_noise():
+    q = np.zeros((4, 4))
+    for pos, vel, sigma in ((0, 2, ACC_SIGMA_U), (1, 3, ACC_SIGMA_V)):
+        s2 = sigma ** 2
+        q[pos, pos] = s2 / 4
+        q[pos, vel] = q[vel, pos] = s2 / 2
+        q[vel, vel] = s2
+    return q
+
+
+_Q = _process_noise()
+
+
+@dataclass
+class Bounce2D:
+    camera_id: int
+    t: float          # sub-frame time, in frames
+    u: float
+    v: float
+    strength: float   # velocity in - velocity out, px/frame
+    flags: list[str] = field(default_factory=list)
+
+
+class _Track:
+    def __init__(self, frame, u, v):
+        self.x = np.array([u, v, 0.0, 0.0])
+        self.P = np.diag([MEAS_SIGMA ** 2, MEAS_SIGMA ** 2,
+                          INIT_VEL_SIGMA ** 2, INIT_VEL_SIGMA ** 2])
+        self.last = frame
+        self.points = [(frame, u, v, 0.0)]
+
+    def predict(self, frame, x=None):
+        """Predicted (state, covariance) at `frame`, from state x (default: own)."""
+        x = self.x if x is None else x
+        P = self.P
+        for _ in range(int(frame - self.last)):
+            x = _F @ x
+            P = _F @ P @ _F.T + _Q
+        return x, P
+
+    @staticmethod
+    def gate(xp, Pp, z):
+        y = z - _H @ xp
+        S = _H @ Pp @ _H.T + _R
+        return float(y @ np.linalg.solve(S, y)), y, S
+
+    def update(self, frame, z, xp, Pp, nis):
+        _, y, S = self.gate(xp, Pp, z)
+        K = Pp @ _H.T @ np.linalg.inv(S)
+        self.x = xp + K @ y
+        self.P = (np.eye(4) - K @ _H) @ Pp
+        self.last = frame
+        self.points.append((frame, float(z[0]), float(z[1]), nis))
+
+
+def link_tracks(dets: pd.DataFrame) -> list[np.ndarray]:
+    """Link one camera's detections (columns frame, cx, cy) into tracks.
+
+    Returns (N,4) arrays of (frame, u, v, nis), sorted by frame.
+    """
+    if dets is None or len(dets) == 0:
+        return []
+    df = dets[["frame", "cx", "cy"]].astype(float).sort_values("frame", kind="stable")
+    active: list[_Track] = []
+    done: list[_Track] = []
+
+    for frame, grp in df.groupby("frame", sort=True):
+        # End tracks unmatched for more than MAX_GAP frames.
+        still = []
+        for tr in active:
+            (done if frame - tr.last - 1 > MAX_GAP else still).append(tr)
+        active = still
+
+        zs = grp[["cx", "cy"]].to_numpy()
+        preds = [tr.predict(frame) for tr in active]
+
+        # Normal gate, greedy by d².
+        pairs = []
+        for ti, (xp, Pp) in enumerate(preds):
+            for di, z in enumerate(zs):
+                d2, _, _ = _Track.gate(xp, Pp, z)
+                if d2 < GATE_CHI2:
+                    pairs.append((d2, ti, di))
+        pairs.sort()
+        used_t, used_d = set(), set()
+        for d2, ti, di in pairs:
+            if ti in used_t or di in used_d:
+                continue
+            used_t.add(ti)
+            used_d.add(di)
+            xp, Pp = preds[ti]
+            active[ti].update(frame, zs[di], xp, Pp, d2)
+
+        # Bounce hypothesis for downward-moving tracks left unmatched.
+        pairs = []
+        for ti, tr in enumerate(active):
+            if ti in used_t or tr.x[3] <= VY_MIN:
+                continue
+            for rho in BOUNCE_RHOS:
+                xh = tr.x.copy()
+                xh[3] = -rho * tr.x[3]
+                xp, Pp = tr.predict(frame, xh)
+                for di, z in enumerate(zs):
+                    if di in used_d:
+                        continue
+                    d2, _, _ = _Track.gate(xp, Pp, z)
+                    if d2 < GATE_CHI2:
+                        pairs.append((d2, ti, di, xp, Pp))
+        pairs.sort(key=lambda p: p[0])
+        for d2, ti, di, xp, Pp in pairs:
+            if ti in used_t or di in used_d:
+                continue
+            used_t.add(ti)
+            used_d.add(di)
+            active[ti].update(frame, zs[di], xp, Pp, np.inf)
+
+        # Unmatched detections start new tracks.
+        for di, z in enumerate(zs):
+            if di not in used_d:
+                active.append(_Track(frame, float(z[0]), float(z[1])))
+
+    done.extend(active)
+    out = [np.array(tr.points, dtype=float) for tr in done if len(tr.points) >= MIN_TRACK]
+    out.sort(key=lambda a: a[0, 0])
+    return out
+
+
+def _intersect(cb, ca, lo, hi):
+    """Real roots of (cb - ca) polynomial within [lo, hi]; the one nearest the
+    middle, or None."""
+    diff = np.polysub(cb, ca)
+    diff = np.trim_zeros(diff, "f")
+    if len(diff) == 0:
+        return None
+    roots = np.roots(diff) if len(diff) > 1 else np.array([])
+    real = [r.real for r in roots if abs(r.imag) < 1e-9 and lo <= r.real <= hi]
+    if not real:
+        return None
+    mid = 0.5 * (lo + hi)
+    return min(real, key=lambda r: abs(r - mid))
+
+
+def detect_bounces(track: np.ndarray, camera_id: int) -> list[Bounce2D]:
+    """Find down->up flips of image y along one track (N,4: frame, u, v, nis)."""
+    track = np.asarray(track, dtype=float)
+    n = len(track)
+    if n < 5:
+        return []
+    f, u, v, nis = track[:, 0], track[:, 1], track[:, 2], track[:, 3]
+    out = []
+    for i in range(2, n - 2):
+        if not (v[i] >= v[i - 1] and v[i] >= v[i + 1]):
+            continue
+        vel_in = (v[i] - v[i - 2]) / (f[i] - f[i - 2])
+        vel_out = (v[i + 2] - v[i]) / (f[i + 2] - f[i])
+        if not (vel_in > VY_MIN and vel_out < -VY_MIN):
+            continue
+        flags = []
+        if max(nis[i], nis[i + 1]) < NIS_BREAK:
+            flags.append("weak_break")
+
+        fi = f[i]
+        bi = slice(max(0, i - FIT_POINTS), i)
+        ai = slice(i + 1, min(n, i + 1 + FIT_POINTS))
+        t_star = None
+        if (bi.stop - bi.start) >= 3 and (ai.stop - ai.start) >= 3:
+            tb, ta = f[bi] - fi, f[ai] - fi   # centred on the flip frame
+            cb = np.polyfit(tb, v[bi], 2)
+            ca = np.polyfit(ta, v[ai], 2)
+            root = _intersect(cb, ca, -1.0, 1.0)
+            if root is not None:
+                t_star = fi + root
+                lu = np.polyfit(tb, u[bi], 1)
+                bu = float(np.polyval(lu, root))
+                bv = float(np.polyval(cb, root))
+        if t_star is None:
+            t_star, bu, bv = fi, u[i], v[i]
+            flags.append("coarse_timing")
+        out.append(Bounce2D(camera_id, float(t_star), float(bu), float(bv),
+                            float(vel_in - vel_out), flags))
+    return out
+
+
+def detect_camera_bounces(mov: pd.DataFrame, rallies: pd.DataFrame,
+                          camera_id: int) -> list[Bounce2D]:
+    """Link and detect bounces for one camera within each rally [start, end)."""
+    if mov is None or len(mov) == 0 or rallies is None or len(rallies) == 0:
+        return []
+    cam = mov[mov["camera_id"].astype(int) == int(camera_id)]
+    if len(cam) == 0:
+        return []
+    frames = cam["frame"].astype(float)
+    out = []
+    for start, end in zip(rallies["start"], rallies["end"]):
+        dets = cam[(frames >= start) & (frames < end)]
+        for tr in link_tracks(dets):
+            out.extend(detect_bounces(tr, camera_id))
+    out.sort(key=lambda b: b.t)
+    return out

@@ -1,0 +1,117 @@
+import unittest
+
+import numpy as np
+import pandas as pd
+
+import bounce_2d
+
+GRAVITY_CURVATURE = 0.2  # d²v/df², px/frame²
+
+rallies_one = pd.DataFrame({"rally": [1], "start": [0], "end": [1000]})
+
+
+def bouncing_track(t_bounce=20.4, v_floor=600, vy_in=15.0, frames=range(0, 41),
+                   noise=0.5, seed=0):
+    """One ball bouncing in the image: u moves right at 10 px/frame; v falls
+    (grows) at vy_in px/frame at contact, reaches v_floor at t_bounce, then
+    rises at 0.7*vy_in. Both arcs have curvature GRAVITY_CURVATURE."""
+    f = np.asarray(list(frames), dtype=float)
+    rng = np.random.default_rng(seed)
+    half = 0.5 * GRAVITY_CURVATURE
+    d = f - t_bounce
+    before = v_floor - vy_in * (-d) + half * d ** 2
+    after = v_floor - 0.7 * vy_in * d + half * d ** 2
+    v = np.where(d < 0, before, after)
+    u = 100 + 10 * f
+    return pd.DataFrame({
+        "frame": f.astype(int),
+        "cx": u + rng.normal(0, noise, len(f)),
+        "cy": v + rng.normal(0, noise, len(f)),
+    })
+
+
+def straight_track(u0=100.0, v0=300.0, du=10.0, dv=3.0, frames=range(0, 30),
+                   noise=0.5, seed=1):
+    f = np.asarray(list(frames), dtype=float)
+    rng = np.random.default_rng(seed)
+    return pd.DataFrame({
+        "frame": f.astype(int),
+        "cx": u0 + du * f + rng.normal(0, noise, len(f)),
+        "cy": v0 + dv * f + rng.normal(0, noise, len(f)),
+    })
+
+
+class TestBounce2D(unittest.TestCase):
+    def test_detects_single_bounce_subframe(self):
+        tracks = bounce_2d.link_tracks(bouncing_track())
+        self.assertEqual(len(tracks), 1)                      # not split at the bounce
+        b = bounce_2d.detect_bounces(tracks[0], 1)
+        self.assertEqual(len(b), 1)
+        self.assertAlmostEqual(b[0].t, 20.4, delta=0.3)
+        self.assertAlmostEqual(b[0].v, 600, delta=3)
+        self.assertNotIn("coarse_timing", b[0].flags)
+        self.assertEqual(b[0].camera_id, 1)
+        self.assertGreater(b[0].strength, 0)
+
+    def test_track_format(self):
+        tr = bounce_2d.link_tracks(bouncing_track())[0]
+        self.assertEqual(tr.shape, (41, 4))
+        self.assertTrue(np.all(np.diff(tr[:, 0]) > 0))
+        self.assertEqual(tr[0, 3], 0.0)
+
+    def test_slow_and_fast_bounces(self):
+        for vy_in in (8.0, 30.0):
+            with self.subTest(vy_in=vy_in):
+                tracks = bounce_2d.link_tracks(bouncing_track(vy_in=vy_in))
+                self.assertEqual(len(tracks), 1)
+                b = bounce_2d.detect_bounces(tracks[0], 1)
+                self.assertEqual(len(b), 1)
+                self.assertLess(abs(b[0].t - 20.4), 0.5)
+
+    def test_horizontal_reversal_is_not_bounce(self):
+        f = np.arange(0, 30, dtype=float)
+        u = np.where(f < 15, 300 + 12 * f, 300 + 12 * 15 - 12 * (f - 15))
+        v = 200 + 4 * f + 0.1 * f ** 2
+        dets = pd.DataFrame({"frame": f.astype(int), "cx": u, "cy": v})
+        tracks = bounce_2d.link_tracks(dets)
+        self.assertGreater(len(tracks), 0)
+        for tr in tracks:
+            self.assertEqual(bounce_2d.detect_bounces(tr, 0), [])
+
+    def test_links_across_gap(self):
+        dets = straight_track()
+        dets = dets[~dets["frame"].isin([10, 11])]
+        tracks = bounce_2d.link_tracks(dets)
+        self.assertEqual(len(tracks), 1)
+        self.assertEqual(len(tracks[0]), 28)
+
+    def test_two_simultaneous_balls_two_tracks(self):
+        a = straight_track(v0=200.0, seed=1)
+        b = straight_track(v0=500.0, seed=2)
+        dets = pd.concat([a, b]).sort_values("frame", kind="stable")
+        tracks = bounce_2d.link_tracks(dets)
+        self.assertEqual(len(tracks), 2)
+        self.assertEqual(sorted(len(t) for t in tracks), [30, 30])
+
+    def test_empty_input_returns_no_bounces(self):
+        empty = pd.DataFrame(columns=["camera_id", "frame", "cx", "cy"])
+        self.assertEqual(bounce_2d.detect_camera_bounces(empty, rallies_one, 2), [])
+
+    def test_camera_filter(self):
+        tr = bouncing_track()
+        mov = pd.concat([tr.assign(camera_id=1), tr.assign(camera_id=2, cy=tr["cy"] * 0 + 50)])
+        b1 = bounce_2d.detect_camera_bounces(mov, rallies_one, 1)
+        self.assertEqual(len(b1), 1)
+        self.assertEqual(bounce_2d.detect_camera_bounces(mov, rallies_one, 2), [])
+        outside = pd.DataFrame({"rally": [1], "start": [25], "end": [1000]})
+        self.assertEqual(bounce_2d.detect_camera_bounces(mov, outside, 1), [])
+
+    def test_short_tail_falls_back_to_flip_frame(self):
+        tr = bounce_2d.link_tracks(bouncing_track(frames=range(0, 23)))[0]   # only ~2 points after the bounce
+        b = bounce_2d.detect_bounces(tr, 1)
+        self.assertEqual(len(b), 1)
+        self.assertIn("coarse_timing", b[0].flags)
+
+
+if __name__ == "__main__":
+    unittest.main()
