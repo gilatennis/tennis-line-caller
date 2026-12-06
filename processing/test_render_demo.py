@@ -40,6 +40,33 @@ class TestRenderDemo(unittest.TestCase):
         out = self.take / "analysis/demo2.mp4"
         self.assertEqual(render_demo.render(self.take, self.calib, out, 10, 30), 20)
 
+    def test_spokes_stored_and_markers_only_for_contributing_cameras(self):
+        import pandas as pd
+        from calibration import load_calibration
+        cals = {0: load_calibration(self.calib / "cam0.json")}
+        ev = render_demo._events(self.take, cals)
+        df = pd.read_csv(self.take / "analysis/calls.csv")
+        self.assertEqual(len(ev), len(df))
+        for e, r in zip(ev, df.itertuples()):
+            n = sum(1 for c in range(6) if getattr(r, f"x_cam{c}") == getattr(r, f"x_cam{c}"))
+            self.assertEqual(len(e["spokes"]), n)
+            self.assertTrue(set(e["pts"]) <= {0})
+        # cam0 has no own point -> no marker even though it is calibrated
+        df["x_cam0"] = np.nan
+        df["z_cam0"] = np.nan
+        df.to_csv(self.take / "analysis/calls.csv", index=False)
+        ev = render_demo._events(self.take, cals)
+        self.assertTrue(all(0 not in e["pts"] for e in ev))
+
+    def test_map_spoke_pixels(self):
+        mp = render_demo.MapPanel()
+        a, b = mp.base.copy(), mp.base.copy()
+        mp.add(a, 0.0, 5.0, "IN", False)
+        mp.add(b, 0.0, 5.0, "IN", False, spokes=[(3.0, 5.0)])
+        mid = mp._p(1.5, 5.0)
+        self.assertTrue((a[mid[1], mid[0]] == mp.base[mid[1], mid[0]]).all())
+        self.assertTrue((b[mid[1], mid[0]] < 250).all())
+
 
 if __name__ == "__main__":
     unittest.main()

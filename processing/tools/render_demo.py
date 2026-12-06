@@ -65,7 +65,9 @@ class MapPanel:
     def _p(self, x, z):
         return int(round(self.cx + x * self.SC)), int(round(self.cy + z * self.SC))
 
-    def add(self, canvas, x, z, call, suspect):
+    def add(self, canvas, x, z, call, suspect, spokes=()):
+        for sx, sz in spokes:
+            cv2.line(canvas, self._p(x, z), self._p(sx, sz), (190, 190, 190), 1, cv2.LINE_AA)
         col = GREEN if call == "IN" else RED
         cv2.circle(canvas, self._p(x, z), 4, col, 1 if suspect else -1, cv2.LINE_AA)
 
@@ -85,19 +87,20 @@ def _events(take, cals):
         if t != t:
             continue
         cams = [int(c) for c in str(d["cams"]).split()] if isinstance(d["cams"], str) else []
-        pts = {}
-        for cam, cal in cals.items():
+        pts, cam_xz = {}, {}
+        for cam in range(6):
             x, z = d.get(f"x_cam{cam}", np.nan), d.get(f"z_cam{cam}", np.nan)
             if x != x or z != z:
-                x, z = d["x"], d["z"]
-            if x != x or z != z:
-                continue
-            uv = court_to_image(cal, np.array([[x, z]], float))[0]
-            if not np.isnan(uv).any():
-                pts[cam] = uv * SCALE
+                continue  # camera did not contribute: no spoke, no marker
+            cam_xz[cam] = (x, z)
+            if cam in cals:
+                uv = court_to_image(cals[cam], np.array([[x, z]], float))[0]
+                if not np.isnan(uv).any():
+                    pts[cam] = uv * SCALE
         flags = d["flags"].split() if isinstance(d["flags"], str) else []
         out.append({"f": int(round(t)), "call": d["call"], "x": d["x"], "z": d["z"],
-                    "suspect": "suspect_hit" in flags, "pts": pts})
+                    "suspect": "suspect_hit" in flags, "pts": pts,
+                    "spokes": list(cam_xz.values())})
     return out
 
 
@@ -125,7 +128,7 @@ def render(take_dir, calib_dir, out, start=0, end=None):
     canvas = mp.base.copy()
     for e in events:
         if e["f"] < start:
-            mp.add(canvas, e["x"], e["z"], e["call"], e["suspect"])
+            mp.add(canvas, e["x"], e["z"], e["call"], e["suspect"], e["spokes"])
     pending = sorted((e for e in events if e["f"] >= start), key=lambda e: e["f"])
 
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -135,7 +138,7 @@ def render(take_dir, calib_dir, out, start=0, end=None):
         for f in range(start, end):
             while pending and pending[0]["f"] <= f:
                 e = pending.pop(0)
-                mp.add(canvas, e["x"], e["z"], e["call"], e["suspect"])
+                mp.add(canvas, e["x"], e["z"], e["call"], e["suspect"], e["spokes"])
             frame = np.zeros((OUT_H, OUT_W, 3), np.uint8)
             for cam in range(6):
                 tile = np.zeros((TILE_H, TILE_W, 3), np.uint8)
