@@ -68,6 +68,28 @@ class TestBounce2D(unittest.TestCase):
                 self.assertEqual(len(b), 1)
                 self.assertLess(abs(b[0].t - 20.4), 0.5)
 
+    def test_sharp_flip_from_slow_descent_is_joined(self):
+        # Slow image descent (5 px/f) flipping to a fast rise (40 px/f) while
+        # u also reverses (10 -> -20 px/f), as seen on cams 2-4 of 10-58-29:
+        # neither the normal gate nor the -rho*dv hypothesis reaches frame 21,
+        # so the filter alone splits the track here.
+        f = np.arange(0, 41, dtype=float)
+        rng = np.random.default_rng(3)
+        d = f - 20.4
+        v = np.where(d < 0, 600 + 5 * d, 600 - 40 * d)
+        u = np.where(d < 0, 300 + 10 * d, 300 - 20 * d)
+        dets = pd.DataFrame({"frame": f.astype(int),
+                             "cx": u + rng.normal(0, 0.5, len(f)),
+                             "cy": v + rng.normal(0, 0.5, len(f))})
+        tracks = bounce_2d.link_tracks(dets)
+        self.assertEqual(len(tracks), 1)
+        self.assertEqual(len(tracks[0]), 41)
+        self.assertEqual(int(np.isinf(tracks[0][:, 3]).sum()), 1)
+        b = bounce_2d.detect_bounces(tracks[0], 1)
+        self.assertEqual(len(b), 1)
+        self.assertLess(abs(b[0].t - 20.4), 0.5)
+        self.assertNotIn("weak_break", b[0].flags)
+
     def test_horizontal_reversal_is_not_bounce(self):
         f = np.arange(0, 30, dtype=float)
         u = np.where(f < 15, 300 + 12 * f, 300 + 12 * 15 - 12 * (f - 15))

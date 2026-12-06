@@ -25,6 +25,7 @@ FIT_POINTS = 6        # points per side for the sub-frame parabola fits
 
 INIT_VEL_SIGMA = 40.0          # px/frame, prior on velocity of a new track
 BOUNCE_RHOS = (0.4, 0.6, 0.8)  # restitution hypotheses for the bounce gate
+JOIN_RADIUS = 60.0             # px, max end->start distance to join at a bounce
 
 _F = np.array([[1, 0, 1, 0],
                [0, 1, 0, 1],
@@ -157,8 +158,63 @@ def link_tracks(dets: pd.DataFrame) -> list[np.ndarray]:
                 active.append(_Track(frame, float(z[0]), float(z[1])))
 
     done.extend(active)
-    out = [np.array(tr.points, dtype=float) for tr in done if len(tr.points) >= MIN_TRACK]
+    joined = _join_junctions([np.array(tr.points, dtype=float) for tr in done])
+    out = [a for a in joined if len(a) >= MIN_TRACK]
     out.sort(key=lambda a: a[0, 0])
+    return out
+
+
+def _end_dv(a):
+    """Measured vertical velocity over the last (up to) 3 points."""
+    k = min(3, len(a))
+    return (a[-1, 2] - a[-k, 2]) / (a[-1, 0] - a[-k, 0])
+
+
+def _start_dv(a):
+    """Measured vertical velocity over the first (up to) 3 points."""
+    k = min(3, len(a))
+    return (a[k - 1, 2] - a[0, 2]) / (a[k - 1, 0] - a[0, 0])
+
+
+def _join_junctions(tracks: list[np.ndarray]) -> list[np.ndarray]:
+    """Join a track that ends moving down to one that starts moving up within
+    MAX_GAP+1 frames and JOIN_RADIUS px (a bounce the filter could not follow).
+    Greedy by distance, one join per end/start; the first joined point gets
+    nis = inf."""
+    tracks = [a for a in tracks if len(a) > 0]
+    ends = [i for i, a in enumerate(tracks) if len(a) >= 2 and _end_dv(a) > VY_MIN]
+    starts = [j for j, a in enumerate(tracks) if len(a) >= 2 and _start_dv(a) < -VY_MIN]
+    pairs = []
+    for i in ends:
+        a = tracks[i]
+        for j in starts:
+            if i == j:
+                continue
+            b = tracks[j]
+            gap = b[0, 0] - a[-1, 0]
+            if not (0 < gap <= MAX_GAP + 1):
+                continue
+            dist = float(np.hypot(*(b[0, 1:3] - a[-1, 1:3])))
+            if dist < JOIN_RADIUS:
+                pairs.append((dist, i, j))
+    pairs.sort()
+    nxt, has_prev = {}, set()
+    for _, i, j in pairs:
+        if i in nxt or j in has_prev:
+            continue
+        nxt[i] = j
+        has_prev.add(j)
+    out = []
+    for i in range(len(tracks)):
+        if i in has_prev:
+            continue
+        parts, k = [tracks[i]], i
+        while k in nxt:
+            k = nxt[k]
+            b = tracks[k].copy()
+            b[0, 3] = np.inf
+            parts.append(b)
+        out.append(np.vstack(parts))
     return out
 
 
