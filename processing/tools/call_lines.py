@@ -49,6 +49,19 @@ def _median(vals):
     return float(np.median(vals)) if len(vals) else float("nan")
 
 
+def half_spread_medians(calls):
+    """Median spread per camera half, multi-camera events only."""
+    out = {}
+    for half in ("near", "far"):
+        out[half] = _median([c.spread for c in calls
+                             if c.half == half and len(c.cams) > 1])
+    return out
+
+
+def _fmt(v):
+    return "n/a" if v != v else f"{v:.2f} m"
+
+
 def draw_map(calls, path, summary):
     fig, ax = plt.subplots(figsize=(6, 11))
     S, D, L, SV = (court.SINGLES_HALF_WIDTH, court.DOUBLES_HALF_WIDTH,
@@ -73,8 +86,8 @@ def draw_map(calls, path, summary):
     ax.set_ylabel("Z (m)")
     ax.set_title(f"events={summary['n_events']} IN={summary['n_in']} "
                  f"OUT={summary['n_out']} suspect={summary['n_suspect_hit']}\n"
-                 f"median spread near={summary['median_spread_near']:.2f} m "
-                 f"far={summary['median_spread_far']:.2f} m")
+                 f"median spread near={_fmt(summary['median_spread_near'])} "
+                 f"far={_fmt(summary['median_spread_far'])}")
     fig.savefig(path, dpi=100, bbox_inches="tight")
     plt.close(fig)
 
@@ -99,6 +112,7 @@ def run(take_dir, calib_dir):
 
     real = [c for c in calls if "suspect_hit" not in c.flags]
     n = len(calls)
+    medians = half_spread_medians(calls)
     summary = {
         "n_events": n,
         "n_in": sum(c.call == "IN" for c in real),
@@ -106,8 +120,8 @@ def run(take_dir, calib_dir):
         "n_suspect_hit": n - len(real),
         "share_single_camera": (sum("single_camera" in c.flags for c in calls) / n
                                 if n else 0.0),
-        "median_spread_near": _median([c.spread for c in calls if c.z > 0]),
-        "median_spread_far": _median([c.spread for c in calls if c.z <= 0]),
+        "median_spread_near": medians["near"],
+        "median_spread_far": medians["far"],
         "cameras_used": sorted(cals),
         "cameras_missing_calibration": missing,
         "camera_rms": {c: cal.rms_px for c, cal in cals.items()},

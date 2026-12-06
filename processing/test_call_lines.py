@@ -1,3 +1,4 @@
+import math
 import sys
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent / "tools"))
 import call_lines  # noqa: E402
+from line_judge import BounceCall  # noqa: E402
 from calibration import save_calibration  # noqa: E402
 from test_bounce_2d import bouncing_track  # noqa: E402
 from test_line_judge import make_cal  # noqa: E402
@@ -59,6 +61,19 @@ class TestCallLines(unittest.TestCase):
         self.assertNotIn(1, s["cameras_used"])
         self.assertEqual(s["cameras_used"], [0])
         self.assertEqual(set(s["camera_weight"]), {0})
+
+    def test_half_medians_by_camera_half_multi_camera_only(self):
+        def mk(half, cams, spread, z):
+            return BounceCall(1, 1, 0.0, half, cams, {}, 0.0, z, spread, 0.0,
+                              0.0, 0.0, "IN", [])
+        calls = [mk("near", [0, 1], 0.4, -1.0),   # near half, z < 0: still near
+                 mk("near", [0, 1], 0.6, 2.0),
+                 mk("near", [0], 0.0, 2.0),        # single camera: ignored
+                 mk("far", [3], 0.0, -2.0)]        # only single: nan
+        m = call_lines.half_spread_medians(calls)
+        self.assertAlmostEqual(m["near"], 0.5)
+        self.assertTrue(math.isnan(m["far"]))
+        self.assertEqual(call_lines._fmt(m["far"]), "n/a")
 
 
 if __name__ == "__main__":
