@@ -67,18 +67,33 @@ def undistort(cal, uv):
     return _undistort(np.atleast_2d(uv), cal.k1, cal.k2, cal.center, cal.image_size[0])
 
 
-def _project(H, k1, k2, c, w, xz):
+def _in_model_range(d, k1, k2, w, size_h=None):
+    """True where the distortion model is monotonic and the point is a sane distance from the image.
+
+    d: (N,2) undistorted offsets from the centre (px). Past the monotonic limit
+    (1 + 3 k1 r^2 + 5 k2 r^4 <= 0) the model folds far-off points back into the frame.
+    """
+    r2 = np.sum(d * d, axis=1) / w ** 2
+    mono = 1 + 3 * k1 * r2 + 5 * k2 * r2 ** 2 > 0
+    half_diag = 0.5 * np.hypot(w, w * 9 / 16 if size_h is None else size_h)
+    return mono & (np.sqrt(r2) * w <= 1.5 * half_diag)
+
+
+def _project(H, k1, k2, c, w, xz, size_h=None):
     xz = np.atleast_2d(np.asarray(xz, float))
     p = np.column_stack([xz, np.ones(len(xz))]) @ H.T
     wv = p[:, 2]
     good = wv > 0
     out = np.full((len(xz), 2), np.nan)
-    out[good] = _distort(p[good, :2] / wv[good, None], k1, k2, c, w)
+    und = p[good, :2] / wv[good, None]
+    dist = _distort(und, k1, k2, c, w)
+    dist[~_in_model_range(und - np.asarray(c, float), k1, k2, w, size_h)] = np.nan
+    out[good] = dist
     return out
 
 
 def court_to_image(cal, xz):
-    return _project(cal.H, cal.k1, cal.k2, cal.center, cal.image_size[0], xz)
+    return _project(cal.H, cal.k1, cal.k2, cal.center, cal.image_size[0], xz, cal.image_size[1])
 
 
 def image_to_court(cal, uv):
@@ -133,7 +148,7 @@ def _residual_parts(H, k1, k2, c, size, points, lines, line_cache):
     out = []  # per point: 2 comps; per line: 1 comp
     if points:
         xz = np.array([court.KEY_POINTS[p.name] for p in points])
-        proj = _project(H, k1, k2, c, w, xz)
+        proj = _project(H, k1, k2, c, w, xz, size[1])
         obs = np.array([[p.u, p.v] for p in points])
         d = proj - obs
         d[np.isnan(d)] = _PENALTY
@@ -144,7 +159,7 @@ def _residual_parts(H, k1, k2, c, size, points, lines, line_cache):
     polys = {}
     for l in lines:
         if l.line not in polys:
-            uv = _project(H, k1, k2, c, w, line_cache[l.line])
+            uv = _project(H, k1, k2, c, w, line_cache[l.line], size[1])
             ok = ~np.isnan(uv).any(axis=1) & np.all((uv >= lo) & (uv <= hi), axis=1)
             idx = np.flatnonzero(ok)
             runs = [uv[g] for g in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1) if len(g)] if len(idx) else []

@@ -33,7 +33,11 @@ class SyntheticCamera:
             uv = p[:, :2] / w[:, None]
         c = np.array(CENTER)
         r2 = (np.sum((uv - c) ** 2, axis=1)) / W ** 2
-        uv = c + (uv - c) * (1 + self.k1 * r2)[:, None]
+        d = uv - c
+        uv = c + d * (1 + self.k1 * r2)[:, None]
+        # guard against fold-back: NaN beyond the monotonic limit or 1.5x half-diagonal
+        bad = ~(1 + 3 * self.k1 * r2 > 0) | ~(np.sqrt(r2) * W <= 1.5 * 0.5 * np.hypot(W, HT))
+        uv[bad] = np.nan
         return uv, w
 
     def visible(self, xz):

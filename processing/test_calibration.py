@@ -74,7 +74,16 @@ class TestCalibration(unittest.TestCase):
     def test_net_camera_fit_ignores_points_behind(self):
         cam = net_camera(-0.15)
         pts, lines = make_obs(cam, 0.5, 2)
-        self.assertTrue(any(True for _ in lines))
+        # some generated line obs are on lines partly behind the camera
+        partly = [l for l in lines
+                  if (cam.project(_samples(l.line))[1] <= 0).any()]
+        self.assertGreater(len(partly), 0)
+        # no ghosts: every obs un-distorts back onto its own line / key point
+        for l in lines:
+            self.assertLess(_dist_to_line(cam, l), 3.0, l)  # ghosts are 100s of px off
+        for p in pts:
+            tuv = cam.project(np.array([court.KEY_POINTS[p.name]]))[0][0]
+            self.assertLess(np.linalg.norm(tuv - [p.u, p.v]), 5.0, p)
         cal = calibration.fit_calibration(1, SIZE, pts, lines)
         self.assertLess(cal.rms_px, 1.0)
         self.assertFalse(any(np.isnan(cal.residuals)))
@@ -85,6 +94,35 @@ class TestCalibration(unittest.TestCase):
                     behind = pt
         self.assertIsNotNone(behind)
         self.assertTrue(np.isnan(calibration.court_to_image(cal, np.array([behind]))).all())
+
+    def test_far_offframe_point_is_nan_not_folded_back(self):
+        cam = net_camera(-0.15)
+        cal = calibration.fit_calibration(1, SIZE, *make_obs(cam, 0.5, 2))
+        found = 0
+        for name, (a, b) in court.LINES.items():
+            xz = _samples(name)
+            p = np.column_stack([xz, np.ones(len(xz))]) @ cam.H.T
+            ok = p[:, 2] > 0
+            und = p[ok, :2] / p[ok, 2:3]
+            far = np.linalg.norm(und - np.array(CENTER), axis=1) > 2000
+            if far.any():
+                out = calibration.court_to_image(cal, xz[ok][far])
+                self.assertTrue(np.isnan(out).all(), name)
+                found += far.sum()
+        self.assertGreater(found, 0)
+
+
+def _samples(name, n=200):
+    a, b = court.LINES[name]
+    t = np.linspace(0, 1, n)[:, None]
+    return np.array(a)[None] + t * (np.array(b) - np.array(a))[None]
+
+
+def _dist_to_line(cam, l):
+    """Distance in px from the obs to the true projected polyline (visible samples)."""
+    uv = cam.project(_samples(l.line, 20000))[0]
+    uv = uv[~np.isnan(uv).any(axis=1)]
+    return float(np.min(np.linalg.norm(uv - [l.u, l.v], axis=1)))
 
 
 if __name__ == "__main__":
