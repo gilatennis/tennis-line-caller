@@ -115,13 +115,15 @@ h4{margin:6px 0 2px;color:#fc6}
 <span>Frame <input id="frame" type="number" min="0" value="0" style="width:90px"> <button id="go">Load</button></span>
 <button id="fit">Fit</button><span id="status"></span>
 <span style="color:#888">select a name, click image to place (points: re-click moves it; lines: any number of clicks along the line). Right-click a marker (or x) deletes it.</span></div>
-<div id="main"><div id="left"><div id="lists"></div><canvas id="diag" width="250" height="330"></canvas></div>
+<div id="main"><div id="left"><div id="lists"></div><canvas id="diag" width="250" height="360"></canvas></div>
 <div><div id="imgbox"><img id="img"><canvas id="ov"></canvas></div><div id="msg"></div><img id="fitimg" style="display:none"></div></div>
 <canvas id="zoom" width="240" height="240"></canvas>
 <script>
 let S=null,sel=null,cam=0;const $=id=>document.getElementById(id);
 const img=$('img'),ov=$('ov'),zoom=$('zoom');
-async function api(path,body){const r=await fetch(path,{method:'POST',body:JSON.stringify(body)});return r.json();}
+async function api(path,body){try{const r=await fetch(path,{method:'POST',body:JSON.stringify(body)});return await r.json();}catch(e){return {error:'request failed: '+e}}}
+function err(m){$('msg').className='err';$('msg').textContent=m}
+function clearFit(){S.cal=null;showFit(null);$('fitimg').style.display='none'}
 function sc(){return img.naturalWidth/img.width}
 async function load(){S=await (await fetch('/state?cam='+cam)).json();$('frame').value=S.frame;
  img.src='/frame?cam='+cam+'&n='+S.frame;
@@ -139,7 +141,7 @@ function list(){const L=$('lists');L.innerHTML='';
  mk('Lines ('+S.lines.length+' clicks)',Object.keys(S.line_geom).map(n=>{const d=document.createElement('div');const c=S.lines.filter(l=>l.line===n).length;
   d.className='item'+(c?' done':'')+(sel&&sel.kind==='line'&&sel.name===n?' sel':'');d.innerHTML=`<span>${n}</span><span>${c||''}</span>`;
   d.onclick=()=>{sel={kind:'line',name:n};list();diagram()};return d}));}
-async function refresh(r){S.points=r.points;S.lines=r.lines;S.cal=null;list();drawMarks()}
+async function refresh(r){if(r.error){err(r.error);return}S.points=r.points;S.lines=r.lines;clearFit();list();drawMarks()}
 async function del(kind,name,index){await refresh(await api('/delete',{cam,kind,name,index}))}
 function drawMarks(){const g=ov.getContext('2d');g.clearRect(0,0,ov.width,ov.height);if(!S)return;const k=1/sc();
  const dot=(o,lab,col)=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.arc(o.u*k,o.v*k,7,0,7);g.moveTo(o.u*k-11,o.v*k);g.lineTo(o.u*k+11,o.v*k);g.moveTo(o.u*k,o.v*k-11);g.lineTo(o.u*k,o.v*k+11);g.stroke();
@@ -149,7 +151,7 @@ function pos(ev){const r=img.getBoundingClientRect();return{u:(ev.clientX-r.left
 function nearest(p){let best=null,bd=14*sc();
  S.points.forEach(q=>{const d=Math.hypot(q.u-p.u,q.v-p.v);if(d<bd){bd=d;best={kind:'point',name:q.name}}});
  S.lines.forEach((q,i)=>{const d=Math.hypot(q.u-p.u,q.v-p.v);if(d<bd){bd=d;best={kind:'line',name:q.line,index:i}}});return best}
-$('imgbox').onclick=async ev=>{if(!sel){$('msg').className='err';$('msg').textContent='select a point or line name first';return}
+$('imgbox').onclick=async ev=>{if(!sel){err('select a point or line name first');return}
  const p=pos(ev);await refresh(await api('/click',{cam,frame:S.frame,kind:sel.kind,name:sel.name,u:p.u,v:p.v}));
  if(sel.kind==='point'){const i=S.key_points.findIndex(n=>n===sel.name);const nx=S.key_points.slice(i+1).find(n=>!nPts(n));
   if(nx){sel={kind:'point',name:nx};list();diagram()}}};
@@ -160,20 +162,20 @@ $('imgbox').onmousemove=ev=>{const p=pos(ev),z=zoom.getContext('2d'),R=20;zoom.s
 $('imgbox').onmouseleave=()=>{zoom.style.display='none'};
 function diagram(){const c=$('diag'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);if(!S)return;
  const D=5.485,Lh=11.885,m=18,sx=(c.width-2*m)/(2*D),sz=(c.height-2*m)/(2*Lh);
- const X=x=>m+(x+D)*sx,Z=z=>m+(z+Lh)*sz;
+ const X=x=>m+(D-x)*sx,Z=z=>m+(z+Lh)*sz;
  g.lineWidth=1.5;Object.entries(S.line_geom).forEach(([n,[a,b]])=>{const hl=sel&&sel.kind==='line'&&sel.name===n;
   g.strokeStyle=hl?'#ff0':'#fff';g.lineWidth=hl?4:1.5;g.beginPath();g.moveTo(X(a[0]),Z(a[1]));g.lineTo(X(b[0]),Z(b[1]));g.stroke()});
  g.lineWidth=1;g.strokeStyle='#8cf';g.beginPath();g.moveTo(X(-D),Z(0));g.lineTo(X(D),Z(0));g.stroke();
  g.fillStyle='#8cf';g.font='11px sans-serif';g.fillText('net',X(D)-20,Z(0)-3);
- g.fillStyle='#ccc';g.fillText('far baseline (Z -)',m,11);g.fillText('near baseline (Z +)',m,c.height-4);
+ g.fillStyle='#ccc';g.fillText('far baseline (Z -)',m,11);g.fillText('near baseline (Z +)',m,c.height-4);g.fillStyle='#fc6';g.fillText('left/right as seen from behind',m,c.height-30);g.fillText('the near baseline',m,c.height-18);
  if(sel&&sel.kind==='point'){const [x,z]=S.key_pts_xz[sel.name];g.fillStyle='#f33';g.strokeStyle='#ff0';g.lineWidth=2;
   g.beginPath();g.arc(X(x),Z(z),7,0,7);g.fill();g.stroke()}}
 $('go').onclick=async()=>{const f=+$('frame').value;
  if(S.points.length+S.lines.length&&f!==S.frame&&!confirm('Changing the frame discards this camera\'s clicks. Continue?'))return;
- await api('/setframe',{cam,frame:f});await load()};
+ const r=await api('/setframe',{cam,frame:f});if(r.error){err(r.error);return}await load()};
 $('cam').onchange=async()=>{cam=+$('cam').value;sel=null;await load()};
 $('fit').onclick=async()=>{$('msg').className='';$('msg').textContent='fitting...';const r=await api('/fit',{cam});
- if(r.error){$('msg').className='err';$('msg').textContent='Fit failed: '+r.error;return}
+ if(r.error){clearFit();err('Fit failed: '+r.error);return}
  S.cal=r;showFit(r);const fi=$('fitimg');fi.src='/overlay?cam='+cam+'&t='+Date.now();fi.style.display='block'};
 (async()=>{for(let i=0;i<6;i++){const o=document.createElement('option');o.value=i;o.textContent=i;$('cam').appendChild(o)}await load()})();
 </script></body></html>"""
@@ -245,7 +247,7 @@ def make_handler(take, calib):
             self.send(b"", "text/plain", 404)
         else:
           self.send(b"", "text/plain", 404)
-      except (KeyError, ValueError, StopIteration) as e:
+      except Exception as e:
         self.js({"error": f"{type(e).__name__}: {e}"}, 400)
 
     def do_POST(self):
@@ -302,7 +304,7 @@ def make_handler(take, calib):
           return self.js({"rms_px": cal.rms_px, "flags": cal.flags, "k1": cal.k1, "k2": cal.k2})
         else:
           self.send(b"", "text/plain", 404)
-      except (KeyError, ValueError, StopIteration) as e:
+      except Exception as e:  # never drop the connection; the page shows the message
         self.js({"error": str(e) if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"})
 
   return H

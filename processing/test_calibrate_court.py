@@ -38,5 +38,41 @@ class CalibrateCourtTest(unittest.TestCase):
         self.assertEqual(img.sum(), 0)
 
 
+class ServerErrorTest(unittest.TestCase):
+    """Server must answer {error} (not drop the connection) on failures."""
+
+    def setUp(self):
+        import threading
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        h = calibrate_court.make_handler(Path(self._tmp.name), Path(self._tmp.name))
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), h)
+        self.addCleanup(self.srv.server_close)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.shutdown)
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.urlopen = urllib.request
+
+    def post(self, path, body):
+        r = self.urlopen.urlopen(self.urlopen.Request(self.url + path, json.dumps(body).encode()))
+        return json.loads(r.read())
+
+    def test_stale_frame_click_returns_error(self):
+        r = self.post("/click", dict(cam=0, frame=5, kind="point",
+                                     name="baseline_far/doubles_left", u=1, v=1))
+        self.assertIn("frame mismatch", r["error"])
+
+    def test_non_value_error_in_fit_returns_error(self):
+        def boom(*a, **k):
+            raise RuntimeError("cv2 exploded")
+        orig = calibrate_court.fit_camera
+        calibrate_court.fit_camera = boom
+        self.addCleanup(setattr, calibrate_court, "fit_camera", orig)
+        r = self.post("/fit", dict(cam=0))
+        self.assertIn("cv2 exploded", r["error"])
+
+
 if __name__ == "__main__":
     unittest.main()
