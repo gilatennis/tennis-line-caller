@@ -1,0 +1,163 @@
+"""Combine per-camera 2D bounces into court-coordinate in/out calls.
+
+Bounces within a few frames of each other on cameras of one court half are
+grouped, projected to court metres with each camera's calibration, combined by
+weighted median, and called IN/OUT against the singles court.
+"""
+import itertools
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+import court
+from calibration import image_to_court, weight_of
+
+NEAR_NET_Z = 2.0
+SUSPECT_OUTSIDE = 3.0
+SUSPECT_SPREAD = 3.0
+
+
+@dataclass
+class BounceCall:
+    event: int
+    rally: int
+    t: float
+    half: str
+    cams: list
+    per_cam_xz: dict
+    x: float
+    z: float
+    spread: float
+    agree_min_spread: float
+    agree_offset: float
+    signed_distance: float
+    call: str
+    flags: list
+
+
+def group_bounces(bounces, window=4.0):
+    groups = []
+    for half in ("near", "far"):
+        bs = sorted((b for b in bounces
+                     if court.half_of_camera(b.camera_id) == half),
+                    key=lambda b: b.t)
+        cur = []
+        for b in bs:
+            if cur and b.t - cur[-1].t > window:
+                groups.append(cur)
+                cur = []
+            cur.append(b)
+        if cur:
+            groups.append(cur)
+    out = []
+    for g in groups:
+        best = {}
+        for b in g:
+            if b.camera_id not in best or b.strength > best[b.camera_id].strength:
+                best[b.camera_id] = b
+        out.append(sorted(best.values(), key=lambda b: b.camera_id))
+    return out
+
+
+def _wmedian(vals, weights):
+    order = np.argsort(vals, kind="stable")
+    v = np.asarray(vals, float)[order]
+    w = np.asarray(weights, float)[order]
+    half = w.sum() / 2.0
+    cum = np.cumsum(w)
+    i = int(np.argmax(cum >= half - 1e-9))
+    if math.isclose(cum[i], half, rel_tol=0, abs_tol=1e-9) and i + 1 < len(v):
+        return float((v[i] + v[i + 1]) / 2.0)
+    return float(v[i])
+
+
+def _project(cal, u, v):
+    return image_to_court(cal, np.array([[u, v]], float))[0]
+
+
+def combine(group, cals):
+    per, wts = {}, {}
+    for b in group:
+        cal = cals.get(b.camera_id)
+        if cal is None:
+            continue
+        xz = _project(cal, b.u, b.v)
+        if not np.all(np.isfinite(xz)):
+            continue
+        per[b.camera_id] = (float(xz[0]), float(xz[1]))
+        wts[b.camera_id] = weight_of(cal)
+    if not per:
+        return math.nan, math.nan, math.nan, {}
+    ids = list(per)
+    x = _wmedian([per[c][0] for c in ids], [wts[c] for c in ids])
+    z = _wmedian([per[c][1] for c in ids], [wts[c] for c in ids])
+    spread = max((math.dist(per[a], per[b])
+                  for a, b in itertools.combinations(ids, 2)), default=0.0)
+    return x, z, float(spread), per
+
+
+def agreement(mov, cams, cals, t, window=5):
+    sub = mov[mov["camera_id"].isin(cams)]
+    best = (math.nan, math.nan)
+    for f in range(math.ceil(t - window), math.floor(t + window) + 1):
+        pts = {}
+        rows = sub[sub["frame"] == f]
+        for c in cams:
+            cal = cals.get(c)
+            r = rows[rows["camera_id"] == c]
+            if cal is None or r.empty:
+                continue
+            xz = image_to_court(cal, r[["cx", "cy"]].to_numpy(float))
+            xz = xz[np.all(np.isfinite(xz), axis=1)]
+            if len(xz):
+                pts[c] = xz
+        if len(pts) < 2:
+            continue
+        s = min(float(np.linalg.norm(p - q))
+                for a, b in itertools.combinations(pts, 2)
+                for p in pts[a] for q in pts[b])
+        if math.isnan(best[0]) or s < best[0]:
+            best = (s, f - t)
+    return best
+
+
+def judge(bounces, mov, rallies, cals):
+    entries = []
+    for g in group_bounces(bounces):
+        x, z, spread, per = combine(g, cals)
+        if not per:
+            continue
+        entries.append((min(b.t for b in g), g, x, z, spread, per))
+    entries.sort(key=lambda e: e[0])
+
+    calls, seen_rallies = [], set()
+    for n, (t, g, x, z, spread, per) in enumerate(entries, 1):
+        rally = -1
+        for r in rallies.itertuples():
+            if r.start <= t < r.end:
+                rally = int(r.rally)
+                break
+        cams = sorted(per)
+        flags = []
+        if len(cams) == 1:
+            flags.append("single_camera")
+        if rally not in seen_rallies:
+            seen_rallies.add(rally)
+            flags.append("rally_start")
+        if abs(z) < NEAR_NET_Z:
+            flags.append("near_net")
+        sd = court.signed_distance_to_singles(x, z)
+        if sd > SUSPECT_OUTSIDE or spread > SUSPECT_SPREAD:
+            flags.append("suspect_hit")
+        if any("rms_above_target" in cals[c].flags for c in cams):
+            flags.append("calib_flagged")
+        if any("coarse_timing" in b.flags for b in g if b.camera_id in per):
+            flags.append("coarse_timing")
+        ms, off = agreement(mov, cams, cals, t)
+        calls.append(BounceCall(
+            event=n, rally=rally, t=float(t), half=court.half_of_camera(cams[0]),
+            cams=cams, per_cam_xz=per, x=x, z=z, spread=spread,
+            agree_min_spread=ms, agree_offset=off, signed_distance=sd,
+            call="IN" if court.is_in(x, z) else "OUT", flags=flags))
+    return calls

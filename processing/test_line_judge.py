@@ -1,0 +1,140 @@
+import math
+import unittest
+
+import numpy as np
+import pandas as pd
+
+import line_judge
+from bounce_2d import Bounce2D
+from calibration import CameraCalibration
+
+
+def B(cam, t, u=640.0, v=360.0, strength=1.0, flags=None):
+    return Bounce2D(camera_id=cam, t=t, u=u, v=v, strength=strength,
+                    flags=list(flags or []))
+
+
+def px(x, z):
+    return 50.0 * x + 640.0, 50.0 * z + 360.0
+
+
+def make_cal(cam, flags=None):
+    H = np.array([[50.0, 0, 640.0], [0, 50.0, 360.0], [0, 0, 1.0]])
+    return CameraCalibration(cam, (1280, 720), H, 0.0, 0.0, (640, 360), 0.5,
+                             [], list(flags or ["k1"]), [], [])
+
+
+def BX(cam, t, x, z, **kw):
+    u, v = px(x, z)
+    return B(cam, t, u, v, **kw)
+
+
+def cals_for(*cams, **kw):
+    return {c: make_cal(c, **kw) for c in cams}
+
+
+def rallies(*spans):
+    return pd.DataFrame([(i, s, e) for i, (s, e) in enumerate(spans)],
+                        columns=["rally", "start", "end"])
+
+
+MOV_EMPTY = pd.DataFrame(columns=["camera_id", "frame", "kind", "cx", "cy",
+                                  "conf", "track_id"])
+RAL = rallies((0, 1000))
+
+
+class TestLineJudge(unittest.TestCase):
+    def test_group_never_crosses_halves(self):
+        g = line_judge.group_bounces([B(0, 100.0), B(3, 100.5), B(1, 101.0)])
+        self.assertEqual(sorted(len(x) for x in g), [1, 2])
+
+    def test_group_keeps_strongest_per_camera(self):
+        g = line_judge.group_bounces([B(0, 100.0, strength=1.0),
+                                      B(0, 101.0, strength=5.0), B(1, 101.5)])
+        self.assertEqual(len(g), 1)
+        self.assertEqual(len(g[0]), 2)
+        self.assertEqual([b.strength for b in g[0] if b.camera_id == 0], [5.0])
+
+    def test_group_splits_by_window(self):
+        g = line_judge.group_bounces([B(0, 100.0), B(1, 200.0)])
+        self.assertEqual(len(g), 2)
+
+    def test_combine_weighted_median_and_spread(self):
+        cals = cals_for(0, 1, 2)
+        grp = [BX(0, 10, 1.0, 0), BX(1, 10, 1.1, 0), BX(2, 10, 3.0, 0)]
+        x, z, spread, per = line_judge.combine(grp, cals)
+        self.assertAlmostEqual(x, 1.1, places=6)
+        self.assertAlmostEqual(spread, 2.0, places=6)
+        self.assertEqual(set(per), {0, 1, 2})
+        grp = [BX(3, 10, 1.0, 0), BX(4, 10, 2.0, 0)]
+        x, z, spread, per = line_judge.combine(grp, cals_for(3, 4))
+        self.assertAlmostEqual(x, 1.5, places=6)
+
+    def test_combine_single_and_missing_cal(self):
+        x, z, spread, per = line_judge.combine([BX(0, 1, 2.0, 3.0)], cals_for(0))
+        self.assertAlmostEqual(x, 2.0)
+        self.assertAlmostEqual(z, 3.0)
+        self.assertEqual(spread, 0.0)
+        x, z, spread, per = line_judge.combine(
+            [BX(0, 1, 2.0, 3.0), BX(1, 1, 9.0, 9.0)], cals_for(0))
+        self.assertEqual(list(per), [0])
+
+    def test_calls_at_boundary(self):
+        c = line_judge.judge([BX(0, 10, 4.115, 0.0), BX(1, 10, 4.115, 0.0)],
+                             MOV_EMPTY, RAL, cals_for(0, 1))
+        self.assertEqual(c[0].call, "IN")
+        self.assertAlmostEqual(c[0].signed_distance, 0.0, places=6)
+        c = line_judge.judge([BX(0, 10, 4.2, 0.0), BX(1, 10, 4.2, 0.0)],
+                             MOV_EMPTY, RAL, cals_for(0, 1))
+        self.assertEqual(c[0].call, "OUT")
+
+    def test_flags(self):
+        bs = [BX(0, 10, 2.0, 5.0), BX(1, 10, 2.0, 5.0),
+              BX(0, 50, 2.0, 1.0)]
+        c = line_judge.judge(bs, MOV_EMPTY, RAL, cals_for(0, 1))
+        self.assertEqual([x.event for x in c], [1, 2])
+        self.assertIn("rally_start", c[0].flags)
+        self.assertNotIn("single_camera", c[0].flags)
+        self.assertNotIn("rally_start", c[1].flags)
+        self.assertIn("single_camera", c[1].flags)
+        self.assertIn("near_net", c[1].flags)
+
+    def test_calib_and_coarse_flags(self):
+        cals = cals_for(0)
+        cals[1] = make_cal(1, ["k1", "rms_above_target"])
+        bs = [BX(0, 10, 2, 5), BX(1, 10, 2, 5, flags=["coarse_timing"])]
+        c = line_judge.judge(bs, MOV_EMPTY, RAL, cals)[0]
+        self.assertIn("calib_flagged", c.flags)
+        self.assertIn("coarse_timing", c.flags)
+
+    def test_suspect_hit_kept(self):
+        c = line_judge.judge([BX(0, 10, 0.0, 16.0)], MOV_EMPTY, RAL,
+                             cals_for(0))
+        self.assertEqual(len(c), 1)
+        self.assertEqual(c[0].call, "OUT")
+        self.assertIn("suspect_hit", c[0].flags)
+
+    def test_skip_uncalibrated_and_numbering_and_rally(self):
+        bs = [BX(3, 5, 0, 5), BX(0, 20, 0, 5), BX(0, 600, 0, 5)]
+        r = rallies((0, 100), (500, 700))
+        c = line_judge.judge(bs, MOV_EMPTY, r, cals_for(0))
+        self.assertEqual([(x.event, x.rally) for x in c], [(1, 0), (2, 1)])
+
+    def test_agreement_offset(self):
+        rows = []
+        for f in range(45, 56):
+            u0, u1 = (900.0, 900.0) if f == 52 else (700.0, 1000.0)
+            rows.append((0, f, "ball", u0, 560.0, 1.0, 1))
+            rows.append((1, f, "ball", u1, 560.0, 1.0, 1))
+        mov = pd.DataFrame(rows, columns=MOV_EMPTY.columns)
+        s, off = line_judge.agreement(mov, [0, 1], cals_for(0, 1), 50.0)
+        self.assertAlmostEqual(off, 2.0)
+        self.assertLess(s, 0.05)
+
+    def test_agreement_none(self):
+        s, off = line_judge.agreement(MOV_EMPTY, [0, 1], cals_for(0, 1), 50.0)
+        self.assertTrue(math.isnan(s) and math.isnan(off))
+
+
+if __name__ == "__main__":
+    unittest.main()
