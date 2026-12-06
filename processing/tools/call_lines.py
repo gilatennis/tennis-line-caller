@@ -1,0 +1,131 @@
+"""Call IN/OUT for every bounce in a take.
+
+  python call_lines.py <date>/<time>
+
+Reads <take>/analysis/moving.csv + rallies.csv, runs per-camera bounce detection
+(cameras with a calibration only), combines them, and writes
+<take>/analysis/calls.csv and court_map.png. Prints the summary, one key per line.
+"""
+import argparse
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "processing"))
+import court  # noqa: E402
+from bounce_2d import detect_camera_bounces  # noqa: E402
+from calibration import load_calibration, weight_of  # noqa: E402
+from line_judge import judge  # noqa: E402
+
+CAMERAS = range(6)
+BASE_COLS = ["event", "rally", "t", "half", "cams", "x", "z", "spread",
+             "agree_min_spread", "agree_offset", "signed_distance", "call", "flags"]
+
+
+def _rows(calls):
+    rows = []
+    for c in calls:
+        r = {"event": c.event, "rally": c.rally, "t": c.t, "half": c.half,
+             "cams": " ".join(map(str, c.cams)), "x": c.x, "z": c.z,
+             "spread": c.spread, "agree_min_spread": c.agree_min_spread,
+             "agree_offset": c.agree_offset, "signed_distance": c.signed_distance,
+             "call": c.call, "flags": " ".join(c.flags)}
+        for n in CAMERAS:
+            xz = c.per_cam_xz.get(n)
+            r[f"x_cam{n}"] = xz[0] if xz else np.nan
+            r[f"z_cam{n}"] = xz[1] if xz else np.nan
+        rows.append(r)
+    cols = BASE_COLS + [f"{a}_cam{n}" for n in CAMERAS for a in "xz"]
+    return pd.DataFrame(rows, columns=cols)
+
+
+def _median(vals):
+    return float(np.median(vals)) if len(vals) else float("nan")
+
+
+def draw_map(calls, path, summary):
+    fig, ax = plt.subplots(figsize=(6, 11))
+    S, D, L, SV = (court.SINGLES_HALF_WIDTH, court.DOUBLES_HALF_WIDTH,
+                   court.HALF_LENGTH, court.SERVICE_LINE_Z)
+    for (x0, z0), (x1, z1) in court.LINES.values():
+        ax.plot([x0, x1], [z0, z1], color="black", lw=1)
+    ax.plot([-D - 0.5, D + 0.5], [0, 0], color="dimgray", lw=3)  # net
+    for c in calls:
+        for x, z in c.per_cam_xz.values():
+            ax.plot([c.x, x], [c.z, z], color="lightgrey", lw=0.8, zorder=1)
+    for c in calls:
+        suspect = "suspect_hit" in c.flags
+        col = "green" if c.call == "IN" else "red"
+        ax.scatter([c.x], [c.z], s=25, zorder=2,
+                   facecolors="none" if suspect else col, edgecolors=col)
+    ax.set_xlim(-D - 2, D + 2)
+    ax.set_ylim(L + 3, -L - 3)  # Z+ (near) at bottom
+    ax.set_aspect("equal")
+    ax.text(0, L + 2.2, "near baseline (Z+)", ha="center")
+    ax.text(0, -L - 2.2, "far baseline (Z-)", ha="center")
+    ax.set_xlabel("X (m)")
+    ax.set_ylabel("Z (m)")
+    ax.set_title(f"events={summary['n_events']} IN={summary['n_in']} "
+                 f"OUT={summary['n_out']} suspect={summary['n_suspect_hit']}\n"
+                 f"median spread near={summary['median_spread_near']:.2f} m "
+                 f"far={summary['median_spread_far']:.2f} m")
+    fig.savefig(path, dpi=100, bbox_inches="tight")
+    plt.close(fig)
+
+
+def run(take_dir, calib_dir):
+    take_dir, calib_dir = Path(take_dir), Path(calib_dir)
+    ana = take_dir / "analysis"
+    mov = pd.read_csv(ana / "moving.csv")
+    rallies = pd.read_csv(ana / "rallies.csv")
+
+    cals, missing, bounces = {}, [], []
+    for cam in sorted(int(c) for c in mov["camera_id"].unique()):
+        p = calib_dir / f"cam{cam}.json"
+        if not p.exists():
+            missing.append(cam)
+            continue
+        cals[cam] = load_calibration(p)
+        bounces += detect_camera_bounces(mov, rallies, cam)
+
+    calls = judge(bounces, mov, rallies, cals)
+    _rows(calls).to_csv(ana / "calls.csv", index=False)
+
+    real = [c for c in calls if "suspect_hit" not in c.flags]
+    n = len(calls)
+    summary = {
+        "n_events": n,
+        "n_in": sum(c.call == "IN" for c in real),
+        "n_out": sum(c.call == "OUT" for c in real),
+        "n_suspect_hit": n - len(real),
+        "share_single_camera": (sum("single_camera" in c.flags for c in calls) / n
+                                if n else 0.0),
+        "median_spread_near": _median([c.spread for c in calls if c.z > 0]),
+        "median_spread_far": _median([c.spread for c in calls if c.z <= 0]),
+        "cameras_used": sorted(cals),
+        "cameras_missing_calibration": missing,
+        "camera_rms": {c: cal.rms_px for c, cal in cals.items()},
+        "camera_weight": {c: weight_of(cal) for c, cal in cals.items()},
+    }
+    draw_map(calls, ana / "court_map.png", summary)
+    return summary
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("take", help="<date>/<time> under recordings/")
+    a = ap.parse_args()
+    s = run(ROOT / "recordings" / a.take,
+            ROOT / "calibration" / a.take.split("/")[0])
+    for k, v in s.items():
+        print(f"{k}: {v}")
+
+
+if __name__ == "__main__":
+    main()
