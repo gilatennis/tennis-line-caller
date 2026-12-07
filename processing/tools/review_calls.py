@@ -1,0 +1,322 @@
+"""Local web page to review each detected bounce from a take's analysis/calls.csv.
+
+For every event it shows, for each camera of the event's half, a strip of frames around the
+bounce plus a context frame with the court overlay. You label it IN / OUT / NOT_BOUNCE / UNSURE.
+The page is blind by default: the system's call is hidden until the event has a label.
+
+  I in   O out   N not a bounce   U unsure   C toggle close
+  <- / ->  previous / next      Space  next unlabelled
+
+Labels are upserted into eval/bounces.json (see eval_labels.py).
+Usage: python review_calls.py <date>/<time> [--port 8092] [--show-call]
+"""
+import argparse
+import json
+import math
+import sys
+import threading
+import time
+from collections import defaultdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "processing"))
+sys.path.insert(0, str(ROOT / "processing" / "tools"))
+import court  # noqa: E402
+import eval_labels  # noqa: E402
+from calibration import court_to_image, load_calibration  # noqa: E402
+from calibrate_court import draw_court_overlay  # noqa: E402
+
+HALF = 5          # frames either side of the bounce
+CROP = 110        # half-size of the crop around the bounce point
+CTX_W = 480
+TOL = 2.0
+REVEAL = ("call", "x", "z", "signed_distance", "spread", "agree_min_spread", "flags")
+
+
+def half_cams(half):
+  return tuple(c for c in range(6) if court.half_of_camera(c) == half)
+
+
+def _num(v):
+  try:
+    v = float(v)
+  except (TypeError, ValueError):
+    return None
+  return None if math.isnan(v) else v
+
+
+def bounce_point(row, cam, cal):
+  """Image (u, v) of the bounce for this camera, or None if NaN or outside the image."""
+  x, z = _num(row.get(f"x_cam{cam}")), _num(row.get(f"z_cam{cam}"))
+  if x is None or z is None:
+    x, z = _num(row.get("x")), _num(row.get("z"))
+  if x is None or z is None:
+    return None
+  u, v = court_to_image(cal, np.array([[x, z]]))[0]
+  w, h = cal.image_size
+  if np.isnan(u) or np.isnan(v) or not (0 <= u < w and 0 <= v < h):
+    return None
+  return float(u), float(v)
+
+
+def extract(take_dir, calls_df, cals, cache_dir, verbose=False):
+  """One sequential pass per camera; writes strip_<event>_<cam>.jpg and ctx_<event>_<cam>.jpg."""
+  take_dir, cache_dir = Path(take_dir), Path(cache_dir)
+  cache_dir.mkdir(parents=True, exist_ok=True)
+  for cam in range(6):
+    jobs = defaultdict(list)  # frame -> [(event, point, centre_frame)]
+    for _, r in calls_df.iterrows():
+      if cam not in half_cams(r["half"]) or (cache_dir / f"strip_{int(r['event'])}_{cam}.jpg").exists():
+        continue
+      pt = bounce_point(r, cam, cals[cam]) if cam in cals else None
+      fc = int(round(float(r["t"])))
+      for f in range(fc - HALF, fc + HALF + 1):
+        jobs[f].append((int(r["event"]), pt, fc))
+    videos = sorted(take_dir.glob(f"camera_{cam}_*.mp4"))
+    if not jobs or not videos:
+      continue
+    if verbose:
+      print(f"extracting cam{cam}: {len({j[0] for v in jobs.values() for j in v})} events", flush=True)
+    tiles = defaultdict(dict)
+    cap = cv2.VideoCapture(str(videos[0]))
+    last, idx = max(jobs), 0
+    while idx <= last:
+      ok, img = cap.read()
+      if not ok:
+        break
+      h, w = img.shape[:2]
+      for ev, pt, fc in jobs.get(idx, ()):
+        px, py = pt if pt else (w / 2, h / 2)
+        x0 = int(np.clip(px - CROP, 0, max(w - 2 * CROP, 0)))
+        y0 = int(np.clip(py - CROP, 0, max(h - 2 * CROP, 0)))
+        tile = np.zeros((2 * CROP, 2 * CROP, 3), np.uint8)
+        crop = img[y0:y0 + 2 * CROP, x0:x0 + 2 * CROP]
+        tile[:crop.shape[0], :crop.shape[1]] = crop
+        tiles[ev][idx] = tile
+        if idx == fc:
+          ctx = draw_court_overlay(img, cals[cam], show_clicks=False) if cam in cals else img.copy()
+          if pt:
+            cv2.circle(ctx, (int(pt[0]), int(pt[1])), 22, (0, 0, 255), 3)
+          cv2.rectangle(ctx, (x0, y0), (x0 + 2 * CROP, y0 + 2 * CROP), (0, 255, 255), 2)
+          ctx = cv2.resize(ctx, (CTX_W, int(h * CTX_W / w)))
+          cv2.imwrite(str(cache_dir / f"ctx_{ev}_{cam}.jpg"), ctx, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if idx == fc + HALF:
+          row = [tiles[ev].get(f, np.zeros((2 * CROP, 2 * CROP, 3), np.uint8))
+                 for f in range(fc - HALF, fc + HALF + 1)]
+          cv2.imwrite(str(cache_dir / f"strip_{ev}_{cam}.jpg"), np.hstack(row), [cv2.IMWRITE_JPEG_QUALITY, 88])
+          del tiles[ev]
+      idx += 1
+    cap.release()
+    # events whose video ended early: still write a strip (black where missing)
+    for ev, got in tiles.items():
+      fc = next(j[2] for v in jobs.values() for j in v if j[0] == ev)
+      row = [got.get(f, np.zeros((2 * CROP, 2 * CROP, 3), np.uint8)) for f in range(fc - HALF, fc + HALF + 1)]
+      cv2.imwrite(str(cache_dir / f"strip_{ev}_{cam}.jpg"), np.hstack(row), [cv2.IMWRITE_JPEG_QUALITY, 88])
+
+
+def _match(take_labels, half, t):
+  best, best_d = None, None
+  for l in take_labels:
+    d = abs(l["frame"] - t)
+    if l["half"] == half and d <= TOL and (best_d is None or d < best_d):
+      best, best_d = l, d
+  return best
+
+
+def _event_dict(row, take_labels, blind):
+  half, t = row["half"], float(row["t"])
+  cams = [int(c) for c in str(row["cams"]).split()] if pd.notna(row["cams"]) else []
+  d = {"event": int(row["event"]), "rally": int(row["rally"]), "t": t, "half": half,
+       "cams_shown": list(half_cams(half)), "cams": cams, "label": None, "close": False, "note": ""}
+  lab = _match(take_labels, half, t)
+  if lab:
+    d.update(label=lab["label"], close=lab["close"], note=lab.get("note", ""))
+  if not blind or lab:
+    for k in REVEAL:
+      v = row.get(k)
+      d[k] = (str(v) if pd.notna(v) else "") if k in ("call", "flags") else _num(v)
+  return d
+
+
+def events_payload(calls_df, take_labels, blind=True):
+  return [_event_dict(r, take_labels, blind) for _, r in calls_df.iterrows()]
+
+
+class ReviewError(Exception):
+  pass
+
+
+def make_server(take_dir, calib_dir, labels_path, port, blind):
+  take_dir = Path(take_dir)
+  session, take = take_dir.parent.name, take_dir.name
+  cache = (take_dir / "analysis" / "review_cache").resolve()
+  calls = pd.read_csv(take_dir / "analysis" / "calls.csv")
+  calls["cams"] = calls["cams"].astype("object")
+  cals = {}
+  for c in range(6):
+    p = Path(calib_dir) / f"cam{c}.json"
+    if p.exists():
+      cals[c] = load_calibration(p)
+  extract(take_dir, calls, cals, cache, verbose=True)
+  lock = threading.Lock()
+  page = PAGE.replace("%HALF%", str(HALF)).encode()
+
+  def my_labels():
+    return [l for l in eval_labels.load_labels(labels_path) if l["session"] == session and l["take"] == take]
+
+  def post(body):
+    ev = int(body["event"])
+    rows = calls[calls["event"] == ev]
+    if rows.empty:
+      raise ReviewError(f"unknown event {ev}")
+    row = rows.iloc[0]
+    with lock:
+      alll = eval_labels.load_labels(labels_path)
+      mine = [l for l in alll if l["session"] == session and l["take"] == take]
+      old = _match(mine, row["half"], float(row["t"]))
+      label = body.get("label", old["label"] if old else None)
+      new = {"session": session, "take": take, "half": row["half"], "frame": float(row["t"]),
+             "label": label,
+             "close": body.get("close", old["close"] if old else False),
+             "note": body.get("note", old.get("note", "") if old else ""),
+             "labelled_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "event_hint": ev}
+      try:
+        alll = eval_labels.upsert(alll, new)
+      except ValueError as e:
+        raise ReviewError(str(e))
+      eval_labels.save_labels(labels_path, alll)
+      mine = [l for l in alll if l["session"] == session and l["take"] == take]
+    return _event_dict(row, mine, blind)
+
+  class H(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+      pass
+
+    def send(self, body, ctype, code=200):
+      self.send_response(code)
+      self.send_header("Content-Type", ctype)
+      self.send_header("Content-Length", str(len(body)))
+      self.end_headers()
+      self.wfile.write(body)
+
+    def send_json(self, obj, code=200):
+      self.send(json.dumps(obj).encode(), "application/json", code)
+
+    def do_GET(self):
+      try:
+        if self.path == "/":
+          self.send(page, "text/html; charset=utf-8")
+        elif self.path == "/events":
+          with lock:
+            mine = my_labels()
+          self.send_json(events_payload(calls, mine, blind))
+        elif self.path.startswith("/img/"):
+          p = (cache / self.path[5:]).resolve()
+          if p.parent == cache and p.suffix == ".jpg" and p.is_file():
+            self.send(p.read_bytes(), "image/jpeg")
+          else:
+            self.send_json({"error": "not found"}, 404)
+        else:
+          self.send(b"", "text/plain", 204 if self.path == "/favicon.ico" else 404)
+      except Exception as e:
+        self.send_json({"error": str(e)}, 500)
+
+    def do_POST(self):
+      if self.path != "/label":
+        return self.send_json({"error": "not found"}, 404)
+      try:
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_json(post(body))
+      except (ReviewError, KeyError, ValueError, TypeError) as e:
+        self.send_json({"error": str(e)}, 400)
+      except Exception as e:
+        self.send_json({"error": str(e)}, 500)
+
+  return ThreadingHTTPServer(("127.0.0.1", port), H)
+
+
+PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Review calls</title>
+<style>
+body{background:#111;color:#ddd;font:14px system-ui,sans-serif;margin:0;padding:12px 16px}
+#bar{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}#bar b{color:#fff;font-size:18px}
+.lab{padding:2px 10px;border-radius:4px;font-weight:600}
+.IN{background:#1b5e20}.OUT{background:#b71c1c}.NOT_BOUNCE{background:#555}.UNSURE{background:#8d6e00}.none{background:#222;border:1px solid #444}
+.cam{margin:14px 0;display:flex;gap:12px;align-items:flex-start}.cam .meta{width:50px;flex:none;color:#aaa}
+.strip{flex:1;min-width:0;line-height:0}.strip img{width:100%;display:block}.ctx{width:260px;flex:none}
+#said{margin:8px 0;font-weight:600}.agree{color:#4caf50}.disagree{color:#f44336}
+#help{color:#888;margin-top:10px}input{background:#222;color:#ddd;border:1px solid #444;width:420px;padding:3px}
+#prog{width:300px;height:8px;background:#333;display:inline-block;vertical-align:middle}#prog div{height:8px;background:#4caf50}
+</style></head><body>
+<div id="bar"><b id="title"></b><span id="info"></span><span id="cur" class="lab none">unlabelled</span><span id="closed"></span>
+<span><span id="prog"><div></div></span> <span id="count"></span></span></div>
+<div id="said"></div><div id="cams"></div>
+<div>note: <input id="note" placeholder="optional (press Enter to save)"></div>
+<div id="help">I in · O out · N not a bounce · U unsure · C close call · &larr;/&rarr; prev/next · Space next unlabelled</div>
+<script>
+let E=[],i=0;
+async function init(){E=await (await fetch('/events')).json();
+ const f=E.findIndex(e=>!e.label);i=f<0?0:f;draw();}
+function draw(){const e=E[i];
+ document.getElementById('title').textContent=`event ${e.event} / ${E.length}`;
+ document.getElementById('info').textContent=`rally ${e.rally} · t=${e.t.toFixed(2)} · ${e.half} · contributing cams ${e.cams.join(' ')||'-'}`;
+ const c=document.getElementById('cur');c.textContent=e.label||'unlabelled';c.className='lab '+(e.label||'none');
+ document.getElementById('closed').textContent=e.close?'CLOSE':'';
+ document.getElementById('note').value=e.note||'';
+ const n=E.filter(x=>x.label).length;document.getElementById('count').textContent=`${n}/${E.length} labelled`;
+ document.querySelector('#prog div').style.width=(100*n/E.length)+'%';
+ const s=document.getElementById('said');s.textContent='';s.className='';
+ if('call' in e){let t=`system said: ${e.call||'?'}`;
+  if(e.x!=null)t+=` · x=${e.x.toFixed(2)} z=${e.z.toFixed(2)} · dist=${e.signed_distance==null?'-':e.signed_distance.toFixed(2)} · spread=${e.spread==null?'-':e.spread.toFixed(2)} · ${e.flags||''}`;
+  s.textContent=t;
+  if(e.label&&(e.label==='IN'||e.label==='OUT')&&(e.call==='IN'||e.call==='OUT'))s.className=e.call===e.label?'agree':'disagree';}
+ const box=document.getElementById('cams');box.innerHTML='';
+ e.cams_shown.forEach(cam=>{const d=document.createElement('div');d.className='cam';
+  d.innerHTML=`<div class="meta">cam${cam}${e.cams.includes(cam)?'<br>used':''}</div>
+  <img class="ctx" src="/img/ctx_${e.event}_${cam}.jpg" onerror="this.style.visibility='hidden'">
+  <div class="strip"><img src="/img/strip_${e.event}_${cam}.jpg" onerror="this.style.visibility='hidden'"></div>`;
+  box.appendChild(d);});}
+async function save(patch){const e=E[i];
+ const r=await fetch('/label',{method:'POST',body:JSON.stringify(Object.assign({event:e.event},patch))});
+ const j=await r.json();if(!r.ok){alert(j.error);return false}
+ E[i]=j;draw();return true}
+function go(k){i=Math.max(0,Math.min(E.length-1,k));draw();}
+document.getElementById('note').addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){save({note:ev.target.value});ev.target.blur();}});
+document.addEventListener('keydown',async ev=>{const k=ev.key.toLowerCase();
+ const map={i:'IN',o:'OUT',n:'NOT_BOUNCE',u:'UNSURE'};
+ if(map[k]){await save({label:map[k]});}  /* stay so the system call can be read; arrows advance */
+ else if(k==='c'){if(E[i].label)await save({close:!E[i].close});}
+ else if(ev.key==='ArrowRight')go(i+1);else if(ev.key==='ArrowLeft')go(i-1);
+ else if(ev.key===' '){ev.preventDefault();for(let j=1;j<=E.length;j++){const t=(i+j)%E.length;if(!E[t].label){go(t);return}}}});
+init();
+</script></body></html>"""
+
+
+def main():
+  ap = argparse.ArgumentParser()
+  ap.add_argument("take", help="<date>/<time> under recordings/")
+  ap.add_argument("--port", type=int, default=8092)
+  ap.add_argument("--show-call", action="store_true")
+  ap.add_argument("--extract-only", action="store_true")
+  ap.add_argument("--calib", help="calibration folder (default calibration/<date>)")
+  ap.add_argument("--labels", default=eval_labels.DEFAULT_PATH)
+  a = ap.parse_args()
+  take_dir = ROOT / "recordings" / a.take
+  calib = Path(a.calib) if a.calib else ROOT / "calibration" / take_dir.parent.name
+  if a.extract_only:
+    calls = pd.read_csv(take_dir / "analysis" / "calls.csv")
+    cals = {c: load_calibration(calib / f"cam{c}.json") for c in range(6) if (calib / f"cam{c}.json").exists()}
+    extract(take_dir, calls, cals, take_dir / "analysis" / "review_cache", verbose=True)
+    return
+  srv = make_server(take_dir, calib, a.labels, a.port, blind=not a.show_call)
+  print(f"open http://localhost:{srv.server_address[1]}/ (blind={not a.show_call})", flush=True)
+  srv.serve_forever()
+
+
+if __name__ == "__main__":
+  main()

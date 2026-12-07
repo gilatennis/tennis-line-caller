@@ -1,0 +1,216 @@
+import json
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).parent / "tools"))
+import eval_labels
+import review_calls as rc
+from test_helpers_calibration import synthetic_cal
+
+NAN = float("nan")
+
+
+def calls_df():
+    cols = ["event", "rally", "t", "half", "cams", "x", "z", "spread", "agree_min_spread", "agree_offset",
+            "signed_distance", "call", "flags"] + [f"{a}_cam{c}" for c in range(6) for a in "xz"]
+    rows = [
+        dict(event=1, rally=1, t=10.2, half="near", cams="0 1", x=1.0, z=8.0, spread=0.3,
+             agree_min_spread=1.0, agree_offset=0.1, signed_distance=-1.5, call="IN", flags="suspect_hit",
+             x_cam0=1.1, z_cam0=8.1),
+        dict(event=2, rally=1, t=20.0, half="far", cams="3", x=-1.0, z=-8.0, spread=0.0,
+             agree_min_spread=NAN, agree_offset=NAN, signed_distance=0.4, call="OUT", flags="single_camera"),
+    ]
+    df = pd.DataFrame(rows, columns=cols)
+    return df
+
+
+def row(**kw):
+    d = dict(x=NAN, z=NAN)
+    d.update(kw)
+    return d
+
+
+class BouncePointTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cal = synthetic_cal()
+
+    def test_own_cam_preferred_over_combined(self):
+        own = rc.bounce_point(row(x=0.0, z=8.0, x_cam0=2.0, z_cam0=8.0), 0, self.cal)
+        comb = rc.bounce_point(row(x=2.0, z=8.0), 0, self.cal)
+        other = rc.bounce_point(row(x=0.0, z=8.0), 0, self.cal)
+        self.assertIsNotNone(own)
+        self.assertEqual(own, comb)
+        self.assertNotEqual(own, other)
+
+    def test_fallback_to_combined(self):
+        self.assertIsNotNone(rc.bounce_point(row(x=0.0, z=8.0, x_cam0=NAN, z_cam0=NAN), 0, self.cal))
+
+    def test_nan_gives_none(self):
+        self.assertIsNone(rc.bounce_point(row(), 0, self.cal))
+
+    def test_off_image_gives_none(self):
+        self.assertIsNone(rc.bounce_point(row(x=500.0, z=500.0), 0, self.cal))
+
+
+class PayloadTest(unittest.TestCase):
+    def labels(self):
+        return [{"session": "s", "take": "t", "half": "near", "frame": 10.0, "label": "OUT",
+                 "close": True, "note": "n", "labelled_at": "x", "event_hint": 1}]
+
+    def test_blind_hides_unlabelled(self):
+        ev = rc.events_payload(calls_df(), self.labels(), blind=True)
+        for k in rc.REVEAL:
+            self.assertIn(k, ev[0])
+            self.assertNotIn(k, ev[1])
+        for k in ("event", "rally", "t", "half", "cams_shown", "cams"):
+            self.assertIn(k, ev[1])
+        self.assertEqual(ev[0]["label"], "OUT")
+        self.assertTrue(ev[0]["close"])
+        self.assertEqual(ev[1]["cams_shown"], [3, 4, 5])
+        self.assertEqual(ev[1]["cams"], [3])
+        self.assertNotIn("OUT", json.dumps(ev[1]))
+
+    def test_not_blind_includes_all(self):
+        ev = rc.events_payload(calls_df(), [], blind=False)
+        for e in ev:
+            for k in rc.REVEAL:
+                self.assertIn(k, e)
+        json.dumps(ev)  # NaN-free enough to serialise
+        self.assertIsNone(ev[1]["agree_min_spread"])
+
+    def test_label_in_other_half_does_not_match(self):
+        lab = self.labels()
+        lab[0]["half"] = "far"
+        self.assertNotIn("call", rc.events_payload(calls_df(), lab)[0])
+
+
+def write_video(path, n=30):
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 30, (1280, 720))
+    for i in range(n):
+        w.write(np.full((720, 1280, 3), 5 * i, np.uint8))
+    w.release()
+
+
+class ExtractTest(unittest.TestCase):
+    def test_extract(self):
+        with tempfile.TemporaryDirectory() as d:
+            take = Path(d)
+            for c in (0, 1, 2, 3):
+                write_video(take / f"camera_{c}_X.mp4")
+            cals = {c: synthetic_cal(camera_id=c) for c in range(6)}
+            cache = take / "cache"
+            rc.extract(take, calls_df(), cals, cache)
+            names = sorted(p.name for p in cache.iterdir())
+            want = sorted([f"{k}_{e}_{c}.jpg" for k in ("strip", "ctx") for e, cs in ((1, (0, 1, 2)), (2, (3,)))
+                           for c in cs])
+            self.assertEqual(names, want)
+            strip = cv2.imread(str(cache / "strip_1_0.jpg"))
+            self.assertEqual(strip.shape[:2], (220, 11 * 220))
+            self.assertEqual(cv2.imread(str(cache / "ctx_1_0.jpg")).shape[1], rc.CTX_W)
+            # event 2 is at frame 20, strip covers 15..25; frames 25.. exist (n=30) so not black
+            self.assertGreater(cv2.imread(str(cache / "strip_2_3.jpg")).mean(), 10)
+            mt = {p.name: p.stat().st_mtime_ns for p in cache.iterdir()}
+            rc.extract(take, calls_df(), cals, cache)
+            self.assertEqual(mt, {p.name: p.stat().st_mtime_ns for p in cache.iterdir()})
+
+    def test_missing_frames_black(self):
+        with tempfile.TemporaryDirectory() as d:
+            take = Path(d)
+            write_video(take / "camera_3_X.mp4", n=18)  # event 2 needs 15..25
+            rc.extract(take, calls_df(), {}, take / "cache")
+            strip = cv2.imread(str(take / "cache" / "strip_2_3.jpg"))
+            self.assertEqual(strip.shape[:2], (220, 11 * 220))
+            self.assertEqual(strip[:, -220:].max(), 0)
+
+
+def req(url, data=None):
+    r = urllib.request.Request(url, data=None if data is None else json.dumps(data).encode())
+    try:
+        with urllib.request.urlopen(r) as f:
+            return f.status, json.loads(f.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"null")
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.take = root / "rec" / "2026-01-01" / "10-00-00"
+        (self.take / "analysis").mkdir(parents=True)
+        calls_df().to_csv(self.take / "analysis" / "calls.csv", index=False)
+        (root / "calib").mkdir()
+        self.labels = root / "eval" / "bounces.json"
+        self.srv = rc.make_server(self.take, root / "calib", self.labels, 0, blind=True)
+        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.tmp.cleanup()
+
+    def test_blind_then_label_reveals(self):
+        _, ev = req(self.base + "/events")
+        self.assertNotIn("call", ev[0])
+        code, out = req(self.base + "/label", {"event": 1, "label": "IN", "close": True, "note": "hi"})
+        self.assertEqual(code, 200)
+        self.assertEqual(out["call"], "IN")
+        self.assertEqual(out["label"], "IN")
+        saved = eval_labels.load_labels(str(self.labels))
+        self.assertEqual(len(saved), 1)
+        s = saved[0]
+        self.assertEqual((s["session"], s["take"], s["half"]), ("2026-01-01", "10-00-00", "near"))
+        self.assertAlmostEqual(s["frame"], 10.2)
+        self.assertTrue(s["close"])
+        _, ev = req(self.base + "/events")
+        self.assertIn("call", ev[0])
+        self.assertNotIn("call", ev[1])
+
+    def test_toggle_close_keeps_label(self):
+        req(self.base + "/label", {"event": 1, "label": "OUT"})
+        code, out = req(self.base + "/label", {"event": 1, "close": True})
+        self.assertEqual((code, out["label"], out["close"]), (200, "OUT", True))
+        self.assertEqual(len(eval_labels.load_labels(str(self.labels))), 1)
+
+    def test_bad_requests(self):
+        for body in ({"event": 1, "label": "MAYBE"}, {"event": 1}, {"event": 99, "label": "IN"}, {"label": "IN"}):
+            code, out = req(self.base + "/label", body)
+            self.assertEqual(code, 400, body)
+            self.assertIn("error", out)
+        self.assertEqual(eval_labels.load_labels(str(self.labels)), [])
+
+    def test_path_traversal(self):
+        for p in ("/img/../../x", "/img/..%2F..%2Fx", "/img/%2e%2e/analysis/calls.csv", "/img/nothing.jpg"):
+            code, _ = req(self.base + p)
+            self.assertGreaterEqual(code, 400, p)
+            self.assertLess(code, 500, p)
+
+    def test_concurrent_posts(self):
+        codes = []
+
+        def go(i):
+            codes.append(req(self.base + "/label", {"event": 1 + i % 2, "label": "IN" if i % 3 else "OUT"})[0])
+
+        ts = [threading.Thread(target=go, args=(i,)) for i in range(20)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(codes, [200] * 20)
+        saved = json.loads(self.labels.read_text())["labels"]
+        self.assertEqual(len(saved), 2)
+        self.assertEqual(sorted(l["half"] for l in saved), ["far", "near"])
+        self.assertEqual([p.name for p in self.labels.parent.iterdir()], ["bounces.json"])
+
+
+if __name__ == "__main__":
+    unittest.main()
