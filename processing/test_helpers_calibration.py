@@ -11,7 +11,7 @@ CENTER = (W / 2, HT / 2)
 class SyntheticCamera:
     """Pinhole camera with radial k1 distortion; court plane is Y = 0."""
 
-    def __init__(self, pos, target, f=500.0, k1=0.0):
+    def __init__(self, pos, target, f=500.0, k1=0.0, k2=0.0, dcenter=CENTER):
         pos = np.asarray(pos, float)
         fwd = np.asarray(target, float) - pos
         fwd /= np.linalg.norm(fwd)
@@ -23,6 +23,8 @@ class SyntheticCamera:
         self.K = np.array([[f, 0, CENTER[0]], [0, f, CENTER[1]], [0, 0, 1.0]])
         self.H = self.K @ np.column_stack([self.R[:, 0], self.R[:, 2], self.t])
         self.k1 = k1
+        self.k2 = k2
+        self.dcenter = dcenter
 
     def project(self, xz):
         """court (N,2) -> (distorted uv (N,2), depth (N,)); depth<=0 means behind camera."""
@@ -31,10 +33,10 @@ class SyntheticCamera:
         w = p[:, 2]
         with np.errstate(divide="ignore", invalid="ignore"):
             uv = p[:, :2] / w[:, None]
-        c = np.array(CENTER)
+        c = np.array(self.dcenter, float)
         r2 = (np.sum((uv - c) ** 2, axis=1)) / W ** 2
         d = uv - c
-        uv = c + d * (1 + self.k1 * r2)[:, None]
+        uv = c + d * (1 + self.k1 * r2 + self.k2 * r2 ** 2)[:, None]
         # guard against fold-back: NaN beyond the monotonic limit or 1.5x half-diagonal
         bad = ~(1 + 3 * self.k1 * r2 > 0) | ~(np.sqrt(r2) * W <= 1.5 * 0.5 * np.hypot(W, HT))
         uv[bad] = np.nan

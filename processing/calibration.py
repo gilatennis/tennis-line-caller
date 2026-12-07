@@ -11,6 +11,9 @@ from scipy.optimize import least_squares
 
 import court
 
+STAGE2_MIN_GAIN = 0.5  # keep k2+centre fit only if rms2 <= this * rms1
+STAGE2_MAX_CENTER_SHIFT = 0.1  # ... and centre within this fraction of image width of c0
+
 
 @dataclass
 class PointObs:
@@ -229,25 +232,27 @@ def fit_calibration(camera_id, image_size, points, lines, target_rms=5.0):
     x0 = np.concatenate([H0.ravel()[:8], [k_init]])
     r1 = least_squares(f1, x0, x_scale="jac", method="trf")
     H, k1, k2, c = unpack_h(r1.x), float(r1.x[8]), 0.0, c0
-    flags = ["k1"]
 
     def rms(H, k1, k2, c):
         v = np.array(_evaluate(H, k1, k2, c, image_size, points, lines, cache))
         return float(np.sqrt(np.mean(v ** 2))), v
 
     cur_rms, per_obs = rms(H, k1, k2, c)
-    if cur_rms > target_rms:
-        def f2(x):
-            return _flat(unpack_h(x), x[8], x[9], (x[10], x[11]), image_size, points, lines, cache)
-        x2 = np.concatenate([r1.x, [0.0, c0[0], c0[1]]])
-        r2 = least_squares(f2, x2, x_scale="jac", method="trf")
-        H2, k1b, k2b, cb = unpack_h(r2.x), float(r2.x[8]), float(r2.x[9]), (float(r2.x[10]), float(r2.x[11]))
-        rms2, per2 = rms(H2, k1b, k2b, cb)
-        if rms2 <= cur_rms:
-            H, k1, k2, c, cur_rms, per_obs = H2, k1b, k2b, cb, rms2, per2
+
+    def f2(x):
+        return _flat(unpack_h(x), x[8], x[9], (x[10], x[11]), image_size, points, lines, cache)
+    x2 = np.concatenate([r1.x, [0.0, c0[0], c0[1]]])
+    r2 = least_squares(f2, x2, x_scale="jac", method="trf")
+    H2, k1b, k2b, cb = unpack_h(r2.x), float(r2.x[8]), float(r2.x[9]), (float(r2.x[10]), float(r2.x[11]))
+    rms2, per2 = rms(H2, k1b, k2b, cb)
+    shift = float(np.hypot(cb[0] - c0[0], cb[1] - c0[1]))
+    if rms2 <= STAGE2_MIN_GAIN * cur_rms and shift <= STAGE2_MAX_CENTER_SHIFT * image_size[0]:
+        H, k1, k2, c, cur_rms, per_obs = H2, k1b, k2b, cb, rms2, per2
         flags = ["k1_k2_center"]
-        if cur_rms > target_rms:
-            flags.append("rms_above_target")
+    else:
+        flags = ["k1"]
+    if cur_rms > target_rms:
+        flags.append("rms_above_target")
 
     return CameraCalibration(
         camera_id=camera_id, image_size=image_size, H=H, k1=k1, k2=k2,

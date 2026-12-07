@@ -7,7 +7,7 @@ import numpy as np
 import calibration
 import court
 from test_helpers_calibration import (
-    synthetic_camera, net_camera, project_truth, make_obs, W, HT, CENTER)
+    SyntheticCamera, synthetic_camera, net_camera, project_truth, make_obs, W, HT, CENTER)
 
 SIZE = (W, HT)
 
@@ -70,6 +70,26 @@ class TestCalibration(unittest.TestCase):
         self.assertIn("rms_above_target", cal.flags)
         self.assertEqual(calibration.weight_of(cal), 0.3)
         self.assertEqual(calibration.weight_of(self.cal), 1.0)
+
+    def test_stage2_kept_when_it_halves_rms_with_sane_centre(self):
+        cam = SyntheticCamera((0.0, 3.5, 15.5), (0.0, 0.0, 0.0), 500.0, -0.15, 0.6, (690.0, 390.0))
+        pts, lines = make_obs(cam, 0.2, 0)
+        cal = calibration.fit_calibration(0, SIZE, pts, lines)
+        self.assertEqual(cal.flags, ["k1_k2_center"])
+        self.assertLess(cal.rms_px, 1.0)
+        self.assertLess(np.hypot(cal.center[0] - 690.0, cal.center[1] - 390.0), 25.0)
+
+    def test_k1_only_camera_keeps_stage1(self):
+        pts, lines = make_obs(self.cam, 0.3, 2)
+        cal = calibration.fit_calibration(0, SIZE, pts, lines)
+        self.assertEqual(cal.flags, ["k1"])
+        self.assertEqual(cal.center, CENTER)
+        self.assertEqual(cal.k2, 0.0)
+
+    def test_rms_above_target_flag_refers_to_kept_result(self):
+        pts, lines = make_obs(self.cam, 0.3, 2)
+        cal = calibration.fit_calibration(0, SIZE, pts, lines, target_rms=0.01)
+        self.assertEqual(cal.flags, ["k1", "rms_above_target"])
 
     def test_net_camera_fit_ignores_points_behind(self):
         cam = net_camera(-0.15)
