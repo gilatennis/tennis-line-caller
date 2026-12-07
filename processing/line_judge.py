@@ -2,7 +2,7 @@
 
 Bounces within a few frames of each other on cameras of one court half are
 grouped, projected to court metres with each camera's calibration, combined by
-weighted median, and called IN/OUT against the singles court.
+weighted median, and called IN/OUT against the court for the match mode (singles by default).
 """
 import itertools
 import math

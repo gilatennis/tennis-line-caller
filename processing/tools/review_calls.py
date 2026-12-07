@@ -161,7 +161,10 @@ def events_payload(calls_df, take_labels, blind=True):
 
 
 def calls_mode(calls_df, take_dir):
-  """Match mode the calls were judged under: the calls.csv mode column, else <take>/match.json, else singles."""
+  """Match mode the calls were judged under: the calls.csv mode column.
+
+  A calls.csv without the column predates modes and was judged singles, whatever match.json says now.
+  """
   if "mode" in calls_df.columns:
     modes = set(calls_df["mode"].dropna().astype(str))
     if len(modes) > 1:
@@ -171,7 +174,10 @@ def calls_mode(calls_df, take_dir):
       if mode not in court.MODES:
         raise ValueError(f"calls.csv has bad mode {mode!r}")
       return mode
-  return match_settings.load_mode(take_dir)
+  if match_settings.load_mode(take_dir) != "singles":
+    print("warning: calls.csv has no mode column (judged singles); "
+          "match.json says otherwise, re-run call_lines", flush=True)
+  return "singles"
 
 
 class ReviewError(Exception):
@@ -212,7 +218,12 @@ def make_server(take_dir, calib_dir, labels_path, port, blind):
              "label": label,
              "close": body.get("close", old["close"] if old else False),
              "note": body.get("note", old.get("note", "") if old else ""),
-             "labelled_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "event_hint": ev, "mode": mode}
+             "labelled_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "event_hint": ev}
+      if old is not None and "label" not in body:  # note/close-only edit: the label keeps the mode it was made under
+        if "mode" in old:
+          new["mode"] = old["mode"]
+      else:
+        new["mode"] = mode
       if old is None:
         new.update(blind=bool(blind), first_label=label)
       else:  # carry provenance forward unchanged; legacy labels without it stay unknown

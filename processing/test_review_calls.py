@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -190,6 +192,21 @@ class DoublesServerTest(unittest.TestCase):
                 req(base + "/label", {"event": 2, "label": "OUT"})
                 (s,) = eval_labels.load_labels(str(labels))
                 self.assertEqual(s["mode"], "doubles")
+                # a singles-era label: note/close edits keep its mode, a new label value restamps it
+                old = dict(s, mode="singles")
+                eval_labels.save_labels(str(labels), [old])
+                req(base + "/label", {"event": 2, "note": "alley"})
+                req(base + "/label", {"event": 2, "close": True})
+                (s,) = eval_labels.load_labels(str(labels))
+                self.assertEqual((s["mode"], s["note"], s["close"]), ("singles", "alley", True))
+                req(base + "/label", {"event": 2, "label": "IN"})
+                (s,) = eval_labels.load_labels(str(labels))
+                self.assertEqual(s["mode"], "doubles")
+                # a pre-mode label stays without a mode on a note-only edit
+                eval_labels.save_labels(str(labels), [{k: v for k, v in s.items() if k != "mode"}])
+                req(base + "/label", {"event": 2, "note": "x"})
+                (s,) = eval_labels.load_labels(str(labels))
+                self.assertNotIn("mode", s)
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -223,10 +240,12 @@ class CallsModeTest(unittest.TestCase):
         df = calls_df().assign(mode="doubles")
         self.assertEqual(rc.calls_mode(df, self.d), "doubles")
 
-    def test_legacy_falls_back_to_match_json_then_singles(self):
+    def test_legacy_calls_are_singles_even_if_match_json_says_doubles(self):
         self.assertEqual(rc.calls_mode(calls_df(), self.d), "singles")
         (self.d / "match.json").write_text('{"mode": "doubles"}')
-        self.assertEqual(rc.calls_mode(calls_df(), self.d), "doubles")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(rc.calls_mode(calls_df(), self.d), "singles")
+        self.assertIn("re-run call_lines", out.getvalue())
 
     def test_mixed_or_bad_column_raises(self):
         df = calls_df()

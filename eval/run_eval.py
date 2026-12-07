@@ -77,7 +77,11 @@ def calls_mode(calls_df):
     if "mode" not in calls_df.columns:
         return "singles"
     modes = sorted(set(calls_df["mode"].dropna().astype(str)))
-    return modes[0] if len(modes) == 1 else ("singles" if not modes else "mixed (" + ", ".join(modes) + ")")
+    if not modes:
+        return "singles"
+    if len(modes) == 1 and modes[0] in el.MODES:
+        return modes[0]
+    return "invalid (" + ", ".join(modes) + ")"
 
 
 def score(calls_df, labels, tol=2.0):
@@ -107,7 +111,8 @@ def score(calls_df, labels, tol=2.0):
                for k, f in groups.items()}
     return {
         "mode": mode,
-        "n_mode_mismatch": sum("mode" in l and l["mode"] != mode for l in labels),
+        "n_mode_mismatch": (sum("mode" in l and l["mode"] != mode for l in labels)
+                            if mode in el.MODES else 0),
         "n_calls": len(calls_df),
         "n_labelled": len(labels),
         "n_matched": len(matched),
@@ -130,6 +135,8 @@ def _kn(kn):
 
 def _take_lines(s):
     lines = [f"- mode: {s['mode']}"]
+    if s["mode"].startswith("invalid"):
+        lines.append("- WARNING: calls.csv mode column is mixed or invalid; re-run call_lines")
     if s["n_mode_mismatch"]:
         lines.append(f"- WARNING: {s['n_mode_mismatch']} labels were made under a different mode than "
                      "these calls (re-run call_lines with the right mode, or relabel)")

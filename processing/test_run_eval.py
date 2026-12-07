@@ -181,7 +181,11 @@ class ModeTest(unittest.TestCase):
     def test_mixed_column(self):
         df = calls([(10.0, "near", "IN"), (50.0, "near", "OUT")])
         df["mode"] = ["singles", "doubles"]
-        self.assertEqual(re_.calls_mode(df), "mixed (doubles, singles)")
+        self.assertEqual(re_.calls_mode(df), "invalid (doubles, singles)")
+        s = re_.score(df, [dict(lab(10.0, "IN"), mode="singles")])
+        self.assertEqual(s["n_mode_mismatch"], 0)
+        self.assertIn("mixed or invalid", re_.report("s", {"a": s}))
+        self.assertEqual(re_.calls_mode(df.assign(mode="Doubles")), "invalid (Doubles)")
 
 
 class MainTest(unittest.TestCase):

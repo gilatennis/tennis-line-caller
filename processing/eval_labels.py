@@ -5,7 +5,7 @@ import tempfile
 
 LABELS = ("IN", "OUT", "NOT_BOUNCE", "UNSURE")
 HALVES = ("near", "far")
-MODES = ("singles", "doubles")  # same as court.MODES
+from court import MODES  # noqa: E402
 DEFAULT_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "eval", "bounces.json")
 
