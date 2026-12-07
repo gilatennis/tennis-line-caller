@@ -72,7 +72,16 @@ def _provenance(matched):
     return {"n_revised": rev, "n_visible": vis, "n_unknown": unk}
 
 
+def calls_mode(calls_df):
+    """Match mode the calls were judged under. calls.csv files from before the mode column are singles."""
+    if "mode" not in calls_df.columns:
+        return "singles"
+    modes = sorted(set(calls_df["mode"].dropna().astype(str)))
+    return modes[0] if len(modes) == 1 else ("singles" if not modes else "mixed (" + ", ".join(modes) + ")")
+
+
 def score(calls_df, labels, tol=2.0):
+    mode = calls_mode(calls_df)
     pairs = match(calls_df, labels, tol)
     matched = [(calls_df.iloc[i], l) for i, l in pairs if i is not None and l is not None]
     n_unsure = sum(l["label"] == "UNSURE" for _, l in matched)
@@ -97,6 +106,8 @@ def score(calls_df, labels, tol=2.0):
     by_flag = {k: _precision_acc([(r["call"], l["label"]) for r, l in scored if f(r)])
                for k, f in groups.items()}
     return {
+        "mode": mode,
+        "n_mode_mismatch": sum("mode" in l and l["mode"] != mode for l in labels),
         "n_calls": len(calls_df),
         "n_labelled": len(labels),
         "n_matched": len(matched),
@@ -118,7 +129,11 @@ def _kn(kn):
 
 
 def _take_lines(s):
-    lines = [
+    lines = [f"- mode: {s['mode']}"]
+    if s["n_mode_mismatch"]:
+        lines.append(f"- WARNING: {s['n_mode_mismatch']} labels were made under a different mode than "
+                     "these calls (re-run call_lines with the right mode, or relabel)")
+    lines += [
         f"- calls: {s['n_calls']}, labels: {s['n_labelled']}, matched: {s['n_matched']}, "
         f"unmatched labels: {s['n_unmatched_labels']}, unsure (excluded): {s['n_unsure']}",
         f"- labels revised after reveal: {s['n_revised']}",
@@ -146,6 +161,8 @@ def _merge(scores):
         tot[k] = (0, 0)
     tot["confusion"] = {}
     tot["by_flag"] = {}
+    tot["mode"] = ", ".join(sorted({s["mode"] for s in scores}))
+    tot["n_mode_mismatch"] = sum(s["n_mode_mismatch"] for s in scores)
     for s in scores:
         for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels", "n_unsure") + PROV:
             tot[k] += s[k]

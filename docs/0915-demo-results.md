@@ -113,6 +113,20 @@ $PY processing/tools/call_lines.py 2026-09-15/<take>
 $PY processing/tools/render_demo.py 2026-09-15/<take>                    # ~6 min per take
 ```
 
+### Singles or doubles
+
+In/out is judged against the singles court by default (sidelines at ±4.115 m). For a doubles
+take, put `{"mode": "doubles"}` in `recordings/<session>/<take>/match.json` (sidelines at
+±5.485 m; the baselines are the same), or pass `--mode singles|doubles` to `call_lines.py`, which
+overrides the file. Re-run `call_lines.py` after changing the mode.
+
+- `calls.csv` has a `mode` column. The "suspect hit" check (more than 3 m outside) uses the same court.
+- The review page shows SINGLES or DOUBLES in its header, and every label records the `mode` it
+  was made under.
+- The eval report prints the mode per take, and warns when labels were made under a different
+  mode than the calls they are scored against.
+- All 2026-09-15 takes are singles (`match.json` written for each).
+
 ## How to label and score
 
 Label the calls by hand, then score the system against your labels.

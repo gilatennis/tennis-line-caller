@@ -34,6 +34,7 @@ class BounceCall:
     signed_distance: float
     call: str
     flags: list
+    mode: str = "singles"
 
 
 def group_bounces(bounces, window=4.0):
@@ -123,7 +124,8 @@ def agreement(mov, cams, cals, t, window=5):
     return best
 
 
-def judge(bounces, mov, rallies, cals):
+def judge(bounces, mov, rallies, cals, mode="singles"):
+    court.half_width(mode)  # validate mode up front
     entries = []
     for g in group_bounces(bounces):
         x, z, spread, per = combine(g, cals)
@@ -148,7 +150,7 @@ def judge(bounces, mov, rallies, cals):
             flags.append("rally_start")
         if abs(z) < NEAR_NET_Z:
             flags.append("near_net")
-        sd = court.signed_distance_to_singles(x, z)
+        sd = court.signed_distance(x, z, mode)
         if sd > SUSPECT_OUTSIDE or spread > SUSPECT_SPREAD:
             flags.append("suspect_hit")
         if any("rms_above_target" in cals[c].flags for c in cams):
@@ -160,5 +162,5 @@ def judge(bounces, mov, rallies, cals):
             event=n, rally=rally, t=float(t), half=court.half_of_camera(cams[0]),
             cams=cams, per_cam_xz=per, x=x, z=z, spread=spread,
             agree_min_spread=ms, agree_offset=off, signed_distance=sd,
-            call="IN" if court.is_in(x, z) else "OUT", flags=flags))
+            call="IN" if court.is_in(x, z, mode) else "OUT", flags=flags, mode=mode))
     return calls

@@ -54,12 +54,25 @@ def _key_points():
 KEY_POINTS = _key_points()
 
 
-def is_in(x, z):
-    return abs(x) <= SINGLES_HALF_WIDTH + EPS and abs(z) <= HALF_LENGTH + EPS
+MODES = ("singles", "doubles")
 
 
-def signed_distance_to_singles(x, z):
-    dx = abs(x) - SINGLES_HALF_WIDTH
+def half_width(mode="singles"):
+    """Half-width of the in-play court for a match mode (sideline outer edge)."""
+    if mode == "singles":
+        return SINGLES_HALF_WIDTH
+    if mode == "doubles":
+        return DOUBLES_HALF_WIDTH
+    raise ValueError(f"bad mode {mode!r}, expected one of {MODES}")
+
+
+def is_in(x, z, mode="singles"):
+    return abs(x) <= half_width(mode) + EPS and abs(z) <= HALF_LENGTH + EPS
+
+
+def signed_distance(x, z, mode="singles"):
+    """Distance to the in-play court boundary for the mode: negative inside, positive outside."""
+    dx = abs(x) - half_width(mode)
     dz = abs(z) - HALF_LENGTH
     if dx <= 0 and dz <= 0:
         return max(dx, dz)

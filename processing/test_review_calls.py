@@ -173,6 +173,28 @@ def req(url, data=None):
         return e.code, json.loads(e.read() or b"null")
 
 
+class DoublesServerTest(unittest.TestCase):
+    def test_doubles_calls_shown_and_stored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            take = root / "rec" / "2026-01-01" / "10-00-00"
+            (take / "analysis").mkdir(parents=True)
+            calls_df().assign(mode="doubles").to_csv(take / "analysis" / "calls.csv", index=False)
+            (root / "calib").mkdir()
+            labels = root / "bounces.json"
+            srv = rc.make_server(take, root / "calib", labels, 0, blind=True)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+                self.assertIn(">DOUBLES<", page_html(base))
+                req(base + "/label", {"event": 2, "label": "OUT"})
+                (s,) = eval_labels.load_labels(str(labels))
+                self.assertEqual(s["mode"], "doubles")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+
 class PageTest(unittest.TestCase):
     def test_js_guards(self):
         for snippet in ("const idx=i", "E[idx]=j", "if(i===idx)draw()", "ev.ctrlKey||ev.metaKey||ev.altKey||ev.repeat",
@@ -181,6 +203,38 @@ class PageTest(unittest.TestCase):
                         "enqueue(()=>save({note:v}))", "id=\"hint\""):
             self.assertIn(snippet, rc.PAGE)
         self.assertNotIn("E[i]=j", rc.PAGE)
+
+
+def page_html(base):
+    with urllib.request.urlopen(base + "/") as f:
+        return f.read().decode()
+
+
+class CallsModeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_column_wins(self):
+        (self.d / "match.json").write_text('{"mode": "singles"}')
+        df = calls_df().assign(mode="doubles")
+        self.assertEqual(rc.calls_mode(df, self.d), "doubles")
+
+    def test_legacy_falls_back_to_match_json_then_singles(self):
+        self.assertEqual(rc.calls_mode(calls_df(), self.d), "singles")
+        (self.d / "match.json").write_text('{"mode": "doubles"}')
+        self.assertEqual(rc.calls_mode(calls_df(), self.d), "doubles")
+
+    def test_mixed_or_bad_column_raises(self):
+        df = calls_df()
+        df["mode"] = ["singles", "doubles"]
+        with self.assertRaises(ValueError):
+            rc.calls_mode(df, self.d)
+        with self.assertRaises(ValueError):
+            rc.calls_mode(calls_df().assign(mode="mixed"), self.d)
 
 
 class ServerTest(unittest.TestCase):
@@ -217,6 +271,12 @@ class ServerTest(unittest.TestCase):
         _, ev = req(self.base + "/events")
         self.assertIn("call", ev[0])
         self.assertNotIn("call", ev[1])
+
+    def test_legacy_calls_are_singles_on_page_and_label(self):
+        self.assertIn(">SINGLES<", page_html(self.base))
+        req(self.base + "/label", {"event": 1, "label": "IN"})
+        (s,) = eval_labels.load_labels(str(self.labels))
+        self.assertEqual(s["mode"], "singles")
 
     def test_provenance_first_write_and_carry_forward(self):
         req(self.base + "/label", {"event": 1, "label": "IN"})

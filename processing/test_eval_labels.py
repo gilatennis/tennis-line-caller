@@ -42,6 +42,13 @@ class LabelStoreTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 el.validate(bad)
 
+    def test_validate_mode(self):
+        el.validate(mk(mode="singles"))
+        el.validate(mk(mode="doubles"))
+        for bad in ("mixed", "Doubles", None):
+            with self.assertRaises(ValueError):
+                el.validate(mk(mode=bad))
+
     def test_upsert_tolerance(self):
         base = [mk(frame=100.0)]
         out = el.upsert(base, mk(frame=101.9, label="OUT"))

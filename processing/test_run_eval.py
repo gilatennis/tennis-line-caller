@@ -154,6 +154,36 @@ class ReportTest(unittest.TestCase):
         self.assertIn("not recall", txt)
 
 
+class ModeTest(unittest.TestCase):
+    def test_legacy_calls_are_singles(self):
+        s = re_.score(calls([(10.0, "near", "IN")]), [lab(10.0, "IN")])
+        self.assertEqual((s["mode"], s["n_mode_mismatch"]), ("singles", 0))
+        self.assertIn("- mode: singles", re_.report("s", {"a": s}))
+
+    def test_mismatch_counted_and_warned(self):
+        df = calls([(10.0, "near", "IN"), (50.0, "near", "OUT")]).assign(mode="doubles")
+        labs = [dict(lab(10.0, "IN"), mode="singles"), dict(lab(50.0, "OUT"), mode="doubles"),
+                dict(lab(90.0, "OUT"), mode="singles")]  # unmatched label still counted
+        s = re_.score(df, labs)
+        self.assertEqual((s["mode"], s["n_mode_mismatch"]), ("doubles", 2))
+        txt = re_.report("s", {"a": s})
+        self.assertIn("- mode: doubles", txt)
+        self.assertIn("WARNING: 2 labels were made under a different mode", txt)
+        self.assertNotIn("WARNING", re_.report("s", {"a": re_.score(df, labs[1:2])}))
+
+    def test_total_lists_modes(self):
+        a = re_.score(calls([(10.0, "near", "IN")]), [])
+        b = re_.score(calls([(10.0, "near", "IN")]).assign(mode="doubles"),
+                      [dict(lab(10.0, "IN"), mode="singles")])
+        tot = re_._merge([a, b])
+        self.assertEqual((tot["mode"], tot["n_mode_mismatch"]), ("doubles, singles", 1))
+
+    def test_mixed_column(self):
+        df = calls([(10.0, "near", "IN"), (50.0, "near", "OUT")])
+        df["mode"] = ["singles", "doubles"]
+        self.assertEqual(re_.calls_mode(df), "mixed (doubles, singles)")
+
+
 class MainTest(unittest.TestCase):
     def test_main_writes_out(self):
         import eval_labels as el

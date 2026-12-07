@@ -46,14 +46,31 @@ class TestCallLines(unittest.TestCase):
     def test_run_writes_outputs_with_columns(self):
         s = call_lines.run(self.take, self.calib)
         df = pd.read_csv(self.take / "analysis/calls.csv")
-        self.assertEqual(list(df.columns[:13]), [
+        self.assertEqual(list(df.columns[:14]), [
             "event", "rally", "t", "half", "cams", "x", "z", "spread",
-            "agree_min_spread", "agree_offset", "signed_distance", "call", "flags"])
+            "agree_min_spread", "agree_offset", "signed_distance", "call", "flags", "mode"])
+        self.assertEqual(set(df["mode"]), {"singles"})
+        self.assertEqual(s["mode"], "singles")
         self.assertIn("x_cam0", df.columns)
         self.assertIn("z_cam5", df.columns)
         self.assertGreaterEqual(len(df), 1)
         self.assertEqual(s["n_events"], len(df))
         self.assertTrue((self.take / "analysis/court_map.png").exists())
+
+    def test_mode_from_match_json_and_override(self):
+        (self.take / "match.json").write_text('{"mode": "doubles"}')
+        s = call_lines.run(self.take, self.calib)
+        df = pd.read_csv(self.take / "analysis/calls.csv")
+        self.assertEqual(s["mode"], "doubles")
+        self.assertEqual(set(df["mode"]), {"doubles"})
+        s = call_lines.run(self.take, self.calib, "singles")
+        self.assertEqual(set(pd.read_csv(self.take / "analysis/calls.csv")["mode"]), {"singles"})
+
+    def test_bad_match_json_fails_before_writing(self):
+        (self.take / "match.json").write_text('{"mode": "mixed"}')
+        with self.assertRaises(ValueError):
+            call_lines.run(self.take, self.calib)
+        self.assertFalse((self.take / "analysis/calls.csv").exists())
 
     def test_missing_calibration_camera_skipped(self):
         s = call_lines.run(self.take, self.calib)

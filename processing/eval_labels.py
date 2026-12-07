@@ -5,6 +5,7 @@ import tempfile
 
 LABELS = ("IN", "OUT", "NOT_BOUNCE", "UNSURE")
 HALVES = ("near", "far")
+MODES = ("singles", "doubles")  # same as court.MODES
 DEFAULT_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "eval", "bounces.json")
 
@@ -48,6 +49,8 @@ def validate(label):
     for k in ("first_label", "revealed_label"):
         if k in label and label[k] not in LABELS:
             raise ValueError(f"bad {k} {label[k]!r}")
+    if "mode" in label and label["mode"] not in MODES:
+        raise ValueError(f"bad mode {label['mode']!r}")
 
 
 def find(labels, session, take, half, frame, tol=2.0):

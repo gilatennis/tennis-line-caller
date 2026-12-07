@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "processing"))
 sys.path.insert(0, str(ROOT / "processing" / "tools"))
 import court  # noqa: E402
 import eval_labels  # noqa: E402
+import match_settings  # noqa: E402
 from calibration import court_to_image, load_calibration  # noqa: E402
 from calibrate_court import draw_court_overlay  # noqa: E402
 
@@ -159,6 +160,20 @@ def events_payload(calls_df, take_labels, blind=True):
   return [_event_dict(r, take_labels, blind) for _, r in calls_df.iterrows()]
 
 
+def calls_mode(calls_df, take_dir):
+  """Match mode the calls were judged under: the calls.csv mode column, else <take>/match.json, else singles."""
+  if "mode" in calls_df.columns:
+    modes = set(calls_df["mode"].dropna().astype(str))
+    if len(modes) > 1:
+      raise ValueError(f"calls.csv has mixed modes {sorted(modes)}")
+    if modes:
+      mode = modes.pop()
+      if mode not in court.MODES:
+        raise ValueError(f"calls.csv has bad mode {mode!r}")
+      return mode
+  return match_settings.load_mode(take_dir)
+
+
 class ReviewError(Exception):
   pass
 
@@ -169,6 +184,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind):
   cache = (take_dir / "analysis" / "review_cache").resolve()
   calls = pd.read_csv(take_dir / "analysis" / "calls.csv")
   calls["cams"] = calls["cams"].astype("object")
+  mode = calls_mode(calls, take_dir)
   cals = {}
   for c in range(6):
     p = Path(calib_dir) / f"cam{c}.json"
@@ -176,7 +192,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind):
       cals[c] = load_calibration(p)
   extract(take_dir, calls, cals, cache, verbose=True)
   lock = threading.Lock()
-  page = PAGE.replace("%HALF%", str(HALF)).encode()
+  page = PAGE.replace("%HALF%", str(HALF)).replace("%MODE%", mode.upper()).encode()
 
   def my_labels():
     return [l for l in eval_labels.load_labels(labels_path) if l["session"] == session and l["take"] == take]
@@ -196,7 +212,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind):
              "label": label,
              "close": body.get("close", old["close"] if old else False),
              "note": body.get("note", old.get("note", "") if old else ""),
-             "labelled_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "event_hint": ev}
+             "labelled_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "event_hint": ev, "mode": mode}
       if old is None:
         new.update(blind=bool(blind), first_label=label)
       else:  # carry provenance forward unchanged; legacy labels without it stay unknown
@@ -264,6 +280,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Review calls<
 <style>
 body{background:#111;color:#ddd;font:14px system-ui,sans-serif;margin:0;padding:12px 16px}
 #bar{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}#bar b{color:#fff;font-size:18px}
+#mode{background:#0d47a1;padding:2px 10px;border-radius:4px;letter-spacing:1px}
 .lab{padding:2px 10px;border-radius:4px;font-weight:600}
 .IN{background:#1b5e20}.OUT{background:#b71c1c}.NOT_BOUNCE{background:#555}.UNSURE{background:#8d6e00}.none{background:#222;border:1px solid #444}
 .cam{margin:14px 0;display:flex;gap:12px;align-items:flex-start}.cam .meta{width:50px;flex:none;color:#aaa}
@@ -272,7 +289,7 @@ body{background:#111;color:#ddd;font:14px system-ui,sans-serif;margin:0;padding:
 #help{color:#888;margin-top:10px}input{background:#222;color:#ddd;border:1px solid #444;width:420px;padding:3px}
 #prog{width:300px;height:8px;background:#333;display:inline-block;vertical-align:middle}#prog div{height:8px;background:#4caf50}
 </style></head><body>
-<div id="bar"><b id="title"></b><span id="info"></span><span id="cur" class="lab none">unlabelled</span><span id="closed"></span>
+<div id="bar"><b id="mode" title="court the in/out lines are judged against">%MODE%</b><b id="title"></b><span id="info"></span><span id="cur" class="lab none">unlabelled</span><span id="closed"></span>
 <span><span id="prog"><div></div></span> <span id="count"></span></span></div>
 <div id="said"></div><div id="cams"></div>
 <div>note: <input id="note" placeholder="optional (press Enter to save)"></div>

@@ -88,6 +88,29 @@ class TestLineJudge(unittest.TestCase):
                              MOV_EMPTY, RAL, cals_for(0, 1))
         self.assertEqual(c[0].call, "OUT")
 
+    def test_calls_in_doubles_alley(self):
+        bs = [BX(0, 10, 5.0, 3.0), BX(1, 10, 5.0, 3.0)]
+        c = line_judge.judge(bs, MOV_EMPTY, RAL, cals_for(0, 1))[0]
+        self.assertEqual((c.call, c.mode), ("OUT", "singles"))
+        self.assertAlmostEqual(c.signed_distance, 0.885, places=6)
+        c = line_judge.judge(bs, MOV_EMPTY, RAL, cals_for(0, 1), mode="doubles")[0]
+        self.assertEqual((c.call, c.mode), ("IN", "doubles"))
+        self.assertAlmostEqual(c.signed_distance, -0.485, places=6)
+        c = line_judge.judge([BX(0, 10, 5.6, 3.0), BX(1, 10, 5.6, 3.0)],
+                             MOV_EMPTY, RAL, cals_for(0, 1), mode="doubles")[0]
+        self.assertEqual(c.call, "OUT")
+
+    def test_suspect_hit_uses_mode_court(self):
+        # 7.5 m out: > 3 m outside singles (suspect), < 3 m outside doubles (not)
+        bs = [BX(0, 10, 7.5, 3.0), BX(1, 10, 7.5, 3.0)]
+        self.assertIn("suspect_hit", line_judge.judge(bs, MOV_EMPTY, RAL, cals_for(0, 1))[0].flags)
+        self.assertNotIn("suspect_hit", line_judge.judge(
+            bs, MOV_EMPTY, RAL, cals_for(0, 1), mode="doubles")[0].flags)
+
+    def test_bad_mode_raises(self):
+        with self.assertRaises(ValueError):
+            line_judge.judge([], MOV_EMPTY, RAL, {}, mode="mixed")
+
     def test_flags(self):
         bs = [BX(0, 10, 2.0, 5.0), BX(1, 10, 2.0, 5.0),
               BX(0, 50, 2.0, 1.0)]

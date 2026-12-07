@@ -1,6 +1,9 @@
 """Call IN/OUT for every bounce in a take.
 
-  python call_lines.py <date>/<time>
+  python call_lines.py <date>/<time> [--mode singles|doubles]
+
+The match mode (which sidelines count) comes from <take>/match.json, default
+singles; --mode overrides it.
 
 Reads <take>/analysis/moving.csv + rallies.csv, runs per-camera bounce detection
 (cameras with a calibration only), combines them, and writes
@@ -23,10 +26,11 @@ import court  # noqa: E402
 from bounce_2d import detect_camera_bounces  # noqa: E402
 from calibration import load_calibration, weight_of  # noqa: E402
 from line_judge import judge  # noqa: E402
+import match_settings  # noqa: E402
 
 CAMERAS = range(6)
 BASE_COLS = ["event", "rally", "t", "half", "cams", "x", "z", "spread",
-             "agree_min_spread", "agree_offset", "signed_distance", "call", "flags"]
+             "agree_min_spread", "agree_offset", "signed_distance", "call", "flags", "mode"]
 
 
 def _rows(calls):
@@ -36,7 +40,7 @@ def _rows(calls):
              "cams": " ".join(map(str, c.cams)), "x": c.x, "z": c.z,
              "spread": c.spread, "agree_min_spread": c.agree_min_spread,
              "agree_offset": c.agree_offset, "signed_distance": c.signed_distance,
-             "call": c.call, "flags": " ".join(c.flags)}
+             "call": c.call, "flags": " ".join(c.flags), "mode": c.mode}
         for n in CAMERAS:
             xz = c.per_cam_xz.get(n)
             r[f"x_cam{n}"] = xz[0] if xz else np.nan
@@ -95,7 +99,7 @@ def draw_map(calls, path, summary):
     ax.text(0, -L - 2.2, "far baseline (Z-)", ha="center")
     ax.set_xlabel("X (m)")
     ax.set_ylabel("Z (m)")
-    ax.set_title(f"events={summary['n_events']} IN={summary['n_in']} "
+    ax.set_title(f"{summary['mode']}  events={summary['n_events']} IN={summary['n_in']} "
                  f"OUT={summary['n_out']} suspect={summary['n_suspect_hit']}\n"
                  f"median spread near={_fmt(summary['median_spread_near'])} "
                  f"far={_fmt(summary['median_spread_far'])}")
@@ -103,8 +107,9 @@ def draw_map(calls, path, summary):
     plt.close(fig)
 
 
-def run(take_dir, calib_dir):
+def run(take_dir, calib_dir, mode=None):
     take_dir, calib_dir = Path(take_dir), Path(calib_dir)
+    mode = match_settings.load_mode(take_dir, mode)
     ana = take_dir / "analysis"
     mov = pd.read_csv(ana / "moving.csv")
     rallies = pd.read_csv(ana / "rallies.csv")
@@ -118,13 +123,14 @@ def run(take_dir, calib_dir):
         cals[cam] = load_calibration(p)
         bounces += detect_camera_bounces(mov, rallies, cam)
 
-    calls = judge(bounces, mov, rallies, cals)
+    calls = judge(bounces, mov, rallies, cals, mode)
     _rows(calls).to_csv(ana / "calls.csv", index=False)
 
     real = [c for c in calls if "suspect_hit" not in c.flags]
     n = len(calls)
     medians = half_spread_medians(calls)
     summary = {
+        "mode": mode,
         "n_events": n,
         "n_in": sum(c.call == "IN" for c in real),
         "n_out": sum(c.call == "OUT" for c in real),
@@ -145,9 +151,11 @@ def run(take_dir, calib_dir):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("take", help="<date>/<time> under recordings/")
+    ap.add_argument("--mode", choices=court.MODES,
+                    help="override <take>/match.json (default: file, else singles)")
     a = ap.parse_args()
     s = run(ROOT / "recordings" / a.take,
-            ROOT / "calibration" / a.take.split("/")[0])
+            ROOT / "calibration" / a.take.split("/")[0], a.mode)
     for k, v in s.items():
         print(f"{k}: {v}")
 
