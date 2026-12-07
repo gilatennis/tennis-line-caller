@@ -23,9 +23,13 @@ Last updated: 2026-12-03 (rev 2: synced with MacBook work through `b75051c`)
 | Recordings | ✅ 10 sessions, 9.7 GB | Only 2026-09-15 is synchronized (7 takes, 30fps) |
 | v3 dataset | 🟡 29,607 frames extracted, unlabeled | Needs sampling + labeling |
 | Camera calibration (intrinsics/extrinsics) | ❌ | **Blocks 3D entirely** |
+| Court calibration (2D: homography + lens terms, 09-15) | ✅ all 6 cams < 2.4 px RMS (`calibration/2026-09-15/`) | Ground plane only; no K/R/t for 3D |
 | Triangulation / 3D tracking | ❌ | Goals 1 + 2 |
-| Bounce detection, in/out decision | ❌ | Goal 3 |
+| Bounce detection, in/out decision | 🟡 2D demo on 09-15 (`docs/0915-demo-results.md`): per-camera Kalman bounces → court → IN/OUT, held-out takes run | Accuracy unmeasured (no labels); 30–37% single-camera; racket hits leak; near/far alignment unverified |
 | Evaluation harness / ground truth | ❌ | Can't measure goal 3 |
+
+**Update 2026-12-07:** a rough end-to-end 2D line-calling demo now runs on 09-15
+(see `docs/0915-demo-results.md`); the next step is a review page to get a first accuracy number.
 
 **Summary:** capture, sync, and 2D perception are in place. Calibration,
 triangulation, bounce, and line decisions are still missing, and that is

@@ -1,0 +1,109 @@
+# 2026-09-15 line-calling demo — results
+
+Date: 2026-12-07 · Branch `feat/0915-demo` · Spec: `docs/superpowers/specs/2026-12-06-0915-pipeline-demo-design.md`
+
+The whole chain runs end to end on footage we already had, with no hand labels in the loop:
+
+> video → ball detections (`moving.csv`) → 2D Kalman bounces per camera → court position through
+> per-camera calibration → combined per court half → IN/OUT (singles court, lines are IN)
+
+**Accuracy is unmeasured.** No labels exist yet. The numbers below are counts and self-consistency
+signals (cross-camera spread), not correctness.
+
+## Per take
+
+10-58-29 is the tuning take. 11-05-57 and 11-18-43 were run **held out**, with every threshold frozen.
+
+| Take | Events | IN | OUT | Suspect hits | Single-camera | Median spread near | Median spread far |
+|---|---|---|---|---|---|---|---|
+| 10-58-29 (tuning) | 272 | 186 | 18 | 68 | 37% | 0.54 m | 0.50 m |
+| 11-05-57 (held out) | 340 | 226 | 32 | 82 | 36% | 0.59 m | 0.60 m |
+| 11-18-43 (held out) | 196 | 124 | 22 | 50 | 30% | 0.52 m | 0.74 m |
+
+- IN and OUT exclude suspect hits, which are counted separately. A suspect hit is a candidate that
+  projects more than 3 m outside the singles court or whose cameras disagree by more than 3 m.
+  Most of these are racket hits or balls in the air.
+- The spread medians use multi-camera events only, grouped by camera half.
+- The held-out takes look like the tuning take: spread is 0.5–0.75 m and about a third of events
+  are single-camera. The far half of 11-18-43 is the worst case at 0.74 m, consistent with the cam4
+  drift noted below.
+
+## Calibration (fitted on 10-58-29, reused for all takes)
+
+| Cam | Lens model | RMS (px) | Weight |
+|---|---|---|---|
+| 0 (135°, baseline near) | k1 + k2 + centre | 0.92 | 1.0 |
+| 1 | k1 | 2.33 | 1.0 |
+| 2 | k1 | 1.04 | 1.0 |
+| 3 (90°) | k1 | 0.62 | 1.0 |
+| 4 (135°) | k1 | 0.87 | 1.0 |
+| 5 (135°, baseline far) | k1 + k2 + centre | 0.77 | 1.0 |
+
+- Every camera is under the 5 px target, so none was flagged or down-weighted.
+- With k1 alone, cams 0 and 5 reached 2.9 and 3.8 px, and their overlay lines visibly missed the
+  white lines (the user noticed this). The fit now always tries the extra terms (k2 and the
+  distortion centre). It keeps them only if they at least halve the RMS and the centre stays within
+  10% of the image width of the image centre. Cams 2–4 passed only when the centre ran off the
+  image (overfitting), so they stay k1-only. Cam1 improves to just 1.61 px, so it also stays k1-only.
+- Checked with `--check` overlays on 11-05-57 and 11-18-43: the lines sit on the court for every
+  camera, so the cameras did not move. Frame 0 of cam2 in 11-18-43 is black in the video itself;
+  the overlay on frame 100 fits.
+
+## Frozen thresholds (set on 10-58-29 only)
+
+- **2D bounce detection** (`processing/bounce_2d.py`):
+  - MEAS_SIGMA=2, ACC_SIGMA_U=3, ACC_SIGMA_V=6, GATE_CHI2=16, MAX_GAP=3, MIN_TRACK=5;
+  - VY_MIN=1.5, NIS_BREAK=9, FIT_POINTS=6, INIT_VEL_SIGMA=40, JOIN_RADIUS=60;
+  - bounce hypothesis ρ ∈ {0.4, 0.6, 0.8}.
+- **Combining and calling** (`processing/line_judge.py`):
+  - grouping window: 4 frames, within one half only;
+  - combined position: weighted median;
+  - near_net: |z| < 2 m;
+  - suspect_hit: more than 3 m out, or spread > 3 m.
+- **Calibration:** target 5 px; stage 2 kept when it at least halves the RMS, with a centre shift
+  of at most 0.1 × image width.
+
+## Known issues and limits
+
+- **Near/far alignment is unverified.** No bounce is seen by both halves, so each half is its own
+  time base. Halves are never combined, and the demo shows them on one frame timeline only for
+  display.
+- **Cam4 drifts 1–2 frames late** during 11-05-57 and 11-18-43. This is not corrected; it probably
+  widens the far-half spread in 11-18-43.
+- **2D timing limit:** at 30 fps one frame is about 0.5 m of travel for a fast ball. `coarse_timing`
+  marks bounces that could not be refined to sub-frame time.
+- **Single-camera events (30–37%)** have no cross-check. On the tuning take most are far-half and
+  cam4-only (48 of 101). On the held-out takes they split about evenly between the halves; cam5
+  rarely registers a bounce at all.
+- **Racket hits** still reach the output. Those that project far out are flagged `suspect_hit` and
+  shown hollow; any that land inside the court look like bounces.
+- **Deferred for the final review:**
+  - Agreement takes the minimum over camera pairs, which is optimistic with three cameras.
+  - An event's `t` is the earliest in its group, including cameras that did not contribute.
+
+## Outputs (gitignored, per take in `recordings/2026-09-15/<take>/analysis/`)
+
+- `calls.csv`: one row per event, with per-camera x/z, combined x/z, spread, agreement, signed
+  distance, call and flags.
+- `court_map.png`: top-down map, X+ on the left (as seen from behind the near baseline). Hollow
+  markers are suspect.
+- `demo.mp4`: 1740×540 video, six camera tiles plus a live map. Markers appear only on cameras that
+  saw the bounce.
+- `overlay_cam<N>.png`: calibration check per take.
+
+Calibration: `calibration/2026-09-15/cam<N>.json` (committed).
+
+## Reproduce
+
+```bash
+PY=~/.pyenv/versions/tennis-analysis-env/bin/python
+$PY processing/tools/calibrate_court.py 2026-09-15/10-58-29 --fit-only   # refit from saved clicks
+$PY processing/tools/calibrate_court.py 2026-09-15/<take> --check
+$PY processing/tools/call_lines.py 2026-09-15/<take>
+$PY processing/tools/render_demo.py 2026-09-15/<take>                    # ~6 min per take
+```
+
+## Next
+
+To get a first accuracy number, turn `label_bounces.py` into a review page over `calls.csv`
+(confirm or correct each call), starting with the held-out takes (spec §6).
