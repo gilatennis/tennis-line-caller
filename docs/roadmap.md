@@ -26,7 +26,7 @@ Last updated: 2026-12-03 (rev 2: synced with MacBook work through `b75051c`)
 | Court calibration (2D: homography + lens terms, 09-15) | ✅ all 6 cams < 2.4 px RMS (`calibration/2026-09-15/`) | Ground plane only; no K/R/t for 3D |
 | Triangulation / 3D tracking | ❌ | Goals 1 + 2 |
 | Bounce detection, in/out decision | 🟡 2D demo on 09-15 (`docs/0915-demo-results.md`): per-camera Kalman bounces → court → IN/OUT, held-out takes run | Accuracy unmeasured (no labels); 30–37% single-camera; racket hits leak; near/far alignment unverified |
-| Evaluation harness / ground truth | ❌ | Can't measure goal 3 |
+| Evaluation harness / ground truth | 🟡 | Review page (`review_calls.py`) and scorer (`eval/run_eval.py`) prototyped on 2026-09-15. No labels yet |
 
 **Update 2026-12-07:** a rough end-to-end 2D line-calling demo now runs on 09-15
 (see `docs/0915-demo-results.md`); the next step is a review page to get a first accuracy number.

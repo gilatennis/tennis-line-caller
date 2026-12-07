@@ -113,7 +113,30 @@ $PY processing/tools/call_lines.py 2026-09-15/<take>
 $PY processing/tools/render_demo.py 2026-09-15/<take>                    # ~6 min per take
 ```
 
-## Next
+## How to label and score
 
-To get a first accuracy number, turn `label_bounces.py` into a review page over `calls.csv`
-(confirm or correct each call), starting with the held-out takes (spec §6).
+Label the calls by hand, then score the system against your labels.
+
+1. Build the image cache for a take (one-off, about 2 min per take):
+   `python processing/tools/review_calls.py 2026-09-15/<take> --extract-only`
+2. Start the review page and open http://localhost:8092:
+   `python processing/tools/review_calls.py 2026-09-15/<take>`
+3. For each bounce, look at the strips (11 frames around the bounce from every camera on that half)
+   and press a key:
+   - `I` = IN, `O` = OUT, `N` = not a bounce, `U` = unsure;
+   - `C` toggles "close call" (once the event has a label);
+   - the arrow keys step through events, and Space jumps to the next unlabelled one.
+
+   The page is blind by default. It hides the system's call until you have labelled the event.
+   Pass `--show-call` to see it from the start.
+4. Labels are saved after every key press to `eval/bounces.json`, which is committed.
+   Labelling an event again replaces its label.
+5. Score: `python eval/run_eval.py --session 2026-09-15 --out eval/report.md`.
+   - The report gives precision, IN/OUT accuracy (all, close, clear), a confusion table, and a
+     breakdown by flag (suspect_hit, single_camera, multi_camera).
+   - Each rate is shown as k/n. A rate with nothing to count prints `n/a`.
+   - A label matches a call when both are in the same take and half and within 2 frames.
+   - UNSURE labels and labels that match no call are counted, never dropped.
+
+Start with the held-out takes 11-05-57 and 11-18-43 (spec §6). The thresholds were set on 10-58-29,
+so its score is optimistic.
