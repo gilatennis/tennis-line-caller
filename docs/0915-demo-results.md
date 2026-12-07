@@ -43,8 +43,10 @@ signals (cross-camera spread), not correctness.
 - With k1 alone, cams 0 and 5 reached 2.9 and 3.8 px, and their overlay lines visibly missed the
   white lines (the user noticed this). The fit now always tries the extra terms (k2 and the
   distortion centre). It keeps them only if they at least halve the RMS and the centre stays within
-  10% of the image width of the image centre. Cams 2–4 passed only when the centre ran off the
-  image (overfitting), so they stay k1-only. Cam1 improves to just 1.61 px, so it also stays k1-only.
+  10% of the image width of the image centre. For cams 1–4 the extra terms do not halve the RMS
+  (cam1 2.33 → 1.61 px; cams 2–4 gain at most 0.2 px, and for cams 2 and 4 the centre also runs off
+  the image), so they stay k1-only. RMS is measured on the clicks the fit used; there are no
+  held-out points.
 - Checked with `--check` overlays on 11-05-57 and 11-18-43: the lines sit on the court for every
   camera, so the cameras did not move. Frame 0 of cam2 in 11-18-43 is black in the video itself;
   the overlay on frame 100 fits.
@@ -72,23 +74,25 @@ signals (cross-camera spread), not correctness.
   widens the far-half spread in 11-18-43.
 - **2D timing limit:** at 30 fps one frame is about 0.5 m of travel for a fast ball. `coarse_timing`
   marks bounces that could not be refined to sub-frame time.
-- **Single-camera events (30–37%)** have no cross-check. On the tuning take most are far-half and
-  cam4-only (48 of 101). On the held-out takes they split about evenly between the halves; cam5
+- **Single-camera events (30–37%)** have no cross-check. On the tuning take 64 of 101 are far-half,
+  48 of them cam4-only. On the held-out takes they split about evenly between the halves; cam5
   rarely registers a bounce at all.
 - **Racket hits** still reach the output. Those that project far out are flagged `suspect_hit` and
   shown hollow; any that land inside the court look like bounces.
-- **Deferred for the final review:**
-  - Agreement takes the minimum over camera pairs, which is optimistic with three cameras.
-  - An event's `t` is the earliest in its group, including cameras that did not contribute.
+- **Agreement measure:** `agree_min_spread` now requires a detection from every contributing camera
+  in the same frame, picks one detection per camera to minimise the largest pairwise distance, and
+  takes the minimum over the ±5 frame window, so a third camera that disagrees can no longer be
+  hidden by two that agree. An event's `t` is the median over contributing cameras.
 
 ## Outputs (gitignored, per take in `recordings/2026-09-15/<take>/analysis/`)
 
 - `calls.csv`: one row per event, with per-camera x/z, combined x/z, spread, agreement, signed
   distance, call and flags.
 - `court_map.png`: top-down map, X+ on the left (as seen from behind the near baseline). Hollow
-  markers are suspect.
+  markers are suspect, squares are single-camera events (no cross-check), grey spokes go to the
+  per-camera positions; a legend is drawn on the map.
 - `demo.mp4`: 1740×540 video, six camera tiles plus a live map. Markers appear only on cameras that
-  saw the bounce.
+  saw the bounce. Single-camera events are squares on the map panel.
 - `overlay_cam<N>.png`: calibration check per take.
 
 Calibration: `calibration/2026-09-15/cam<N>.json` (committed).
