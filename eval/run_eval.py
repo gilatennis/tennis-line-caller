@@ -1,0 +1,186 @@
+"""Score a take's analysis/calls.csv against human labels (eval/bounces.json).
+
+Labels grade the pipeline; they never tune it.
+"""
+import argparse
+import os
+import sys
+
+import pandas as pd
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "processing"))
+import eval_labels as el  # noqa: E402
+
+TARGET = 0.70
+
+
+def _flags(row):
+    f = row.get("flags", "")
+    return set(f.split()) if isinstance(f, str) else set()
+
+
+def match(calls_df, labels, tol=2.0):
+    """Greedy nearest-first one-to-one match within the same half.
+
+    Returns (calls row index | None, label | None) pairs, unmatched on both sides included.
+    """
+    cands = []
+    for i, (t, half) in enumerate(zip(calls_df["t"], calls_df["half"])):
+        for j, l in enumerate(labels):
+            d = abs(float(t) - l["frame"])
+            if l["half"] == half and d <= tol:
+                cands.append((d, i, j))
+    cands.sort()
+    used_i, used_j, pairs = set(), set(), []
+    for d, i, j in cands:
+        if i in used_i or j in used_j:
+            continue
+        used_i.add(i)
+        used_j.add(j)
+        pairs.append((i, labels[j]))
+    pairs += [(i, None) for i in range(len(calls_df)) if i not in used_i]
+    pairs += [(None, l) for j, l in enumerate(labels) if j not in used_j]
+    return pairs
+
+
+def _precision_acc(items):
+    """items: list of (call, label). Returns {"precision": (k, n), "acc": (k, n)}."""
+    det = [(c, l) for c, l in items if l in ("IN", "OUT", "NOT_BOUNCE")]
+    ino = [(c, l) for c, l in items if l in ("IN", "OUT")]
+    return {"precision": (len(ino), len(det)),
+            "acc": (sum(c == l for c, l in ino), len(ino))}
+
+
+def score(calls_df, labels, tol=2.0):
+    pairs = match(calls_df, labels, tol)
+    matched = [(calls_df.iloc[i], l) for i, l in pairs if i is not None and l is not None]
+    n_unsure = sum(l["label"] == "UNSURE" for _, l in matched)
+    scored = [(r, l) for r, l in matched if l["label"] != "UNSURE"]
+
+    confusion = {}
+    for r, l in scored:
+        row = confusion.setdefault(r["call"], {})
+        row[l["label"]] = row.get(l["label"], 0) + 1
+
+    def acc(sel):
+        s = [(r["call"], l["label"]) for r, l in scored
+             if l["label"] in ("IN", "OUT") and sel(l)]
+        return (sum(c == x for c, x in s), len(s))
+
+    groups = {
+        "suspect_hit": lambda r: "suspect_hit" in _flags(r),
+        "not_suspect": lambda r: "suspect_hit" not in _flags(r),
+        "single_camera": lambda r: "single_camera" in _flags(r),
+        "multi_camera": lambda r: "single_camera" not in _flags(r),
+    }
+    by_flag = {k: _precision_acc([(r["call"], l["label"]) for r, l in scored if f(r)])
+               for k, f in groups.items()}
+    return {
+        "n_calls": len(calls_df),
+        "n_labelled": len(labels),
+        "n_matched": len(matched),
+        "n_unmatched_labels": sum(i is None for i, _ in pairs),
+        "n_unsure": n_unsure,
+        "precision": _precision_acc([(r["call"], l["label"]) for r, l in scored])["precision"],
+        "acc_all": acc(lambda l: True),
+        "acc_close": acc(lambda l: l["close"]),
+        "acc_clear": acc(lambda l: not l["close"]),
+        "confusion": confusion,
+        "by_flag": by_flag,
+    }
+
+
+def _kn(kn):
+    k, n = kn
+    return f"{k}/{n} ({100 * k / n:.0f}%)" if n else "n/a"
+
+
+def _take_lines(s):
+    lines = [
+        f"- calls: {s['n_calls']}, labels: {s['n_labelled']}, matched: {s['n_matched']}, "
+        f"unmatched labels: {s['n_unmatched_labels']}, unsure (excluded): {s['n_unsure']}",
+        f"- detection precision: {_kn(s['precision'])}",
+        f"- call accuracy, all: {_kn(s['acc_all'])}; close: {_kn(s['acc_close'])}; "
+        f"clear: {_kn(s['acc_clear'])}",
+    ]
+    lines += ["", "| system call \\ label | IN | OUT | NOT_BOUNCE |", "|---|---|---|---|"]
+    for c in ("IN", "OUT"):
+        row = s["confusion"].get(c, {})
+        lines.append(f"| {c} | " + " | ".join(str(row.get(x, 0)) for x in
+                                              ("IN", "OUT", "NOT_BOUNCE")) + " |")
+    lines += ["", "| subset | precision | accuracy |", "|---|---|---|"]
+    for k, v in s["by_flag"].items():
+        lines.append(f"| {k} | {_kn(v['precision'])} | {_kn(v['acc'])} |")
+    return lines
+
+
+def _merge(scores):
+    tot = {k: 0 for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels",
+                          "n_unsure")}
+    for k in ("precision", "acc_all", "acc_close", "acc_clear"):
+        tot[k] = (0, 0)
+    tot["confusion"] = {}
+    tot["by_flag"] = {}
+    for s in scores:
+        for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels", "n_unsure"):
+            tot[k] += s[k]
+        for k in ("precision", "acc_all", "acc_close", "acc_clear"):
+            tot[k] = (tot[k][0] + s[k][0], tot[k][1] + s[k][1])
+        for c, row in s["confusion"].items():
+            d = tot["confusion"].setdefault(c, {})
+            for x, n in row.items():
+                d[x] = d.get(x, 0) + n
+        for g, v in s["by_flag"].items():
+            t = tot["by_flag"].setdefault(g, {"precision": (0, 0), "acc": (0, 0)})
+            for m in ("precision", "acc"):
+                t[m] = (t[m][0] + v[m][0], t[m][1] + v[m][1])
+    return tot
+
+
+def report(session, per_take):
+    lines = [f"# Eval report: {session}", "",
+             f"Roadmap target: {TARGET:.0%} (70%) call accuracy.", ""]
+    present = [s for s in per_take.values() if s is not None]
+    for take, s in per_take.items():
+        lines += [f"## {take}", ""]
+        lines += _take_lines(s) if s is not None else ["- calls.csv missing, take skipped"]
+        lines.append("")
+    if present:
+        lines += ["## Total", ""] + _take_lines(_merge(present)) + [""]
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--labels", default=el.DEFAULT_PATH)
+    ap.add_argument("--session", default="2026-09-15")
+    ap.add_argument("--takes", nargs="*")
+    ap.add_argument("--out")
+    ap.add_argument("--root", default=ROOT, help=argparse.SUPPRESS)
+    a = ap.parse_args(argv)
+
+    labels = [l for l in el.load_labels(a.labels) if l["session"] == a.session]
+    sdir = os.path.join(a.root, "recordings", a.session)
+    takes = a.takes
+    if not takes:
+        takes = sorted(set(l["take"] for l in labels))
+    per_take = {}
+    for take in takes:
+        path = os.path.join(sdir, take, "analysis", "calls.csv")
+        if not os.path.exists(path):
+            per_take[take] = None
+            continue
+        tl = [l for l in labels if l["take"] == take]
+        per_take[take] = score(pd.read_csv(path), tl)
+    txt = report(a.session, per_take)
+    print(txt)
+    if a.out:
+        os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+        with open(a.out, "w") as f:
+            f.write(txt)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
