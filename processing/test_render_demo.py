@@ -58,6 +58,23 @@ class TestRenderDemo(unittest.TestCase):
         ev = render_demo._events(self.take, cals)
         self.assertTrue(all(0 not in e["pts"] for e in ev))
 
+    def test_single_camera_flag_reaches_events_and_marker_differs(self):
+        import pandas as pd
+        ev = render_demo._events(self.take, {})
+        df = pd.read_csv(self.take / "analysis/calls.csv")
+        self.assertEqual([e["single"] for e in ev],
+                         [isinstance(f, str) and "single_camera" in f.split()
+                          for f in df["flags"]])
+        mp = render_demo.MapPanel()
+        a, b = mp.base.copy(), mp.base.copy()
+        mp.add(a, 0.0, 5.0, "IN", False)
+        mp.add(b, 0.0, 5.0, "IN", False, single=True)
+        self.assertFalse((a == b).all())
+        # square marker fills the corner of its bounding box, a circle does not
+        cx, cy = mp._p(0.0, 5.0)
+        self.assertTrue((b[cy - 4, cx - 4] != mp.base[cy - 4, cx - 4]).any())
+        self.assertTrue((a[cy - 4, cx - 4] == mp.base[cy - 4, cx - 4]).all())
+
     def test_map_spoke_pixels(self):
         mp = render_demo.MapPanel()
         a, b = mp.base.copy(), mp.base.copy()

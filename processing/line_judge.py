@@ -112,11 +112,12 @@ def agreement(mov, cams, cals, t, window=5):
             xz = xz[np.all(np.isfinite(xz), axis=1)]
             if len(xz):
                 pts[c] = xz
-        if len(pts) < 2:
-            continue
-        s = min(float(np.linalg.norm(p - q))
-                for a, b in itertools.combinations(pts, 2)
-                for p in pts[a] for q in pts[b])
+        if len(pts) < len(cams) or len(pts) < 2:
+            continue  # every contributing camera must have a detection
+        # one detection per camera, chosen to minimise the largest pairwise gap
+        s = min(max(float(np.linalg.norm(p - q))
+                    for p, q in itertools.combinations(choice, 2))
+                for choice in itertools.product(*(pts[c] for c in cams)))
         if math.isnan(best[0]) or s < best[0]:
             best = (s, f - t)
     return best
@@ -128,7 +129,7 @@ def judge(bounces, mov, rallies, cals):
         x, z, spread, per = combine(g, cals)
         if not per:
             continue
-        entries.append((min(b.t for b in g), g, x, z, spread, per))
+        entries.append((float(np.median([b.t for b in g if b.camera_id in per])), g, x, z, spread, per))
     entries.sort(key=lambda e: e[0])
 
     calls, seen_rallies = [], set()

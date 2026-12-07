@@ -13,6 +13,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
@@ -76,7 +77,17 @@ def draw_map(calls, path, summary):
         suspect = "suspect_hit" in c.flags
         col = "green" if c.call == "IN" else "red"
         ax.scatter([c.x], [c.z], s=25, zorder=2,
+                   marker="s" if "single_camera" in c.flags else "o",
                    facecolors="none" if suspect else col, edgecolors=col)
+    handles = [
+        Line2D([], [], marker="o", ls="", color="green", label="IN (multi-camera)"),
+        Line2D([], [], marker="o", ls="", color="red", label="OUT (multi-camera)"),
+        Line2D([], [], marker="o", ls="", mfc="none", color="dimgray", label="suspect hit (hollow)"),
+        Line2D([], [], marker="s", ls="", color="dimgray", label="single camera, no cross-check"),
+        Line2D([], [], color="lightgrey", lw=1.5, label="grey spokes = per-camera positions"),
+    ]
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.07),
+              fontsize=8, frameon=False)
     ax.set_xlim(D + 2, -D - 2)  # X+ on the left, as seen from behind the near baseline
     ax.set_ylim(L + 3, -L - 3)  # Z+ (near) at bottom
     ax.set_aspect("equal")

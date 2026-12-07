@@ -59,17 +59,26 @@ class MapPanel:
         cv2.line(self.base, self._p(-D, 0), self._p(D, 0), (110, 110, 110), 3)
         cv2.putText(self.base, "far (Z-)", (4, self.PAD_TOP + 8), FONT, 0.35, (0, 0, 0), 1)
         cv2.putText(self.base, "near (Z+)", (4, MAP_H - 36), FONT, 0.35, (0, 0, 0), 1)
+        cv2.putText(self.base, "circle=multi-cam  square=single cam", (4, MAP_H - 54),
+                    FONT, 0.33, (0, 0, 0), 1)
+        cv2.putText(self.base, "hollow=suspect  grey=per-cam spokes", (4, MAP_H - 44),
+                    FONT, 0.33, (0, 0, 0), 1)
         cv2.putText(self.base, "near/far halves use", (4, MAP_H - 18), FONT, 0.38, (0, 0, 0), 1)
         cv2.putText(self.base, "separate clocks", (4, MAP_H - 5), FONT, 0.38, (0, 0, 0), 1)
 
     def _p(self, x, z):
         return int(round(self.cx - x * self.SC)), int(round(self.cy + z * self.SC))  # X+ left (cam0 view)
 
-    def add(self, canvas, x, z, call, suspect, spokes=()):
+    def add(self, canvas, x, z, call, suspect, spokes=(), single=False):
         for sx, sz in spokes:
             cv2.line(canvas, self._p(x, z), self._p(sx, sz), (190, 190, 190), 1, cv2.LINE_AA)
         col = GREEN if call == "IN" else RED
-        cv2.circle(canvas, self._p(x, z), 4, col, 1 if suspect else -1, cv2.LINE_AA)
+        if single:  # no cross-check: square marker instead of circle
+            px_, py_ = self._p(x, z)
+            cv2.rectangle(canvas, (px_ - 4, py_ - 4), (px_ + 4, py_ + 4), col,
+                          1 if suspect else -1)
+        else:
+            cv2.circle(canvas, self._p(x, z), 4, col, 1 if suspect else -1, cv2.LINE_AA)
 
     def header(self, canvas, frame):
         cv2.putText(canvas, f"frame {frame}", (6, 16), FONT, 0.5, (0, 0, 0), 1, cv2.LINE_AA)
@@ -99,7 +108,8 @@ def _events(take, cals):
                     pts[cam] = uv * SCALE
         flags = d["flags"].split() if isinstance(d["flags"], str) else []
         out.append({"f": int(round(t)), "call": d["call"], "x": d["x"], "z": d["z"],
-                    "suspect": "suspect_hit" in flags, "pts": pts,
+                    "suspect": "suspect_hit" in flags,
+                    "single": "single_camera" in flags, "pts": pts,
                     "spokes": list(cam_xz.values())})
     return out
 
@@ -128,7 +138,7 @@ def render(take_dir, calib_dir, out, start=0, end=None):
     canvas = mp.base.copy()
     for e in events:
         if e["f"] < start:
-            mp.add(canvas, e["x"], e["z"], e["call"], e["suspect"], e["spokes"])
+            mp.add(canvas, e["x"], e["z"], e["call"], e["suspect"], e["spokes"], e["single"])
     pending = sorted((e for e in events if e["f"] >= start), key=lambda e: e["f"])
 
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -138,7 +148,7 @@ def render(take_dir, calib_dir, out, start=0, end=None):
         for f in range(start, end):
             while pending and pending[0]["f"] <= f:
                 e = pending.pop(0)
-                mp.add(canvas, e["x"], e["z"], e["call"], e["suspect"], e["spokes"])
+                mp.add(canvas, e["x"], e["z"], e["call"], e["suspect"], e["spokes"], e["single"])
             frame = np.zeros((OUT_H, OUT_W, 3), np.uint8)
             for cam in range(6):
                 tile = np.zeros((TILE_H, TILE_W, 3), np.uint8)

@@ -135,6 +135,48 @@ class TestLineJudge(unittest.TestCase):
         s, off = line_judge.agreement(MOV_EMPTY, [0, 1], cals_for(0, 1), 50.0)
         self.assertTrue(math.isnan(s) and math.isnan(off))
 
+    def _mov(self, per_frame):
+        rows = []
+        for f, dets in per_frame.items():
+            for cam, (x, z) in dets:
+                u, v = px(x, z)
+                rows.append((cam, f, "ball", u, v, 1.0, 1))
+        return pd.DataFrame(rows, columns=MOV_EMPTY.columns)
+
+    def test_agreement_three_cameras_third_disagrees(self):
+        mov = self._mov({50: [(0, (0.0, 5.0)), (1, (0.0, 5.0)), (2, (2.0, 5.0))]})
+        s, off = line_judge.agreement(mov, [0, 1, 2], cals_for(0, 1, 2), 50.0)
+        self.assertAlmostEqual(s, 2.0, places=3)
+        self.assertAlmostEqual(off, 0.0)
+
+    def test_agreement_requires_all_cameras_in_frame(self):
+        # frame 50 has only cams 0,1 (agree); frame 52 has all three (2 m off)
+        mov = self._mov({50: [(0, (0.0, 5.0)), (1, (0.0, 5.0))],
+                         52: [(0, (0.0, 5.0)), (1, (0.0, 5.0)), (2, (2.0, 5.0))]})
+        s, off = line_judge.agreement(mov, [0, 1, 2], cals_for(0, 1, 2), 50.0)
+        self.assertAlmostEqual(s, 2.0, places=3)
+        self.assertAlmostEqual(off, 2.0)
+
+    def test_agreement_stray_detection_cannot_hide_a_camera(self):
+        # cam0 has a stray detection on top of cam1, but cam2 is still 2 m away
+        # from every choice: the max over cameras must include cam2.
+        mov = self._mov({50: [(0, (0.0, 5.0)), (0, (2.0, 5.0)),
+                              (1, (0.0, 5.0)), (2, (2.0, 5.0))]})
+        s, _ = line_judge.agreement(mov, [0, 1, 2], cals_for(0, 1, 2), 50.0)
+        self.assertAlmostEqual(s, 2.0, places=3)
+        # a stray that makes a perfect choice available legitimately lowers it
+        mov = self._mov({50: [(0, (1.0, 5.0)), (0, (2.0, 5.0)),
+                              (1, (2.0, 5.0)), (2, (2.0, 5.0))]})
+        s, _ = line_judge.agreement(mov, [0, 1, 2], cals_for(0, 1, 2), 50.0)
+        self.assertAlmostEqual(s, 0.0, places=3)
+
+    def test_event_time_is_median_of_contributing_cameras(self):
+        cals = cals_for(0, 1)  # cam 2 uncalibrated -> does not contribute
+        bs = [BX(0, 10, 2, 5), BX(1, 12, 2, 5), BX(2, 6, 2, 5)]
+        c = line_judge.judge(bs, MOV_EMPTY, RAL, cals)[0]
+        self.assertEqual(c.cams, [0, 1])
+        self.assertAlmostEqual(c.t, 11.0)
+
 
 if __name__ == "__main__":
     unittest.main()
