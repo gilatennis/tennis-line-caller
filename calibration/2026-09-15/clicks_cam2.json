@@ -1,0 +1,247 @@
+{
+  "frame": 0,
+  "points": [
+    {
+      "name": "baseline_near/doubles_right",
+      "u": 83.0,
+      "v": 283.0
+    },
+    {
+      "name": "baseline_near/singles_right",
+      "u": 202.0,
+      "v": 278.0
+    },
+    {
+      "name": "service_near/singles_right",
+      "u": 329.0,
+      "v": 325.0
+    },
+    {
+      "name": "service_near/singles_left",
+      "u": 877.0,
+      "v": 279.0
+    }
+  ],
+  "lines": [
+    {
+      "line": "service_near",
+      "u": 330.0,
+      "v": 325.0
+    },
+    {
+      "line": "service_near",
+      "u": 405.0,
+      "v": 319.0
+    },
+    {
+      "line": "service_near",
+      "u": 504.0,
+      "v": 310.0
+    },
+    {
+      "line": "service_near",
+      "u": 592.0,
+      "v": 302.0
+    },
+    {
+      "line": "service_near",
+      "u": 663.0,
+      "v": 298.0
+    },
+    {
+      "line": "service_near",
+      "u": 766.0,
+      "v": 289.0
+    },
+    {
+      "line": "service_near",
+      "u": 831.0,
+      "v": 284.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 83.0,
+      "v": 283.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 100.0,
+      "v": 299.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 123.0,
+      "v": 325.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 149.0,
+      "v": 352.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 178.0,
+      "v": 381.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 224.0,
+      "v": 426.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 262.0,
+      "v": 467.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 313.0,
+      "v": 519.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 362.0,
+      "v": 569.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 413.0,
+      "v": 625.0
+    },
+    {
+      "line": "doubles_right",
+      "u": 460.0,
+      "v": 674.0
+    },
+    {
+      "line": "singles_right",
+      "u": 203.0,
+      "v": 278.0
+    },
+    {
+      "line": "singles_right",
+      "u": 235.0,
+      "v": 289.0
+    },
+    {
+      "line": "singles_right",
+      "u": 264.0,
+      "v": 301.0
+    },
+    {
+      "line": "singles_right",
+      "u": 306.0,
+      "v": 317.0
+    },
+    {
+      "line": "singles_right",
+      "u": 358.0,
+      "v": 336.0
+    },
+    {
+      "line": "singles_right",
+      "u": 406.0,
+      "v": 353.0
+    },
+    {
+      "line": "singles_right",
+      "u": 442.0,
+      "v": 366.0
+    },
+    {
+      "line": "singles_right",
+      "u": 495.0,
+      "v": 385.0
+    },
+    {
+      "line": "singles_right",
+      "u": 551.0,
+      "v": 406.0
+    },
+    {
+      "line": "singles_right",
+      "u": 601.0,
+      "v": 425.0
+    },
+    {
+      "line": "singles_right",
+      "u": 669.0,
+      "v": 450.0
+    },
+    {
+      "line": "singles_right",
+      "u": 729.0,
+      "v": 472.0
+    },
+    {
+      "line": "singles_right",
+      "u": 800.0,
+      "v": 499.0
+    },
+    {
+      "line": "singles_right",
+      "u": 864.0,
+      "v": 522.0
+    },
+    {
+      "line": "singles_right",
+      "u": 926.0,
+      "v": 544.0
+    },
+    {
+      "line": "singles_right",
+      "u": 992.0,
+      "v": 568.0
+    },
+    {
+      "line": "singles_right",
+      "u": 1074.0,
+      "v": 597.0
+    },
+    {
+      "line": "singles_right",
+      "u": 1155.0,
+      "v": 626.0
+    },
+    {
+      "line": "singles_right",
+      "u": 1237.0,
+      "v": 655.0
+    },
+    {
+      "line": "centre_service",
+      "u": 1264.0,
+      "v": 368.0
+    },
+    {
+      "line": "centre_service",
+      "u": 1186.0,
+      "v": 358.0
+    },
+    {
+      "line": "centre_service",
+      "u": 1116.0,
+      "v": 349.0
+    },
+    {
+      "line": "centre_service",
+      "u": 1046.0,
+      "v": 340.0
+    },
+    {
+      "line": "centre_service",
+      "u": 968.0,
+      "v": 329.0
+    },
+    {
+      "line": "centre_service",
+      "u": 887.0,
+      "v": 319.0
+    },
+    {
+      "line": "centre_service",
+      "u": 806.0,
+      "v": 309.0
+    }
+  ]
+}
