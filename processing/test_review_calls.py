@@ -111,24 +111,45 @@ class ExtractTest(unittest.TestCase):
             cache = take / "cache"
             rc.extract(take, calls_df(), cals, cache)
             names = sorted(p.name for p in cache.iterdir())
-            want = sorted([f"{k}_{e}_{c}.jpg" for k in ("strip", "ctx") for e, cs in ((1, (0, 1, 2)), (2, (3,)))
+            want = sorted([f"{k}_{e}_{fr}_{c}.jpg" for k in ("strip", "ctx") for e, fr, cs in ((1, 10, (0, 1, 2)), (2, 20, (3,)))
                            for c in cs])
             self.assertEqual(names, want)
-            strip = cv2.imread(str(cache / "strip_1_0.jpg"))
+            strip = cv2.imread(str(cache / "strip_1_10_0.jpg"))
             self.assertEqual(strip.shape[:2], (220, 11 * 220))
-            self.assertEqual(cv2.imread(str(cache / "ctx_1_0.jpg")).shape[1], rc.CTX_W)
+            self.assertEqual(cv2.imread(str(cache / "ctx_1_10_0.jpg")).shape[1], rc.CTX_W)
             # event 2 is at frame 20, strip covers 15..25; frames 25.. exist (n=30) so not black
-            self.assertGreater(cv2.imread(str(cache / "strip_2_3.jpg")).mean(), 10)
+            self.assertGreater(cv2.imread(str(cache / "strip_2_20_3.jpg")).mean(), 10)
             mt = {p.name: p.stat().st_mtime_ns for p in cache.iterdir()}
             rc.extract(take, calls_df(), cals, cache)
             self.assertEqual(mt, {p.name: p.stat().st_mtime_ns for p in cache.iterdir()})
+
+    def test_changed_t_makes_new_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            take = Path(d)
+            write_video(take / "camera_3_X.mp4")
+            df = calls_df()
+            rc.extract(take, df, {}, take / "cache")
+            df.loc[1, "t"] = 22.0
+            rc.extract(take, df, {}, take / "cache")
+            names = {p.name for p in (take / "cache").iterdir()}
+            self.assertLessEqual({"strip_2_20_3.jpg", "strip_2_22_3.jpg", "ctx_2_22_3.jpg"}, names)
+            self.assertFalse([n for n in names if ".tmp" in n])
+
+    def test_ctx_has_no_circle(self):
+        with tempfile.TemporaryDirectory() as d:
+            take = Path(d)
+            write_video(take / "camera_0_X.mp4")
+            rc.extract(take, calls_df(), {}, take / "cache")
+            ctx = cv2.imread(str(take / "cache" / "ctx_1_10_0.jpg"))
+            red = (ctx[..., 2] > 200) & (ctx[..., 1] < 60) & (ctx[..., 0] < 60)
+            self.assertEqual(int(red.sum()), 0)
 
     def test_missing_frames_black(self):
         with tempfile.TemporaryDirectory() as d:
             take = Path(d)
             write_video(take / "camera_3_X.mp4", n=18)  # event 2 needs 15..25
             rc.extract(take, calls_df(), {}, take / "cache")
-            strip = cv2.imread(str(take / "cache" / "strip_2_3.jpg"))
+            strip = cv2.imread(str(take / "cache" / "strip_2_20_3.jpg"))
             self.assertEqual(strip.shape[:2], (220, 11 * 220))
             self.assertEqual(strip[:, -220:].max(), 0)
 
@@ -140,6 +161,14 @@ def req(url, data=None):
             return f.status, json.loads(f.read())
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"null")
+
+
+class PageTest(unittest.TestCase):
+    def test_js_guards(self):
+        for snippet in ("const idx=i", "E[idx]=j", "if(i===idx)draw()", "ev.ctrlKey||ev.metaKey||ev.altKey||ev.repeat",
+                        "no events", "catch(err)", "e.frame"):
+            self.assertIn(snippet, rc.PAGE)
+        self.assertNotIn("E[i]=j", rc.PAGE)
 
 
 class ServerTest(unittest.TestCase):
@@ -190,8 +219,12 @@ class ServerTest(unittest.TestCase):
             self.assertIn("error", out)
         self.assertEqual(eval_labels.load_labels(str(self.labels)), [])
 
+    def test_payload_frame(self):
+        self.assertEqual(req(self.base + "/events")[1][0]["frame"], 10)
+
     def test_path_traversal(self):
-        for p in ("/img/../../x", "/img/..%2F..%2Fx", "/img/%2e%2e/analysis/calls.csv", "/img/nothing.jpg"):
+        for p in ("/img/../../x", "/img/..%2F..%2Fx", "/img/%2e%2e/analysis/calls.csv", "/img/nothing.jpg",
+                  "/img/strip_1_10_0.tmp.jpg"):
             code, _ = req(self.base + p)
             self.assertGreaterEqual(code, 400, p)
             self.assertLess(code, 500, p)

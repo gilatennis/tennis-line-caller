@@ -13,6 +13,8 @@ Usage: python review_calls.py <date>/<time> [--port 8092] [--show-call]
 import argparse
 import json
 import math
+import os
+import re
 import sys
 import threading
 import time
@@ -65,17 +67,27 @@ def bounce_point(row, cam, cal):
   return float(u), float(v)
 
 
+def _write_jpg(path, img, quality):
+  """Atomic write: temp name in the same folder (keeps .jpg so cv2 picks the encoder), then replace."""
+  tmp = path.with_name(path.stem + ".tmp.jpg")
+  cv2.imwrite(str(tmp), img, [cv2.IMWRITE_JPEG_QUALITY, quality])
+  os.replace(tmp, path)
+
+
+IMG_NAME = re.compile(r"(strip|ctx)_\d+_\d+_\d+\.jpg")
+
+
 def extract(take_dir, calls_df, cals, cache_dir, verbose=False):
-  """One sequential pass per camera; writes strip_<event>_<cam>.jpg and ctx_<event>_<cam>.jpg."""
+  """One sequential pass per camera; writes strip_<event>_<round(t)>_<cam>.jpg and ctx_<event>_<round(t)>_<cam>.jpg."""
   take_dir, cache_dir = Path(take_dir), Path(cache_dir)
   cache_dir.mkdir(parents=True, exist_ok=True)
   for cam in range(6):
     jobs = defaultdict(list)  # frame -> [(event, point, centre_frame)]
     for _, r in calls_df.iterrows():
-      if cam not in half_cams(r["half"]) or (cache_dir / f"strip_{int(r['event'])}_{cam}.jpg").exists():
+      fc = int(round(float(r["t"])))
+      if cam not in half_cams(r["half"]) or (cache_dir / f"strip_{int(r['event'])}_{fc}_{cam}.jpg").exists():
         continue
       pt = bounce_point(r, cam, cals[cam]) if cam in cals else None
-      fc = int(round(float(r["t"])))
       for f in range(fc - HALF, fc + HALF + 1):
         jobs[f].append((int(r["event"]), pt, fc))
     videos = sorted(take_dir.glob(f"camera_{cam}_*.mp4"))
@@ -101,15 +113,13 @@ def extract(take_dir, calls_df, cals, cache_dir, verbose=False):
         tiles[ev][idx] = tile
         if idx == fc:
           ctx = draw_court_overlay(img, cals[cam], show_clicks=False) if cam in cals else img.copy()
-          if pt:
-            cv2.circle(ctx, (int(pt[0]), int(pt[1])), 22, (0, 0, 255), 3)
           cv2.rectangle(ctx, (x0, y0), (x0 + 2 * CROP, y0 + 2 * CROP), (0, 255, 255), 2)
           ctx = cv2.resize(ctx, (CTX_W, int(h * CTX_W / w)))
-          cv2.imwrite(str(cache_dir / f"ctx_{ev}_{cam}.jpg"), ctx, [cv2.IMWRITE_JPEG_QUALITY, 80])
+          _write_jpg(cache_dir / f"ctx_{ev}_{fc}_{cam}.jpg", ctx, 80)
         if idx == fc + HALF:
           row = [tiles[ev].get(f, np.zeros((2 * CROP, 2 * CROP, 3), np.uint8))
                  for f in range(fc - HALF, fc + HALF + 1)]
-          cv2.imwrite(str(cache_dir / f"strip_{ev}_{cam}.jpg"), np.hstack(row), [cv2.IMWRITE_JPEG_QUALITY, 88])
+          _write_jpg(cache_dir / f"strip_{ev}_{fc}_{cam}.jpg", np.hstack(row), 88)
           del tiles[ev]
       idx += 1
     cap.release()
@@ -117,7 +127,7 @@ def extract(take_dir, calls_df, cals, cache_dir, verbose=False):
     for ev, got in tiles.items():
       fc = next(j[2] for v in jobs.values() for j in v if j[0] == ev)
       row = [got.get(f, np.zeros((2 * CROP, 2 * CROP, 3), np.uint8)) for f in range(fc - HALF, fc + HALF + 1)]
-      cv2.imwrite(str(cache_dir / f"strip_{ev}_{cam}.jpg"), np.hstack(row), [cv2.IMWRITE_JPEG_QUALITY, 88])
+      _write_jpg(cache_dir / f"strip_{ev}_{fc}_{cam}.jpg", np.hstack(row), 88)
 
 
 def _match(take_labels, half, t):
@@ -132,7 +142,7 @@ def _match(take_labels, half, t):
 def _event_dict(row, take_labels, blind):
   half, t = row["half"], float(row["t"])
   cams = [int(c) for c in str(row["cams"]).split()] if pd.notna(row["cams"]) else []
-  d = {"event": int(row["event"]), "rally": int(row["rally"]), "t": t, "half": half,
+  d = {"event": int(row["event"]), "frame": int(round(t)), "rally": int(row["rally"]), "t": t, "half": half,
        "cams_shown": list(half_cams(half)), "cams": cams, "label": None, "close": False, "note": ""}
   lab = _match(take_labels, half, t)
   if lab:
@@ -218,7 +228,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind):
           self.send_json(events_payload(calls, mine, blind))
         elif self.path.startswith("/img/"):
           p = (cache / self.path[5:]).resolve()
-          if p.parent == cache and p.suffix == ".jpg" and p.is_file():
+          if IMG_NAME.fullmatch(p.name) and p.parent == cache and p.is_file():
             self.send(p.read_bytes(), "image/jpeg")
           else:
             self.send_json({"error": "not found"}, 404)
@@ -262,7 +272,8 @@ body{background:#111;color:#ddd;font:14px system-ui,sans-serif;margin:0;padding:
 let E=[],i=0;
 async function init(){E=await (await fetch('/events')).json();
  const f=E.findIndex(e=>!e.label);i=f<0?0:f;draw();}
-function draw(){const e=E[i];
+function draw(){if(!E.length){document.getElementById('title').textContent='no events';return}
+ const e=E[i];
  document.getElementById('title').textContent=`event ${e.event} / ${E.length}`;
  document.getElementById('info').textContent=`rally ${e.rally} · t=${e.t.toFixed(2)} · ${e.half} · contributing cams ${e.cams.join(' ')||'-'}`;
  const c=document.getElementById('cur');c.textContent=e.label||'unlabelled';c.className='lab '+(e.label||'none');
@@ -278,16 +289,17 @@ function draw(){const e=E[i];
  const box=document.getElementById('cams');box.innerHTML='';
  e.cams_shown.forEach(cam=>{const d=document.createElement('div');d.className='cam';
   d.innerHTML=`<div class="meta">cam${cam}${e.cams.includes(cam)?'<br>used':''}</div>
-  <img class="ctx" src="/img/ctx_${e.event}_${cam}.jpg" onerror="this.style.visibility='hidden'">
-  <div class="strip"><img src="/img/strip_${e.event}_${cam}.jpg" onerror="this.style.visibility='hidden'"></div>`;
+  <img class="ctx" src="/img/ctx_${e.event}_${e.frame}_${cam}.jpg" onerror="this.style.visibility='hidden'">
+  <div class="strip"><img src="/img/strip_${e.event}_${e.frame}_${cam}.jpg" onerror="this.style.visibility='hidden'"></div>`;
   box.appendChild(d);});}
-async function save(patch){const e=E[i];
- const r=await fetch('/label',{method:'POST',body:JSON.stringify(Object.assign({event:e.event},patch))});
+async function save(patch){if(!E.length)return false;const idx=i,e=E[idx];
+ try{const r=await fetch('/label',{method:'POST',body:JSON.stringify(Object.assign({event:e.event},patch))});
  const j=await r.json();if(!r.ok){alert(j.error);return false}
- E[i]=j;draw();return true}
+ E[idx]=j;if(i===idx)draw();return true}
+ catch(err){document.getElementById('said').textContent='save failed: '+err;return false}}
 function go(k){i=Math.max(0,Math.min(E.length-1,k));draw();}
 document.getElementById('note').addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){save({note:ev.target.value});ev.target.blur();}});
-document.addEventListener('keydown',async ev=>{const k=ev.key.toLowerCase();
+document.addEventListener('keydown',async ev=>{if(ev.ctrlKey||ev.metaKey||ev.altKey||ev.repeat)return;const k=ev.key.toLowerCase();
  const map={i:'IN',o:'OUT',n:'NOT_BOUNCE',u:'UNSURE'};
  if(map[k]){await save({label:map[k]});}  /* stay so the system call can be read; arrows advance */
  else if(k==='c'){if(E[i].label)await save({close:!E[i].close});}
