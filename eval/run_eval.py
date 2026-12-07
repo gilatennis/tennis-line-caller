@@ -164,7 +164,11 @@ def main(argv=None):
     sdir = os.path.join(a.root, "recordings", a.session)
     takes = a.takes
     if not takes:
-        takes = sorted(set(l["take"] for l in labels))
+        found = set(l["take"] for l in labels)
+        if os.path.isdir(sdir):
+            found |= {t for t in os.listdir(sdir)
+                      if os.path.exists(os.path.join(sdir, t, "analysis", "calls.csv"))}
+        takes = sorted(found)
     per_take = {}
     for take in takes:
         path = os.path.join(sdir, take, "analysis", "calls.csv")
@@ -172,7 +176,12 @@ def main(argv=None):
             per_take[take] = None
             continue
         tl = [l for l in labels if l["take"] == take]
-        per_take[take] = score(pd.read_csv(path), tl)
+        try:
+            df = pd.read_csv(path)
+        except pd.errors.EmptyDataError:
+            per_take[take] = None
+            continue
+        per_take[take] = score(df, tl)
     txt = report(a.session, per_take)
     print(txt)
     if a.out:

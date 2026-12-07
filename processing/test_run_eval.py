@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -127,12 +129,61 @@ class MainTest(unittest.TestCase):
             l["take"] = "t1"
             el.save_labels(lp, [l])
             out = os.path.join(d, "out", "report.md")
-            re_.main(["--root", d, "--labels", lp, "--session", "s",
-                      "--takes", "t1", "t2", "--out", out])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                re_.main(["--root", d, "--labels", lp, "--session", "s",
+                          "--takes", "t1", "t2", "--out", out])
             with open(out) as f:
                 txt = f.read()
             self.assertIn("1/1", txt)
             self.assertIn("t2", txt)
+            self.assertEqual(buf.getvalue().strip(), txt.strip())
+
+    def _run(self, d, extra):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            re_.main(["--root", d, "--labels", os.path.join(d, "none.json"),
+                      "--session", "s"] + extra)
+        return buf.getvalue()
+
+    def test_empty_calls_csv_treated_as_missing(self):
+        with tempfile.TemporaryDirectory() as d:
+            ad = os.path.join(d, "recordings", "s", "t1", "analysis")
+            os.makedirs(ad)
+            open(os.path.join(ad, "calls.csv"), "w").close()
+            txt = self._run(d, ["--takes", "t1"])
+            self.assertIn("t1", txt)
+            self.assertIn("missing", txt.lower())
+
+    def test_default_takes_union_of_labels_and_dirs(self):
+        import eval_labels as el
+        with tempfile.TemporaryDirectory() as d:
+            for t in ("b", "a"):
+                ad = os.path.join(d, "recordings", "s", t, "analysis")
+                os.makedirs(ad)
+                calls([(10.0, "near", "IN")]).to_csv(os.path.join(ad, "calls.csv"), index=False)
+            os.makedirs(os.path.join(d, "recordings", "s", "nocalls"))
+            lp = os.path.join(d, "labels.json")
+            l = lab(10.0, "IN")
+            l["take"] = "c"
+            el.save_labels(lp, [l])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                re_.main(["--root", d, "--labels", lp, "--session", "s"])
+            txt = buf.getvalue()
+            self.assertLess(txt.index("## a"), txt.index("## b"))
+            self.assertLess(txt.index("## b"), txt.index("## c"))
+            self.assertNotIn("nocalls", txt)
+            self.assertIn("n/a", txt)
+
+    def test_default_takes_without_labels(self):
+        with tempfile.TemporaryDirectory() as d:
+            ad = os.path.join(d, "recordings", "s", "a", "analysis")
+            os.makedirs(ad)
+            calls([(10.0, "near", "IN")]).to_csv(os.path.join(ad, "calls.csv"), index=False)
+            txt = self._run(d, [])
+            self.assertIn("## a", txt)
+            self.assertIn("n/a", txt)
 
 
 if __name__ == "__main__":
