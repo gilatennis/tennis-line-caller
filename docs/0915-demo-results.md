@@ -83,6 +83,12 @@ signals (cross-camera spread), not correctness.
   in the same frame, picks one detection per camera to minimise the largest pairwise distance, and
   takes the minimum over the ±5 frame window, so a third camera that disagrees can no longer be
   hidden by two that agree. An event's `t` is the median over contributing cameras.
+  Median `agree_min_spread` over multi-camera events is **1.16 m (10-58-29), 1.66 m (11-05-57)
+  and 1.43 m (11-18-43)**. That is 2–3× the bounce spread, and only 10–12% of events agree more
+  closely than their spread. The likely reason: agreement uses raw detections at whole frames, and
+  at 30 fps the ball moves about 0.5 m per frame. Spread instead uses each camera's sub-frame
+  bounce estimate. Either way, the cameras disagree by about a metre, which is a 2D demo's real
+  error bar. 1–2 multi-camera events per take have no frame with every camera and get `n/a`.
 
 ## Outputs (gitignored, per take in `recordings/2026-09-15/<take>/analysis/`)
 
