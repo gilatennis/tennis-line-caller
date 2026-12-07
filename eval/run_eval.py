@@ -52,6 +52,27 @@ def _precision_acc(items):
             "acc": (sum(c == l for c, l in ino), len(ino))}
 
 
+REVEALING = ("IN", "OUT", "NOT_BOUNCE")
+PROV = ("n_revised", "n_visible", "n_unknown")
+
+
+def _provenance(matched):
+    """Counts over matched labels: revised after reveal, made with call visible, unknown provenance.
+
+    Labels without blind/first_label (older ones) are unknown. A blind label counts as revised
+    when its first label revealed the call (IN/OUT/NOT_BOUNCE) and the label later changed.
+    """
+    rev = vis = unk = 0
+    for _, l in matched:
+        if "blind" not in l or "first_label" not in l:
+            unk += 1
+        elif not l["blind"]:
+            vis += 1
+        elif l["first_label"] in REVEALING and l["label"] != l["first_label"]:
+            rev += 1
+    return {"n_revised": rev, "n_visible": vis, "n_unknown": unk}
+
+
 def score(calls_df, labels, tol=2.0):
     pairs = match(calls_df, labels, tol)
     matched = [(calls_df.iloc[i], l) for i, l in pairs if i is not None and l is not None]
@@ -82,6 +103,7 @@ def score(calls_df, labels, tol=2.0):
         "n_matched": len(matched),
         "n_unmatched_labels": sum(i is None for i, _ in pairs),
         "n_unsure": n_unsure,
+        **_provenance(matched),
         "precision": _precision_acc([(r["call"], l["label"]) for r, l in scored])["precision"],
         "acc_all": acc(lambda l: True),
         "acc_close": acc(lambda l: l["close"]),
@@ -100,6 +122,9 @@ def _take_lines(s):
     lines = [
         f"- calls: {s['n_calls']}, labels: {s['n_labelled']}, matched: {s['n_matched']}, "
         f"unmatched labels: {s['n_unmatched_labels']}, unsure (excluded): {s['n_unsure']}",
+        f"- labels revised after reveal: {s['n_revised']}",
+        f"- labels made with call visible: {s['n_visible']}",
+        f"- provenance unknown: {s['n_unknown']}",
         f"- detection precision: {_kn(s['precision'])}",
         f"- call accuracy, all: {_kn(s['acc_all'])}; close: {_kn(s['acc_close'])}; "
         f"clear: {_kn(s['acc_clear'])}",
@@ -117,13 +142,13 @@ def _take_lines(s):
 
 def _merge(scores):
     tot = {k: 0 for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels",
-                          "n_unsure")}
+                          "n_unsure") + PROV}
     for k in ("precision", "acc_all", "acc_close", "acc_clear"):
         tot[k] = (0, 0)
     tot["confusion"] = {}
     tot["by_flag"] = {}
     for s in scores:
-        for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels", "n_unsure"):
+        for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels", "n_unsure") + PROV:
             tot[k] += s[k]
         for k in ("precision", "acc_all", "acc_close", "acc_clear"):
             tot[k] = (tot[k][0] + s[k][0], tot[k][1] + s[k][1])
@@ -140,14 +165,27 @@ def _merge(scores):
 
 def report(session, per_take):
     lines = [f"# Eval report: {session}", "",
-             f"Roadmap target: {TARGET:.0%} (70%) call accuracy.", ""]
-    present = [s for s in per_take.values() if s is not None]
+             f"Roadmap target: {TARGET:.0%} call accuracy.", "",
+             "Labels come only from system-detected events, so missed bounces are not counted. "
+             "These figures are detection precision and call accuracy only, not recall.", ""]
+    present, skipped_labels = [], 0
     for take, s in per_take.items():
         lines += [f"## {take}", ""]
-        lines += _take_lines(s) if s is not None else ["- calls.csv missing, take skipped"]
+        if s is None:
+            s = {"skipped": "calls.csv missing, take skipped", "n_labels": 0}
+        if "skipped" in s:
+            lines.append(f"- {s['skipped']}")
+            lines.append(f"- labels not scored (take skipped): {s['n_labels']}")
+            skipped_labels += s["n_labels"]
+        else:
+            present.append(s)
+            lines += _take_lines(s)
         lines.append("")
-    if present:
-        lines += ["## Total", ""] + _take_lines(_merge(present)) + [""]
+    if present or skipped_labels:
+        lines += ["## Total", ""]
+        if present:
+            lines += _take_lines(_merge(present))
+        lines += [f"- labels not scored (take skipped): {skipped_labels}", ""]
     return "\n".join(lines)
 
 
@@ -172,14 +210,14 @@ def main(argv=None):
     per_take = {}
     for take in takes:
         path = os.path.join(sdir, take, "analysis", "calls.csv")
-        if not os.path.exists(path):
-            per_take[take] = None
-            continue
         tl = [l for l in labels if l["take"] == take]
+        if not os.path.exists(path):
+            per_take[take] = {"skipped": "calls.csv missing, take skipped", "n_labels": len(tl)}
+            continue
         try:
             df = pd.read_csv(path)
         except pd.errors.EmptyDataError:
-            per_take[take] = None
+            per_take[take] = {"skipped": "calls.csv empty, take skipped", "n_labels": len(tl)}
             continue
         per_take[take] = score(df, tl)
     txt = report(a.session, per_take)

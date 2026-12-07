@@ -43,6 +43,10 @@ def validate(label):
         raise ValueError(f"bad frame {frame!r}")
     if not isinstance(label.get("close"), bool):
         raise ValueError(f"bad close {label.get('close')!r}")
+    if "blind" in label and not isinstance(label["blind"], bool):
+        raise ValueError(f"bad blind {label['blind']!r}")
+    if "first_label" in label and label["first_label"] not in LABELS:
+        raise ValueError(f"bad first_label {label['first_label']!r}")
 
 
 def find(labels, session, take, half, frame, tol=2.0):

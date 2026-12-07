@@ -29,7 +29,8 @@ Last updated: 2026-12-03 (rev 2: synced with MacBook work through `b75051c`)
 | Evaluation harness / ground truth | 🟡 | Review page (`review_calls.py`) and scorer (`eval/run_eval.py`) prototyped on 2026-09-15. No labels yet |
 
 **Update 2026-12-07:** a rough end-to-end 2D line-calling demo now runs on 09-15
-(see `docs/0915-demo-results.md`); the next step is a review page to get a first accuracy number.
+(see `docs/0915-demo-results.md`); the review page and scorer now exist (see "How to label and score" in
+`docs/0915-demo-results.md`); the next step is labelling the held-out takes to get a first accuracy number.
 
 **Summary:** capture, sync, and 2D perception are in place. Calibration,
 triangulation, bounce, and line decisions are still missing, and that is

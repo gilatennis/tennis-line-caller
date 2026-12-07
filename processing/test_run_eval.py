@@ -105,6 +105,38 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(s["n_labelled"], 0)
 
 
+class ProvenanceTest(unittest.TestCase):
+    def prov(self, labels):
+        n = len(labels)
+        c = calls([(10.0 + 10 * k, "near", "IN") for k in range(n)])
+        return re_.score(c, labels)
+
+    def mk(self, k, label, **kw):
+        l = lab(10.0 + 10 * k, label)
+        l.update(kw)
+        return l
+
+    def test_counts(self):
+        s = self.prov([
+            self.mk(0, "OUT", blind=True, first_label="IN"),         # revised
+            self.mk(1, "IN", blind=True, first_label="IN"),          # fine
+            self.mk(2, "IN", blind=True, first_label="UNSURE"),      # unsure never revealed
+            self.mk(3, "IN", blind=False, first_label="IN"),         # visible
+            self.mk(4, "IN"),                                        # legacy, unknown
+            self.mk(5, "OUT", blind=True),                           # partial, unknown
+        ])
+        self.assertEqual((s["n_revised"], s["n_visible"], s["n_unknown"]), (1, 1, 2))
+
+    def test_report_lines_per_take_and_total(self):
+        s = self.prov([self.mk(0, "OUT", blind=True, first_label="IN"),
+                       self.mk(1, "IN", blind=False, first_label="IN")])
+        txt = re_.report("s", {"a": s, "b": s})
+        self.assertEqual(txt.count("labels revised after reveal: 1"), 2)  # one per take
+        self.assertIn("labels revised after reveal: 2", txt)
+        self.assertIn("labels made with call visible: 2", txt)
+        self.assertIn("provenance unknown: 0", txt)
+
+
 class ReportTest(unittest.TestCase):
     def test_report(self):
         full = re_.score(calls([(10.0, "near", "IN")]), [lab(10.0, "IN")])
@@ -115,6 +147,9 @@ class ReportTest(unittest.TestCase):
         self.assertIn("c", txt)
         self.assertIn("missing", txt.lower())
         self.assertIn("70%", txt)
+        self.assertNotIn("70% (70%)", txt)
+        self.assertIn("missed bounces are not counted", txt)
+        self.assertIn("not recall", txt)
 
 
 class MainTest(unittest.TestCase):
@@ -146,14 +181,28 @@ class MainTest(unittest.TestCase):
                       "--session", "s"] + extra)
         return buf.getvalue()
 
-    def test_empty_calls_csv_treated_as_missing(self):
+    def test_empty_calls_csv_skipped_with_label_count(self):
+        import eval_labels as el
         with tempfile.TemporaryDirectory() as d:
             ad = os.path.join(d, "recordings", "s", "t1", "analysis")
             os.makedirs(ad)
             open(os.path.join(ad, "calls.csv"), "w").close()
-            txt = self._run(d, ["--takes", "t1"])
-            self.assertIn("t1", txt)
-            self.assertIn("missing", txt.lower())
+            lp = os.path.join(d, "labels.json")
+            ls = []
+            for f in (10.0, 20.0):
+                l = lab(f, "IN")
+                l["take"] = "t1"
+                ls.append(l)
+            el.save_labels(lp, ls)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                re_.main(["--root", d, "--labels", lp, "--session", "s", "--takes", "t1", "t2"])
+            txt = buf.getvalue()
+            self.assertIn("calls.csv empty, take skipped", txt)
+            self.assertNotIn("missing", txt.split("## t2")[0])
+            self.assertEqual(txt.count("labels not scored (take skipped): 2"), 2)  # t1 and Total
+            self.assertIn("calls.csv missing, take skipped", txt)
+            self.assertIn("labels not scored (take skipped): 0", txt)
 
     def test_default_takes_union_of_labels_and_dirs(self):
         import eval_labels as el

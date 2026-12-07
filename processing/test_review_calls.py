@@ -80,6 +80,16 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(ev[1]["cams"], [3])
         self.assertNotIn("OUT", json.dumps(ev[1]))
 
+    def test_unsure_does_not_reveal(self):
+        lab = self.labels()
+        lab[0]["label"] = "UNSURE"
+        ev = rc.events_payload(calls_df(), lab, blind=True)
+        self.assertEqual(ev[0]["label"], "UNSURE")
+        for k in rc.REVEAL:
+            self.assertNotIn(k, ev[0])
+        lab[0]["label"] = "NOT_BOUNCE"
+        self.assertIn("call", rc.events_payload(calls_df(), lab, blind=True)[0])
+
     def test_not_blind_includes_all(self):
         ev = rc.events_payload(calls_df(), [], blind=False)
         for e in ev:
@@ -166,7 +176,9 @@ def req(url, data=None):
 class PageTest(unittest.TestCase):
     def test_js_guards(self):
         for snippet in ("const idx=i", "E[idx]=j", "if(i===idx)draw()", "ev.ctrlKey||ev.metaKey||ev.altKey||ev.repeat",
-                        "no events", "catch(err)", "e.frame"):
+                        "no events", "catch(err)", "e.frame",
+                        "let Q=Promise.resolve()", "Q=Q.then(f,f)", "enqueue(()=>save({label:map[k]}))",
+                        "enqueue(()=>save({note:v}))", "id=\"hint\""):
             self.assertIn(snippet, rc.PAGE)
         self.assertNotIn("E[i]=j", rc.PAGE)
 
@@ -205,6 +217,30 @@ class ServerTest(unittest.TestCase):
         _, ev = req(self.base + "/events")
         self.assertIn("call", ev[0])
         self.assertNotIn("call", ev[1])
+
+    def test_provenance_first_write_and_carry_forward(self):
+        req(self.base + "/label", {"event": 1, "label": "IN"})
+        req(self.base + "/label", {"event": 1, "label": "OUT"})
+        req(self.base + "/label", {"event": 1, "close": True})
+        (s,) = eval_labels.load_labels(str(self.labels))
+        self.assertEqual((s["label"], s["blind"], s["first_label"]), ("OUT", True, "IN"))
+
+    def test_provenance_unsure_first_then_label(self):
+        req(self.base + "/label", {"event": 1, "label": "UNSURE"})
+        _, ev = req(self.base + "/events")
+        self.assertNotIn("call", ev[0])
+        req(self.base + "/label", {"event": 1, "label": "IN"})
+        (s,) = eval_labels.load_labels(str(self.labels))
+        self.assertEqual(s["first_label"], "UNSURE")
+
+    def test_legacy_label_stays_unknown(self):
+        row = {"session": "2026-01-01", "take": "10-00-00", "half": "near", "frame": 10.2,
+               "label": "IN", "close": False, "note": "", "labelled_at": "x", "event_hint": 1}
+        eval_labels.save_labels(str(self.labels), [row])
+        req(self.base + "/label", {"event": 1, "close": True})
+        (s,) = eval_labels.load_labels(str(self.labels))
+        self.assertNotIn("blind", s)
+        self.assertNotIn("first_label", s)
 
     def test_toggle_close_keeps_label(self):
         req(self.base + "/label", {"event": 1, "label": "OUT"})

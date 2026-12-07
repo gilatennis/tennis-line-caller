@@ -38,6 +38,7 @@ HALF = 5          # frames either side of the bounce
 CROP = 110        # half-size of the crop around the bounce point
 CTX_W = 480
 TOL = 2.0
+REVEALING = ("IN", "OUT", "NOT_BOUNCE")  # labels that reveal the call in blind mode (UNSURE does not)
 REVEAL = ("call", "x", "z", "signed_distance", "spread", "agree_min_spread", "flags")
 
 
@@ -147,7 +148,7 @@ def _event_dict(row, take_labels, blind):
   lab = _match(take_labels, half, t)
   if lab:
     d.update(label=lab["label"], close=lab["close"], note=lab.get("note", ""))
-  if not blind or lab:
+  if not blind or (lab and lab["label"] in REVEALING):
     for k in REVEAL:
       v = row.get(k)
       d[k] = (str(v) if pd.notna(v) else "") if k in ("call", "flags") else _num(v)
@@ -196,6 +197,12 @@ def make_server(take_dir, calib_dir, labels_path, port, blind):
              "close": body.get("close", old["close"] if old else False),
              "note": body.get("note", old.get("note", "") if old else ""),
              "labelled_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "event_hint": ev}
+      if old is None:
+        new.update(blind=bool(blind), first_label=label)
+      else:  # carry provenance forward unchanged; legacy labels without it stay unknown
+        for k in ("blind", "first_label"):
+          if k in old:
+            new[k] = old[k]
       try:
         alll = eval_labels.upsert(alll, new)
       except ValueError as e:
@@ -267,6 +274,7 @@ body{background:#111;color:#ddd;font:14px system-ui,sans-serif;margin:0;padding:
 <span><span id="prog"><div></div></span> <span id="count"></span></span></div>
 <div id="said"></div><div id="cams"></div>
 <div>note: <input id="note" placeholder="optional (press Enter to save)"></div>
+<div id="hint" style="color:#e0a030;min-height:1.2em"></div>
 <div id="help">I in · O out · N not a bounce · U unsure · C close call · &larr;/&rarr; prev/next · Space next unlabelled</div>
 <script>
 let E=[],i=0;
@@ -292,17 +300,18 @@ function draw(){if(!E.length){document.getElementById('title').textContent='no e
   <img class="ctx" src="/img/ctx_${e.event}_${e.frame}_${cam}.jpg" onerror="this.style.visibility='hidden'">
   <div class="strip"><img src="/img/strip_${e.event}_${e.frame}_${cam}.jpg" onerror="this.style.visibility='hidden'"></div>`;
   box.appendChild(d);});}
+let Q=Promise.resolve();function enqueue(f){Q=Q.then(f,f);return Q}
 async function save(patch){if(!E.length)return false;const idx=i,e=E[idx];
  try{const r=await fetch('/label',{method:'POST',body:JSON.stringify(Object.assign({event:e.event},patch))});
  const j=await r.json();if(!r.ok){alert(j.error);return false}
  E[idx]=j;if(i===idx)draw();return true}
  catch(err){document.getElementById('said').textContent='save failed: '+err;return false}}
 function go(k){i=Math.max(0,Math.min(E.length-1,k));draw();}
-document.getElementById('note').addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){save({note:ev.target.value});ev.target.blur();}});
-document.addEventListener('keydown',async ev=>{if(ev.ctrlKey||ev.metaKey||ev.altKey||ev.repeat)return;const k=ev.key.toLowerCase();
+document.getElementById('note').addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Enter'){if(E.length&&E[i].label){const v=ev.target.value;enqueue(()=>save({note:v}));document.getElementById('hint').textContent=''}else document.getElementById('hint').textContent='label the event (I/O/N/U) before adding a note';ev.target.blur();}});
+document.addEventListener('keydown',ev=>{if(ev.ctrlKey||ev.metaKey||ev.altKey||ev.repeat)return;const k=ev.key.toLowerCase();
  const map={i:'IN',o:'OUT',n:'NOT_BOUNCE',u:'UNSURE'};
- if(map[k]){await save({label:map[k]});}  /* stay so the system call can be read; arrows advance */
- else if(k==='c'){if(E[i].label)await save({close:!E[i].close});}
+ if(map[k]){enqueue(()=>save({label:map[k]}));}  /* stay so the system call can be read; arrows advance */
+ else if(k==='c'){enqueue(()=>E.length&&E[i].label?save({close:!E[i].close}):0);}
  else if(ev.key==='ArrowRight')go(i+1);else if(ev.key==='ArrowLeft')go(i-1);
  else if(ev.key===' '){ev.preventDefault();for(let j=1;j<=E.length;j++){const t=(i+j)%E.length;if(!E[t].label){go(t);return}}}});
 init();

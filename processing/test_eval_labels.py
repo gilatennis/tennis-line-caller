@@ -35,6 +35,12 @@ class LabelStoreTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 el.validate(bad)
 
+    def test_validate_provenance_fields(self):
+        el.validate(mk(blind=True, first_label="UNSURE"))
+        for bad in (mk(blind="yes"), mk(first_label="MAYBE")):
+            with self.assertRaises(ValueError):
+                el.validate(bad)
+
     def test_upsert_tolerance(self):
         base = [mk(frame=100.0)]
         out = el.upsert(base, mk(frame=101.9, label="OUT"))
