@@ -37,7 +37,8 @@ class LabelStoreTest(unittest.TestCase):
 
     def test_validate_provenance_fields(self):
         el.validate(mk(blind=True, first_label="UNSURE"))
-        for bad in (mk(blind="yes"), mk(first_label="MAYBE")):
+        el.validate(mk(blind=True, first_label="UNSURE", revealed_label="IN"))
+        for bad in (mk(blind="yes"), mk(first_label="MAYBE"), mk(revealed_label="MAYBE")):
             with self.assertRaises(ValueError):
                 el.validate(bad)
 

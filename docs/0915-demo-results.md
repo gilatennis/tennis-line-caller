@@ -130,7 +130,8 @@ Label the calls by hand, then score the system against your labels.
    The page is blind by default. It hides the system's call until you have labelled the event.
    `U` (unsure) does not reveal the call. Pass `--show-call` to see it from the start.
    Each label records `blind` (whether the page was blind at the first write) and `first_label`
-   (the first label written), and both are kept when you relabel.
+   (the first label written) and `revealed_label` (the label at the first write that revealed the call;
+   absent while the event is only UNSURE). All three are kept when you relabel.
 4. Labels are saved after every key press to `eval/bounces.json`, which is committed.
    Labelling an event again replaces its label.
 5. Score: `$PY eval/run_eval.py --session 2026-09-15 --out eval/report.md`.

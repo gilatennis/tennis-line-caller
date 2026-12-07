@@ -52,7 +52,6 @@ def _precision_acc(items):
             "acc": (sum(c == l for c, l in ino), len(ino))}
 
 
-REVEALING = ("IN", "OUT", "NOT_BOUNCE")
 PROV = ("n_revised", "n_visible", "n_unknown")
 
 
@@ -60,15 +59,15 @@ def _provenance(matched):
     """Counts over matched labels: revised after reveal, made with call visible, unknown provenance.
 
     Labels without blind/first_label (older ones) are unknown. A blind label counts as revised
-    when its first label revealed the call (IN/OUT/NOT_BOUNCE) and the label later changed.
+    when it differs from revealed_label, the label at the first write that revealed the call.
     """
     rev = vis = unk = 0
     for _, l in matched:
-        if "blind" not in l or "first_label" not in l:
+        if "blind" not in l:
             unk += 1
         elif not l["blind"]:
             vis += 1
-        elif l["first_label"] in REVEALING and l["label"] != l["first_label"]:
+        elif l.get("revealed_label") and l["label"] != l["revealed_label"]:
             rev += 1
     return {"n_revised": rev, "n_visible": vis, "n_unknown": unk}
 

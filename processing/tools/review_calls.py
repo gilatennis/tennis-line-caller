@@ -200,9 +200,11 @@ def make_server(take_dir, calib_dir, labels_path, port, blind):
       if old is None:
         new.update(blind=bool(blind), first_label=label)
       else:  # carry provenance forward unchanged; legacy labels without it stay unknown
-        for k in ("blind", "first_label"):
+        for k in ("blind", "first_label", "revealed_label"):
           if k in old:
             new[k] = old[k]
+      if "revealed_label" not in new and label in REVEALING:
+        new["revealed_label"] = label  # label value at the first write that revealed the call
       try:
         alll = eval_labels.upsert(alll, new)
       except ValueError as e:

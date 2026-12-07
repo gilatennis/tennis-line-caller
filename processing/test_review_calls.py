@@ -225,6 +225,21 @@ class ServerTest(unittest.TestCase):
         (s,) = eval_labels.load_labels(str(self.labels))
         self.assertEqual((s["label"], s["blind"], s["first_label"]), ("OUT", True, "IN"))
 
+    def test_u_then_i_then_o_records_revealed_label(self):
+        req(self.base + "/label", {"event": 1, "label": "UNSURE"})
+        (s,) = eval_labels.load_labels(str(self.labels))
+        self.assertNotIn("revealed_label", s)
+        req(self.base + "/label", {"event": 1, "label": "IN"})
+        req(self.base + "/label", {"event": 1, "label": "OUT"})
+        (s,) = eval_labels.load_labels(str(self.labels))
+        self.assertEqual((s["label"], s["first_label"], s["revealed_label"]), ("OUT", "UNSURE", "IN"))
+
+    def test_first_write_revealing_sets_revealed_label(self):
+        req(self.base + "/label", {"event": 1, "label": "OUT"})
+        req(self.base + "/label", {"event": 1, "label": "IN"})
+        (s,) = eval_labels.load_labels(str(self.labels))
+        self.assertEqual(s["revealed_label"], "OUT")
+
     def test_provenance_unsure_first_then_label(self):
         req(self.base + "/label", {"event": 1, "label": "UNSURE"})
         _, ev = req(self.base + "/events")

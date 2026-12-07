@@ -118,17 +118,19 @@ class ProvenanceTest(unittest.TestCase):
 
     def test_counts(self):
         s = self.prov([
-            self.mk(0, "OUT", blind=True, first_label="IN"),         # revised
+            self.mk(0, "OUT", blind=True, first_label="IN", revealed_label="IN"),  # revised
             self.mk(1, "IN", blind=True, first_label="IN"),          # fine
             self.mk(2, "IN", blind=True, first_label="UNSURE"),      # unsure never revealed
             self.mk(3, "IN", blind=False, first_label="IN"),         # visible
             self.mk(4, "IN"),                                        # legacy, unknown
-            self.mk(5, "OUT", blind=True),                           # partial, unknown
+            self.mk(5, "OUT"),                                       # legacy, unknown
+            self.mk(6, "OUT", blind=True, first_label="UNSURE", revealed_label="IN"),  # U,I,O revised
+            self.mk(7, "OUT", blind=True, first_label="UNSURE"),     # still hidden, not revised
         ])
-        self.assertEqual((s["n_revised"], s["n_visible"], s["n_unknown"]), (1, 1, 2))
+        self.assertEqual((s["n_revised"], s["n_visible"], s["n_unknown"]), (2, 1, 2))
 
     def test_report_lines_per_take_and_total(self):
-        s = self.prov([self.mk(0, "OUT", blind=True, first_label="IN"),
+        s = self.prov([self.mk(0, "OUT", blind=True, first_label="IN", revealed_label="IN"),
                        self.mk(1, "IN", blind=False, first_label="IN")])
         txt = re_.report("s", {"a": s, "b": s})
         self.assertEqual(txt.count("labels revised after reveal: 1"), 2)  # one per take
