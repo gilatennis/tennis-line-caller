@@ -77,7 +77,7 @@ def draw_map(calls, path, summary):
         col = "green" if c.call == "IN" else "red"
         ax.scatter([c.x], [c.z], s=25, zorder=2,
                    facecolors="none" if suspect else col, edgecolors=col)
-    ax.set_xlim(-D - 2, D + 2)
+    ax.set_xlim(D + 2, -D - 2)  # X+ on the left, as seen from behind the near baseline
     ax.set_ylim(L + 3, -L - 3)  # Z+ (near) at bottom
     ax.set_aspect("equal")
     ax.text(0, L + 2.2, "near baseline (Z+)", ha="center")

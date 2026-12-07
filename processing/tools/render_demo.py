@@ -63,7 +63,7 @@ class MapPanel:
         cv2.putText(self.base, "separate clocks", (4, MAP_H - 5), FONT, 0.38, (0, 0, 0), 1)
 
     def _p(self, x, z):
-        return int(round(self.cx + x * self.SC)), int(round(self.cy + z * self.SC))
+        return int(round(self.cx - x * self.SC)), int(round(self.cy + z * self.SC))  # X+ left (cam0 view)
 
     def add(self, canvas, x, z, call, suspect, spokes=()):
         for sx, sz in spokes:
