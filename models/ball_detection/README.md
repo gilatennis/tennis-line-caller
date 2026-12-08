@@ -30,6 +30,9 @@ Latest run on Ultralytics Platform (dataset: tennis ball v2):
 | Precision  | 91.5% |
 | Recall     | 83.2% |
 
+Inference latency on the RX 6700 XT (ROCm 6.3, 100 runs, imgsz=1280): 19.86 ms mean,
+20.68 ms p95.
+
 Big jump over the previous YOLOv11s run (mAP@50 75.1% → 93.8%, mAP@50-95 37.8% → 62.6%). Driven by the v2 dataset (~2.2k labeled frames with leak-free 80/10/10 session splits), the newer YOLO26 backbone, and small-object-tuned hyperparameters.
 
 ## Training Details

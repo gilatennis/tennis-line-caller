@@ -1,132 +1,72 @@
 # Tennis Line Caller
 
-Multi-camera tennis line-calling system. Six global-shutter Pi cameras stream
-H264 over RTP to a central computer running YOLO26s ball detection with
-Kalman tracking. Detection overlay rendered live; sessions recorded to disk
-for offline analysis.
+Electronic line calling for tennis. Six global-shutter Pi cameras stream H.264 over RTP to
+a central computer, which records synchronized video, detects the ball (YOLO26s), finds
+bounces and calls IN or OUT. Today line calling runs offline on recorded takes; live calling
+is the next goal. Status and plan: [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Hardware
 
-- 6× Raspberry Pi Zero 2 W + OV9281 global shutter, monochrome
-  (sensor 90fps; streamed at 60fps by `cameras_cpp`)
+- 6× Raspberry Pi Zero 2 W + OV9281 mono global-shutter sensor, streamed at 1280×720,
+  60 fps by `cameras_cpp/`. Lenses: 135° on the baseline cameras (0 and 5), 90° on the
+  four net cameras (1–4). Placement: [`docs/camera-positions.md`](docs/camera-positions.md).
 - Central computer: AMD RX 6700 XT (ROCm 6.3), Python 3.11
-- Court topology: see `docs/camera-positions.md`
+  (`~/.pyenv/versions/tennis-analysis-env`).
 
-## Implemented Features
+## Quick start
 
-### 1. Camera Discovery
+```bash
+PY=~/.pyenv/versions/tennis-analysis-env/bin/python
 
-Auto-discovers Pi cameras on the LAN, pings them, exposes `CameraInfo`
-records. Periodic background re-discovery when idle. Wired in
-`processing/camera_discovery.py`, with UDP ping in `processing/camera_controller.py`.
+# 1. Record: discover the Pis, stream, press `c` to start/stop recording
+$PY processing/main.py --sync-strategy grid
+#    → recordings/<date>/<time>/camera_<id>_<position>.mp4
 
-### 2. Multi-Camera Streaming
+# 2. Calibrate the court once per session (click court points per camera)
+$PY processing/tools/calibrate_court.py <date>/<time>
 
-Pi cameras → RTP/H264 → central decode. Live mode and simulation
-mode (video file playback, see `processing/simulation.py`). One receiver per
-camera, frame queue with backpressure. Files: `processing/stream_receiver.py`.
+# 3. Detect, find bounces, call IN/OUT, render a demo video
+$PY processing/tools/process_take.py <date>/<time>
 
-Camera programs:
-- **`cameras_cpp/` (current)** — C++ libcamera app, uvgRTP sender,
-  1280×720 @ **60fps**, 5 Mbps (Pi Zero 2 W hardware encoder can't do 90fps).
-- `cameras/` (legacy) — C + GStreamer `libcamerasrc`, 90fps.
+# 4. Check the calls by eye and label them (http://localhost:8092)
+$PY processing/tools/review_calls.py <date>/<time>
 
-### 2a. Cross-Camera Synchronization
+# 5. Score against your labels
+$PY eval/run_eval.py --session <date> --out eval/report.md
+```
 
-Each camera stamps every frame with its sensor capture time (`capture_ns`,
-realtime clock) in an H.264 SEI NAL. The central machine runs an SNTP server
-(`processing/ntp_server.py`) that the Pis' timesyncd follow. The receiver
-extracts `capture_ns` (`processing/sei_timestamp.py`) and
-`processing/synchronizer.py` builds one-frame-per-camera groups for the same
-instant (strategies: eager-latest, median-target, timestamp-grid). Details:
-`docs/frame-accurate-sync.md`.
+Details for steps 2–5: [`docs/line-calling.md`](docs/line-calling.md). Replay a recording
+through the live program: `$PY processing/main.py --simulate --session-date <date>
+--session-time <time> --track`.
 
-### 3. Dynamic Camera Gain & Exposure
+## Repository
 
-Runtime control of `analogue-gain` (1.0–15.5) and `exposure-time`
-(29–11000 µs) via UDP or keyboard without restarting the pipeline. Both
-properties applied immediately by the OV9281 sensor.
+| Folder | What |
+|---|---|
+| `cameras_cpp/` | Pi camera app (C++, libcamera, hardware H.264, uvgRTP) |
+| `cameras/` | Legacy C + GStreamer camera app (only it has gain/exposure control) |
+| `processing/` | Central program: receive, sync, record, detect, track ([`processing/README.md`](processing/README.md)); `processing/tools/` holds the offline line-calling pipeline |
+| `eval/` | Labels (`bounces.json`), scorer, report |
+| `calibration/` | Court calibration per session |
+| `models/ball_detection/` | YOLO model, training scripts ([model card](models/ball_detection/README.md)) |
+| `scripts/` | Deploy scripts, `check_docs.sh` |
 
-| Command           | Range          | Example          |
-|-------------------|----------------|------------------|
-| `gain=<float>`    | 1.0–15.5       | `gain=4.0`       |
-| `exposure=<int>`  | 29–11000 (µs)  | `exposure=800`   |
+## Docs
 
-Files: `cameras/src/app/app.c` (setters), `cameras/src/input/udp.c`,
-`cameras/src/input/keyboard.c` (parsers).
+- **Start here:** [`docs/roadmap.md`](docs/roadmap.md) (status, next steps, risks) and
+  [`docs/line-calling.md`](docs/line-calling.md) (run, review, label, score).
+- **System:** [`architecture.md`](docs/architecture.md),
+  [`frame-accurate-sync.md`](docs/frame-accurate-sync.md) (how frames from six cameras are
+  matched), [`architecture-review-2026-12-08.md`](docs/architecture-review-2026-12-08.md).
+- **Setup:** [`pi-setup.md`](docs/pi-setup.md) (Pi, deploy, discovery),
+  [`pi-wifi-setup.md`](docs/pi-wifi-setup.md), [`camera-positions.md`](docs/camera-positions.md),
+  [`camera-settings.md`](docs/camera-settings.md) (sensor, exposure, gain).
+- **Plans not started:** [`ball-detection-retraining-v3.md`](docs/ball-detection-retraining-v3.md),
+  [`async-detector-refactor.md`](docs/async-detector-refactor.md),
+  [`cpu-pre-filter-plan.md`](docs/cpu-pre-filter-plan.md).
+- **Findings:** [`preprocessing-findings.md`](docs/preprocessing-findings.md),
+  [`camera-test-log.md`](docs/camera-test-log.md),
+  [training best practices](models/ball_detection/TRAINING_BEST_PRACTICES.md).
+- **History** (frozen): `docs/history/` and the executed plans in `docs/superpowers/`.
 
-> ⚠️ Legacy C app only. `cameras_cpp/` does not implement `gain=` /
-> `exposure=` yet (see `cameras_cpp/src/command_listener.cpp`).
-
-### 4. Tennis Ball Detection (YOLO26s)
-
-Detects tennis balls at 1280×1280 on nearside court views. Trained on
-Ultralytics Cloud on 2,229 labeled frames, 1 class (`tennis-ball`).
-
-| Metric    | Value |
-|-----------|-------|
-| mAP@50    | 0.938 |
-| mAP@50-95 | 0.626 |
-| Precision | 0.915 |
-| Recall    | 0.832 |
-
-Inference latency on RX 6700 XT (ROCm 6.3, 100 runs): **19.86 ms mean,
-20.68 ms p95** at imgsz=1280. Full detail: `models/ball_detection/README.md`.
-
-### 5. Kalman Filter Tracking
-
-Smooths YOLO detections across frames, eliminates bbox flicker, predicts
-through missed rounds in the round-robin detector. Per-camera 4-state KF
-(cx, cy, vx, vy), IoU-based data association, track lifecycle
-(tentative → confirmed → coasting → deleted). Files:
-`processing/ball_tracker.py`. CLI flag: `--track`.
-
-### 6. Recording + Playback
-
-Records all 6 streams to per-camera MP4 files, driven by synchronized
-groups: frame *N* in every camera's file is the same instant (missing
-camera → black frame). Frame-accurate playback
-controls: step forward/back, pause, resume. Files: `processing/recorder.py`,
-`processing/display_manager.py`. Test tool for ball detection on recorded
-video: `processing/scripts/test_ball_detection.py`.
-
-### 7. CLI + Display
-
-Keyboard controls (play/stop/step/quit), UDP remote control, live detection
-overlay with bounding boxes and track IDs. Toggle detection mid-stream with
-`b` (ball detector on/off). Files: `processing/main.py`,
-`processing/command_handler.py`, `processing/app_state.py`.
-
-## Active Plans
-
-**Start here: `docs/roadmap.md`** — goals (cross-camera tracking, 3D ball
-position, ≥ 70% in/out accuracy), current state, and phased plan.
-
-Supporting plans:
-1. `docs/ball-detection-retraining-v3.md` — v3 retraining: farside views,
-   varied lighting, lower bg ratio, P2 head. Target: R ≥ 0.90, mAP50-95 ≥ 0.70.
-   (Roadmap Phase 5.)
-2. `docs/async-detector-refactor.md` — YOLO inference on a worker thread.
-   (Roadmap Phase 6.)
-3. `docs/cpu-pre-filter-plan.md` — CPU diff+blob pre-filter. (Roadmap
-   Phase 6; scheduling to be redesigned for multi-camera.)
-4. `docs/preprocessing-findings.md` — unsharp-mask results + per-camera
-   confidence TODO.
-
-## Reference Docs
-
-- `docs/architecture.md` — system architecture
-- `docs/camera-positions.md` — court camera placement + geometry
-- `docs/camera-settings.md` — OV9281 sensor + GStreamer pipeline
-- `docs/camera-test-log.md` — capture session log
-- `docs/frame-accurate-sync.md` — SEI capture-timestamp sync (implemented)
-- `docs/history/wifi-bandwidth.md`, `docs/history/encoder-ab-benchmark.md` — network + encoder benchmarks
-
-## Setup
-
-- `docs/pi-setup.md` — Pi camera setup: OV9281 overlay, deps, build, static IP, deployment
-- `docs/pi-wifi-setup.md` — 5 GHz T2U Nano wifi setup
-
-## History
-
-- `docs/history/dev-log.md` — frozen development log (YOLO v1 plan, v2 retrain pipeline)
+`scripts/check_docs.sh` checks that every doc path named in docs and code exists.

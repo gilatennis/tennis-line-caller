@@ -1,5 +1,10 @@
 # Camera Settings
 
+> **Which app:** the GStreamer pipeline and runtime gain/exposure commands below belong to the
+> legacy C app (`cameras/`). The current app, `cameras_cpp/` (1280×720 @ 60 fps), has no
+> gain/exposure control yet; restoring it is open work in `docs/roadmap.md`, with
+> 1500 µs exposure and gain 1 as the target. The sensor specs apply to both.
+
 The cameras use the **OmniVision OV9281** sensor on Raspberry Pi, captured via
 `libcamerasrc` in a GStreamer pipeline. This document covers the current settings,
 parameters you can tweak, and the sensor specifications.
@@ -181,3 +186,14 @@ These controls can be set as `libcamerasrc` element properties (e.g., `exposure-
 
 **Irrelevant for OV9281 (monochrome, fixed-focus):**
 - `AwbEnable`, `AwbMode`, `ColourGains`, `Saturation`, `AfMode`, `AfRange`, `LensPosition`
+
+## Runtime gain and exposure (legacy C app)
+
+Changed via UDP or keyboard without restarting the pipeline; the OV9281 applies both at once.
+
+| Command | Range | Example |
+|---|---|---|
+| `gain=<float>` | 1.0–15.5 | `gain=4.0` |
+| `exposure=<int>` | 29–11000 µs | `exposure=800` |
+
+Code: `cameras/src/app/app.c` (setters), `cameras/src/input/udp.c`, `cameras/src/input/keyboard.c`.

@@ -1,25 +1,8 @@
-# Tennis Line Caller - Processing Program
+# Processing (central computer)
 
-Python-based central processing node that receives video streams from multiple Raspberry Pi cameras and displays them in a grid layout.
-
-## Features
-
-- **Camera Discovery**: Broadcasts `discover sync` to find the cameras in `cameras.json` on any network (status: `camera_status.py`, web page on `--status-port`)
-- **Stream Control**: Sends UDP commands (play/stop/quit) to cameras
-- **Stream Reception**: Receives RTP/H264 streams via GStreamer
-- **Grid Display**: Shows all camera feeds in a configurable grid layout (1x1, 1x2, 2x2, 2x3)
-- **Real-time Processing**: Extracts frames as numpy arrays ready for ML inference
-
-## Architecture
-
-```
-main.py                    # Entry point & orchestration
-camera_discovery.py        # Ping-based camera discovery
-camera_controller.py       # UDP command sender (play/stop/quit)
-stream_receiver.py         # GStreamer pipeline per camera
-display_manager.py         # OpenCV multi-stream display
-requirements.txt           # Python dependencies
-```
+Receives the six camera streams, synchronizes them, records, and runs ball detection and
+tracking live. The offline line-calling pipeline lives in `tools/`; how to use it:
+[`docs/line-calling.md`](../docs/line-calling.md).
 
 ## Installation
 
@@ -40,82 +23,42 @@ sudo apt-get install -y \
   gir1.2-gstreamer-1.0
 ```
 
-## Usage
+## Live program
 
 ```bash
-# Run the processing program
-python main.py
+python processing/main.py --sync-strategy grid          # discover, stream, display
+python processing/main.py --sync-strategy grid --track  # plus YOLO + Kalman tracking
+python processing/main.py --simulate --session-date 2026-09-15 --session-time 11-05-57 --track
 ```
 
-### Controls
+Other flags: `--stream-fps` (default 60), `--status-port` (status page, default 8080),
+`--config` (default `cameras.json`), `--sync-debug`. Use `--sync-strategy grid` when recording:
+frame N in every file is the same instant, and each camera gets a `.capture_ns.csv` sidecar.
 
-**Important**: Click on the video window first to give it keyboard focus before using these commands.
+Keys (click the video window first): `q` quit, `p` play, `s` stop, `c` start/stop recording,
+`v` detection on/off, `d` discovery display, `r` rediscover, `h` help; in playback `Space`
+pause, `.` / `,` step one frame, `>` / `<` step ten.
 
-- `q` - Quit the program
-- `s` - Stop all cameras
-- `p` - Play/start all cameras (if stopped)
-- `d` - Toggle discovery status display
-- `r` - Force rediscovery of cameras
-- `h` - Show help
+Cameras are listed in `../cameras.json` by Pi hostname (id, position, stream port 5000–5005,
+optional `ips` hints). No IP of this machine is configured: the Pis stream to whoever sends
+`play`, and their clocks follow this machine's SNTP server (:4123). Discovery and the status
+page: [`docs/pi-setup.md`](../docs/pi-setup.md).
 
-### Wayland Compatibility
+## Modules
 
-If you're running on a Wayland display server and encounter Qt platform plugin errors, the program automatically forces the X11 backend. No manual configuration is needed.
+| Area | Modules |
+|---|---|
+| Live program | `main.py`, `app_state.py`, `command_handler.py`, `stream_pipeline.py`, `display_manager.py` |
+| Cameras | `camera_discovery.py`, `camera_status.py` (health table), `status_server.py` (status page), `camera_controller.py`, `bandwidth_monitor.py` |
+| Streams and sync | `stream_receiver.py` (GStreamer per camera), `sei_timestamp.py`, `synchronizer.py`, `ntp_server.py`, `recorder.py`, `simulation.py` |
+| Detection | `ball_detector.py` (YOLO), `ball_tracker.py` (per-camera Kalman), `detection_types.py` |
+| Line calling | `timebase.py` (frame-rate scaling), `match_settings.py` (`match.json`, `camera_moves.json`), `calibration.py`, `court.py`, `bounce_2d.py`, `line_judge.py`, `eval_labels.py` |
+| `tools/` | `process_take.py` runs `offline_detect.py` → `clean_rallies.py` → `call_lines.py` → `render_demo.py`; also `calibrate_court.py`, `review_calls.py`, `fps_probe.py`, and diagnostics (`timeline.py`, `find_bounces.py`, `label_bounces.py`, `ball_count_scan.py`) |
 
-## How It Works
+Tests sit next to the code as `test_*.py`:
+`cd processing && python -m unittest discover -p 'test_*.py'`.
 
-1. **Discovery Phase**: When not streaming, the program broadcasts `discover sync` on UDP 6000 (every 5 seconds by default). Each Pi replies with its status; its clock follows this machine's SNTP server (:4123). Commands go to the address each Pi answered from
-
-2. **Streaming Phase**: When cameras are available:
-   - Sends "play" command via UDP to each camera; the Pi streams back to the sender
-   - Starts GStreamer pipeline for each camera to receive RTP/H264 streams
-   - Displays streams in a grid layout using OpenCV
-   - Pauses discovery to avoid network interference
-
-3. **Shutdown**: Sends "stop" command to all cameras and cleans up resources
-
-## Stream Pipeline
-
-```
-Camera → RTP/H264 → UDP Port → udpsrc → rtph264depay → avdec_h264 → videoconvert → appsink → OpenCV
-```
-
-Each camera streams to a unique port (5000-5005) as configured in `cameras.json`.
-
-## Configuration
-
-Cameras are configured in `../cameras.json`, keyed by Pi hostname:
-
-```json
-{
-  "control_port": 6000,
-  "cameras": [
-    {
-      "hostname": "pi-camera-0",
-      "id": 0,
-      "position": "BASELINE_NEAR",
-      "stream_port": 5000,
-      "ips": ["192.168.0.200", "192.168.18.200"]
-    }
-  ]
-}
-```
-
-No IP of this machine is configured: the Pis stream to whoever sends `play`.
-`ips` are optional hints (unicast discovery, ping fallback, ssh).
-
-## Grid Layout
-
-The display automatically adjusts based on the number of cameras:
-
-- 1 camera: 1x1 (full screen)
-- 2 cameras: 1x2 (side by side)
-- 3-4 cameras: 2x2 grid
-- 5-6 cameras: 2x3 grid
-
-Offline cameras show a placeholder with "OFFLINE" status.
-
-## Pyright Setup
+## Pyright
 
 `pyrightconfig.json` is gitignored because the `venvPath` differs between machines (e.g. `/Users/...` on macOS vs `/home/...` on Linux). Create a local `processing/pyrightconfig.json` with your correct path:
 ```json
@@ -136,7 +79,7 @@ pip install PyGObject-stubs
 Click on the video window to give it focus before using keyboard commands. A hint message appears at the bottom of the window for the first 5 seconds.
 
 ### A camera is missing or shows a problem
-Run `python camera_status.py` (or open the status page): every problem comes with a one-line fix.
+Run `python processing/camera_status.py` (or open the status page): every problem comes with a one-line fix.
 
 ### Qt platform plugin errors
 If you see errors about "Could not find the Qt platform plugin", the program should automatically handle this by forcing the X11 backend. If issues persist, try setting the environment variable manually:
@@ -159,11 +102,3 @@ You can verify the fix by checking that `libffi.8` is linked:
 otool -L $(python -c "import gi; print(gi._gi.__file__)") | grep ffi
 # Should show: /opt/homebrew/opt/libffi/lib/libffi.8.dylib
 ```
-
-## Future Enhancements
-
-- [x] Record streams to files for ML dataset creation
-- [ ] Real-time line calling inference on frames
-- [ ] Automatic camera enrollment/pairing
-- [ ] Configurable stream quality/bitrate
-- [ ] Multi-monitor support
