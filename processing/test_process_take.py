@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -103,6 +104,21 @@ class CheckTest(unittest.TestCase):
             touch(take / "camera_0_X.mp4", time.time())
             touch(cal / "cam0.json", time.time())
             self.assertEqual(process_take.check(take, cal), [])
+
+
+class ScriptTest(unittest.TestCase):
+    """Runs the script as the user does, from the repo root, so a missing sys.path line fails."""
+    TAKE = "2026-09-15/07-06-25"   # a 60 fps take
+
+    def test_dry_run_from_repo_root(self):
+        root = Path(__file__).resolve().parents[1]
+        if not (root / "recordings" / self.TAKE).exists():
+            self.skipTest("recording not on this machine")
+        r = subprocess.run([sys.executable, "processing/tools/process_take.py", self.TAKE, "--dry-run"],
+                           cwd=root, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("60 fps", r.stdout)
+        self.assertIn("settings are converted from 30 fps", r.stdout)
 
 
 if __name__ == "__main__":

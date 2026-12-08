@@ -22,8 +22,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE = ROOT / "processing"
+sys.path.insert(0, str(CODE))
+from timebase import TUNED_FPS, take_fps  # noqa: E402
+
 ORDER = ["detect", "clean", "calls", "render"]
-TUNED_FPS = 30
 
 
 @dataclass
@@ -48,14 +50,14 @@ def stages(take, cal, code_dir=CODE, take_arg="", fps=30.0, mode=None):
               [ana / "detections.csv"],
               py + [str(tools / "offline_detect.py"), take_arg, str(ana)]),
         Stage("clean",
-              [ana / "detections.csv", tools / "clean_rallies.py"],
+              [ana / "detections.csv", tools / "clean_rallies.py", code_dir / "timebase.py"],
               [ana / "moving.csv", ana / "rallies.csv", ana / "static_spots.csv"],
               py + [str(tools / "clean_rallies.py"), str(ana), f"{fps:g}"]),
         Stage("calls",
               [ana / "moving.csv", ana / "rallies.csv"] + sorted(cal.glob("cam*.json")) + match
               + [tools / "call_lines.py"]
               + [code_dir / m for m in ("line_judge.py", "bounce_2d.py", "court.py",
-                                        "calibration.py", "match_settings.py")],
+                                        "calibration.py", "match_settings.py", "timebase.py")],
               [ana / "calls.csv", ana / "court_map.png"],
               py + [str(tools / "call_lines.py"), take_arg] + (["--mode", mode] if mode else [])),
         Stage("render",
@@ -101,14 +103,6 @@ def check(take, cal):
     return problems
 
 
-def video_fps(take):
-    import cv2
-    cap = cv2.VideoCapture(str(next(Path(take).glob("camera_*.mp4"))))
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    cap.release()
-    return round(fps) if fps and fps > 0 else 30.0
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("take", help="<date>/<time> under recordings/")
@@ -123,7 +117,10 @@ def main():
     problems = check(take, cal)
     if problems:
         sys.exit("cannot process " + a.take + ":\n  " + "\n  ".join(problems))
-    fps = video_fps(take)
+    try:
+        fps = take_fps(take)
+    except ValueError as e:
+        sys.exit(f"cannot process {a.take}: {e}")
     todo = plan(stages(take, cal, take_arg=a.take, fps=fps, mode=a.mode),
                 start=a.start, render=not a.no_render)
     if a.mode and not todo and not a.start:
@@ -131,8 +128,8 @@ def main():
 
     print(f"{a.take}: {fps:g} fps, {len(todo)} stage(s) to run")
     if fps != TUNED_FPS:
-        print(f"warning: bounce and rejection windows are counted in frames and were tuned on "
-              f"{TUNED_FPS} fps takes; results at {fps:g} fps are unvalidated")
+        print(f"note: settings are converted from {TUNED_FPS} fps; accuracy at {fps:g} fps "
+              f"has not been validated against labels")
     for s, reason in todo:
         print(f"  {s.name:7s} ({reason})")
     if a.dry_run or not todo:
