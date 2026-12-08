@@ -59,7 +59,8 @@ def stages(take, cal, code_dir=CODE, take_arg="", fps=30.0, mode=None):
               + [code_dir / m for m in ("line_judge.py", "bounce_2d.py", "court.py",
                                         "calibration.py", "match_settings.py", "timebase.py")],
               [ana / "calls.csv", ana / "court_map.png"],
-              py + [str(tools / "call_lines.py"), take_arg] + (["--mode", mode] if mode else [])),
+              py + [str(tools / "call_lines.py"), take_arg, "--fps", f"{fps:g}"]
+              + (["--mode", mode] if mode else [])),
         Stage("render",
               [ana / "calls.csv", ana / "moving.csv", tools / "render_demo.py"] + videos,
               [ana / "demo.mp4"],

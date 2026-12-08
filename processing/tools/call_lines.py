@@ -27,6 +27,7 @@ from bounce_2d import detect_camera_bounces  # noqa: E402
 from calibration import load_calibration, weight_of  # noqa: E402
 from line_judge import judge  # noqa: E402
 import match_settings  # noqa: E402
+from timebase import take_fps  # noqa: E402
 
 CAMERAS = range(6)
 BASE_COLS = ["event", "rally", "t", "half", "cams", "x", "z", "spread",
@@ -116,8 +117,10 @@ def halves_without_cameras(cams):
     return [h for h in ("near", "far") if h not in covered]
 
 
-def run(take_dir, calib_dir, mode=None):
+def run(take_dir, calib_dir, mode=None, fps=None):
+    """fps None: read from the take's videos (timebase.take_fps)."""
     take_dir, calib_dir = Path(take_dir), Path(calib_dir)
+    fps = float(take_fps(take_dir) if fps is None else fps)
     mode = match_settings.load_mode(take_dir, mode)
     ana = take_dir / "analysis"
     moves = match_settings.load_camera_moves(take_dir)
@@ -131,9 +134,9 @@ def run(take_dir, calib_dir, mode=None):
             missing.append(cam)
             continue
         cals[cam] = load_calibration(p)
-        bounces += detect_camera_bounces(mov, rallies, cam)
+        bounces += detect_camera_bounces(mov, rallies, cam, fps=fps)
 
-    calls = judge(bounces, mov, rallies, cals, mode)
+    calls = judge(bounces, mov, rallies, cals, mode, fps=fps)
     _rows(calls).to_csv(ana / "calls.csv", index=False)
 
     real = [c for c in calls if not c.rejected]
@@ -142,6 +145,7 @@ def run(take_dir, calib_dir, mode=None):
     summary = {
         "camera_moves": moves,
         "mode": mode,
+        "fps": fps,
         "n_events": n,
         "n_in": sum(c.call == "IN" for c in real),
         "n_out": sum(c.call == "OUT" for c in real),
@@ -166,9 +170,10 @@ def main():
     ap.add_argument("take", help="<date>/<time> under recordings/")
     ap.add_argument("--mode", choices=court.MODES,
                     help="override <take>/match.json (default: file, else singles)")
+    ap.add_argument("--fps", type=float, help="the take's frame rate (default: read from its videos)")
     a = ap.parse_args()
     s = run(ROOT / "recordings" / a.take,
-            ROOT / "calibration" / a.take.split("/")[0], a.mode)
+            ROOT / "calibration" / a.take.split("/")[0], a.mode, fps=a.fps)
     for k, v in s.items():
         print(f"{k}: {v}")
     for h in s["halves_without_cameras"]:

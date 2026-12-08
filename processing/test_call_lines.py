@@ -1,8 +1,11 @@
+import contextlib
+import io
 import math
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pandas as pd
 
@@ -57,6 +60,20 @@ class TestCallLines(unittest.TestCase):
         self.assertGreaterEqual(len(df), 1)
         self.assertEqual(s["n_events"], len(df))
         self.assertTrue((self.take / "analysis/court_map.png").exists())
+
+    def test_run_reports_fps(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(call_lines.run(self.take, self.calib)["fps"], 30.0)   # no videos: fallback
+        self.assertIn("30", err.getvalue())
+
+    def test_run_passes_fps(self):
+        with mock.patch.object(call_lines, "detect_camera_bounces", return_value=[]) as dcb, \
+             mock.patch.object(call_lines, "judge", return_value=[]) as jg:
+            s = call_lines.run(self.take, self.calib, fps=60.0)
+        self.assertEqual(dcb.call_args.kwargs["fps"], 60.0)
+        self.assertEqual(jg.call_args.kwargs["fps"], 60.0)
+        self.assertEqual(s["fps"], 60.0)
 
     def test_camera_moves_drops_detections_after_move(self):
         """cam0 is the only calibrated camera; once it moved at frame 0 nothing is left to call."""
