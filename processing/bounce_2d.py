@@ -8,11 +8,15 @@ the intersection of parabolas fitted either side of the flip.
 Standalone: does not depend on court.py or calibration.py.
 """
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
 
-# Tuned on 2026-09-15/10-58-29, then frozen.
+from timebase import TUNED_FPS, scale_accel, scale_count, scale_rate
+
+# Tuned on 2026-09-15/10-58-29 (30 fps), then frozen. Per-frame values are
+# converted to the take's frame rate by timebase (see _params).
 MEAS_SIGMA = 2.0      # px, detection noise
 ACC_SIGMA_U = 3.0     # px/frame², process noise (white acceleration), u
 ACC_SIGMA_V = 6.0     # px/frame², process noise, v
@@ -36,17 +40,39 @@ _H = np.array([[1, 0, 0, 0],
 _R = np.eye(2) * MEAS_SIGMA ** 2
 
 
-def _process_noise():
+def _process_noise(fps=TUNED_FPS):
     q = np.zeros((4, 4))
     for pos, vel, sigma in ((0, 2, ACC_SIGMA_U), (1, 3, ACC_SIGMA_V)):
-        s2 = sigma ** 2
+        s2 = scale_accel(sigma, fps) ** 2
         q[pos, pos] = s2 / 4
         q[pos, vel] = q[vel, pos] = s2 / 2
         q[vel, vel] = s2
     return q
 
 
-_Q = _process_noise()
+@dataclass(frozen=True)
+class _Params:
+    """The frame-based settings above, converted to one frame rate."""
+    Q: np.ndarray
+    init_vel_sigma: float
+    vy_min: float
+    max_gap: int
+    min_track: int
+    fit_points: int
+    d: int      # point offset for the in/out speed either side of a flip (2 at 30 fps)
+    dv_k: int   # points for a track's start/end vertical speed (3 at 30 fps)
+
+
+@lru_cache(maxsize=None)
+def _params(fps=TUNED_FPS):
+    return _Params(Q=_process_noise(fps),
+                   init_vel_sigma=scale_rate(INIT_VEL_SIGMA, fps),
+                   vy_min=scale_rate(VY_MIN, fps),
+                   max_gap=scale_count(MAX_GAP, fps),
+                   min_track=scale_count(MIN_TRACK, fps),
+                   fit_points=scale_count(FIT_POINTS, fps),
+                   d=scale_count(2, fps),
+                   dv_k=scale_count(3, fps))
 
 
 @dataclass
@@ -60,10 +86,11 @@ class Bounce2D:
 
 
 class _Track:
-    def __init__(self, frame, u, v):
+    def __init__(self, frame, u, v, prm):
+        self.prm = prm
         self.x = np.array([u, v, 0.0, 0.0])
         self.P = np.diag([MEAS_SIGMA ** 2, MEAS_SIGMA ** 2,
-                          INIT_VEL_SIGMA ** 2, INIT_VEL_SIGMA ** 2])
+                          prm.init_vel_sigma ** 2, prm.init_vel_sigma ** 2])
         self.last = frame
         self.points = [(frame, u, v, 0.0)]
 
@@ -73,7 +100,7 @@ class _Track:
         P = self.P
         for _ in range(int(frame - self.last)):
             x = _F @ x
-            P = _F @ P @ _F.T + _Q
+            P = _F @ P @ _F.T + self.prm.Q
         return x, P
 
     @staticmethod
@@ -91,13 +118,14 @@ class _Track:
         self.points.append((frame, float(z[0]), float(z[1]), nis))
 
 
-def link_tracks(dets: pd.DataFrame) -> list[np.ndarray]:
+def link_tracks(dets: pd.DataFrame, fps: float = 30.0) -> list[np.ndarray]:
     """Link one camera's detections (columns frame, cx, cy) into tracks.
 
     Returns (N,4) arrays of (frame, u, v, nis), sorted by frame.
     """
     if dets is None or len(dets) == 0:
         return []
+    prm = _params(fps)
     df = dets[["frame", "cx", "cy"]].astype(float).sort_values("frame", kind="stable")
     active: list[_Track] = []
     done: list[_Track] = []
@@ -106,7 +134,7 @@ def link_tracks(dets: pd.DataFrame) -> list[np.ndarray]:
         # End tracks unmatched for more than MAX_GAP frames.
         still = []
         for tr in active:
-            (done if frame - tr.last - 1 > MAX_GAP else still).append(tr)
+            (done if frame - tr.last - 1 > prm.max_gap else still).append(tr)
         active = still
 
         zs = grp[["cx", "cy"]].to_numpy()
@@ -132,7 +160,7 @@ def link_tracks(dets: pd.DataFrame) -> list[np.ndarray]:
         # Bounce hypothesis for downward-moving tracks left unmatched.
         pairs = []
         for ti, tr in enumerate(active):
-            if ti in used_t or tr.x[3] <= VY_MIN:
+            if ti in used_t or tr.x[3] <= prm.vy_min:
                 continue
             for rho in BOUNCE_RHOS:
                 xh = tr.x.copy()
@@ -155,35 +183,37 @@ def link_tracks(dets: pd.DataFrame) -> list[np.ndarray]:
         # Unmatched detections start new tracks.
         for di, z in enumerate(zs):
             if di not in used_d:
-                active.append(_Track(frame, float(z[0]), float(z[1])))
+                active.append(_Track(frame, float(z[0]), float(z[1]), prm))
 
     done.extend(active)
-    joined = _join_junctions([np.array(tr.points, dtype=float) for tr in done])
-    out = [a for a in joined if len(a) >= MIN_TRACK]
+    joined = _join_junctions([np.array(tr.points, dtype=float) for tr in done], prm)
+    out = [a for a in joined if len(a) >= prm.min_track]
     out.sort(key=lambda a: a[0, 0])
     return out
 
 
-def _end_dv(a):
-    """Measured vertical velocity over the last (up to) 3 points."""
-    k = min(3, len(a))
+def _end_dv(a, n=3):
+    """Measured vertical velocity over the last (up to) n points."""
+    k = min(n, len(a))
     return (a[-1, 2] - a[-k, 2]) / (a[-1, 0] - a[-k, 0])
 
 
-def _start_dv(a):
-    """Measured vertical velocity over the first (up to) 3 points."""
-    k = min(3, len(a))
+def _start_dv(a, n=3):
+    """Measured vertical velocity over the first (up to) n points."""
+    k = min(n, len(a))
     return (a[k - 1, 2] - a[0, 2]) / (a[k - 1, 0] - a[0, 0])
 
 
-def _join_junctions(tracks: list[np.ndarray]) -> list[np.ndarray]:
+def _join_junctions(tracks: list[np.ndarray], prm=None) -> list[np.ndarray]:
     """Join a track that ends moving down to one that starts moving up within
     MAX_GAP+1 frames and JOIN_RADIUS px (a bounce the filter could not follow).
     Greedy by distance, one join per end/start; the first joined point gets
     nis = inf."""
+    prm = prm or _params()
     tracks = [a for a in tracks if len(a) > 0]
-    ends = [i for i, a in enumerate(tracks) if len(a) >= 2 and _end_dv(a) > VY_MIN]
-    starts = [j for j, a in enumerate(tracks) if len(a) >= 2 and _start_dv(a) < -VY_MIN]
+    ends = [i for i, a in enumerate(tracks) if len(a) >= 2 and _end_dv(a, prm.dv_k) > prm.vy_min]
+    starts = [j for j, a in enumerate(tracks)
+              if len(a) >= 2 and _start_dv(a, prm.dv_k) < -prm.vy_min]
     pairs = []
     for i in ends:
         a = tracks[i]
@@ -192,7 +222,7 @@ def _join_junctions(tracks: list[np.ndarray]) -> list[np.ndarray]:
                 continue
             b = tracks[j]
             gap = b[0, 0] - a[-1, 0]
-            if not (0 < gap <= MAX_GAP + 1):
+            if not (0 < gap <= prm.max_gap + 1):
                 continue
             dist = float(np.hypot(*(b[0, 1:3] - a[-1, 1:3])))
             if dist < JOIN_RADIUS:
@@ -233,28 +263,30 @@ def _intersect(cb, ca, lo, hi):
     return min(real, key=lambda r: abs(r - mid))
 
 
-def detect_bounces(track: np.ndarray, camera_id: int) -> list[Bounce2D]:
+def detect_bounces(track: np.ndarray, camera_id: int, fps: float = 30.0) -> list[Bounce2D]:
     """Find down->up flips of image y along one track (N,4: frame, u, v, nis)."""
+    prm = _params(fps)
+    d, fp = prm.d, prm.fit_points
     track = np.asarray(track, dtype=float)
     n = len(track)
-    if n < 5:
+    if n < 2 * d + 1:
         return []
     f, u, v, nis = track[:, 0], track[:, 1], track[:, 2], track[:, 3]
     out = []
-    for i in range(2, n - 2):
+    for i in range(d, n - d):
         if not (v[i] >= v[i - 1] and v[i] >= v[i + 1]):
             continue
-        vel_in = (v[i] - v[i - 2]) / (f[i] - f[i - 2])
-        vel_out = (v[i + 2] - v[i]) / (f[i + 2] - f[i])
-        if not (vel_in > VY_MIN and vel_out < -VY_MIN):
+        vel_in = (v[i] - v[i - d]) / (f[i] - f[i - d])
+        vel_out = (v[i + d] - v[i]) / (f[i + d] - f[i])
+        if not (vel_in > prm.vy_min and vel_out < -prm.vy_min):
             continue
         flags = []
         if max(nis[i], nis[i + 1]) < NIS_BREAK:
             flags.append("weak_break")
 
         fi = f[i]
-        bi = slice(max(0, i - FIT_POINTS), i)
-        ai = slice(i + 1, min(n, i + 1 + FIT_POINTS))
+        bi = slice(max(0, i - fp), i)
+        ai = slice(i + 1, min(n, i + 1 + fp))
         t_star = None
         if (bi.stop - bi.start) >= 3 and (ai.stop - ai.start) >= 3:
             tb, ta = f[bi] - fi, f[ai] - fi   # centred on the flip frame
@@ -275,7 +307,7 @@ def detect_bounces(track: np.ndarray, camera_id: int) -> list[Bounce2D]:
 
 
 def detect_camera_bounces(mov: pd.DataFrame, rallies: pd.DataFrame,
-                          camera_id: int) -> list[Bounce2D]:
+                          camera_id: int, fps: float = 30.0) -> list[Bounce2D]:
     """Link and detect bounces for one camera within each rally [start, end)."""
     if mov is None or len(mov) == 0 or rallies is None or len(rallies) == 0:
         return []
@@ -286,7 +318,7 @@ def detect_camera_bounces(mov: pd.DataFrame, rallies: pd.DataFrame,
     out = []
     for start, end in zip(rallies["start"], rallies["end"]):
         dets = cam[(frames >= start) & (frames < end)]
-        for tr in link_tracks(dets):
-            out.extend(detect_bounces(tr, camera_id))
+        for tr in link_tracks(dets, fps):
+            out.extend(detect_bounces(tr, camera_id, fps))
     out.sort(key=lambda b: b.t)
     return out

@@ -135,5 +135,48 @@ class TestBounce2D(unittest.TestCase):
         self.assertIn("coarse_timing", b[0].flags)
 
 
+def bouncing_track_at(fps, seconds=41 / 30, t_bounce_s=20.4 / 30, noise=0.5, seed=0):
+    """bouncing_track's physical motion (defined at 30 fps) sampled at `fps`."""
+    k = 30.0 / fps                      # 30-fps frames per frame at `fps`
+    n = int(round(seconds * fps))
+    f30 = np.arange(n) * k              # time of each sample, in 30-fps frames
+    rng = np.random.default_rng(seed)
+    half = 0.5 * GRAVITY_CURVATURE
+    d = f30 - t_bounce_s * 30
+    v = np.where(d < 0, 600 + 15.0 * d + half * d ** 2, 600 - 10.5 * d + half * d ** 2)
+    return pd.DataFrame({"frame": np.arange(n),
+                         "cx": 100 + 10 * f30 + rng.normal(0, noise, n),
+                         "cy": v + rng.normal(0, noise, n)})
+
+
+class TestFrameRate(unittest.TestCase):
+    def test_default_fps_unchanged(self):
+        tr = bounce_2d.link_tracks(bouncing_track())[0]
+        self.assertEqual(bounce_2d.detect_bounces(tr, 0, fps=30.0), bounce_2d.detect_bounces(tr, 0))
+        a, b = bounce_2d.link_tracks(bouncing_track(), fps=30.0), bounce_2d.link_tracks(bouncing_track())
+        self.assertTrue(all(np.array_equal(x, y) for x, y in zip(a, b)))
+
+    def test_same_bounce_found_at_60fps(self):
+        b30 = [b for tr in bounce_2d.link_tracks(bouncing_track_at(30), 30.0)
+               for b in bounce_2d.detect_bounces(tr, 0, 30.0)]
+        b60 = [b for tr in bounce_2d.link_tracks(bouncing_track_at(60), 60.0)
+               for b in bounce_2d.detect_bounces(tr, 0, 60.0)]
+        self.assertEqual((len(b30), len(b60)), (1, 1))
+        self.assertAlmostEqual(b30[0].t / 30, b60[0].t / 60, delta=1 / 60)
+
+    def test_slow_bounce_needs_scaled_vy_min(self):
+        # 60 fps track: falls at 1.2 px/frame, rises at 1.0 px/frame (2.4 / 2.0 at 30 fps)
+        f = np.arange(0, 41, dtype=float)
+        v = np.where(f < 20, 500 + 1.2 * (f - 20), 500 - 1.0 * (f - 20))
+        tr = np.column_stack([f, 100 + 2 * f, v, np.zeros_like(f)])
+        self.assertEqual(len(bounce_2d.detect_bounces(tr, 0, 60.0)), 1)
+        self.assertEqual(len(bounce_2d.detect_bounces(tr, 0, 30.0)), 0)
+
+    def test_gap_tolerance_scales(self):
+        dets = straight_track(du=5.0, dv=1.5, frames=list(range(0, 31)) + list(range(36, 61)))
+        self.assertEqual(len(bounce_2d.link_tracks(dets, 60.0)), 1)
+        self.assertEqual(len(bounce_2d.link_tracks(dets, 30.0)), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
