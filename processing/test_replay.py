@@ -105,3 +105,27 @@ class TestReplay(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRallyBoundaryState(unittest.TestCase):
+    """Bounces the old rally's live linker found after the close decision must not leak."""
+
+    def _replay_with_leftover(self):
+        from bounce_2d import Bounce2D, TrackLinker
+        rp = Replay({0: make_cal(0)}, [0], "singles", 30.0)
+        rp.linkers, rp.emitted = {0: TrackLinker(30.0)}, {0: []}
+        rp.pending = [Bounce2D(0, 180.0, 600.0, 600.0, 5.0, [])]  # t after the rally's end (130)
+        return rp
+
+    def test_close_drops_live_bounces_of_that_rally(self):
+        from stream_rallies import RallyEvent
+        rp = self._replay_with_leftover()
+        rp._search = lambda now: None
+        rp._on_rally(RallyEvent("close", 1, 0, 130))
+        self.assertEqual(rp.pending, [])
+
+    def test_discard_drops_live_bounces_of_that_rally(self):
+        from stream_rallies import RallyEvent
+        rp = self._replay_with_leftover()
+        rp._on_rally(RallyEvent("discard", -1, 0, 130))
+        self.assertEqual(rp.pending, [])

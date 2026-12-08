@@ -133,7 +133,7 @@ class Replay:
             self.linkers, self.horizon = None, {}
         elif ev.kind == "discard":
             self.cands = [(b, s) for b, s in self.cands if s != ev.start]
-            self.pending = [b for b in self.pending if self.rt.rally_at(b.t) is None]
+            self.pending = [b for b in self.pending if b.t < ev.start]
             self.linkers, self.horizon = None, {}
 
     # --- bounces --------------------------------------------------------------
@@ -168,7 +168,8 @@ class Replay:
                 batch += detect_bounces(tr, c, self.fps)
         done = [b for b, s in self.announced if s == start]
         self.cands = [(b, s) for b, s in self.cands if s != start]
-        self.pending = [b for b in self.pending if not (start <= b.t < end + 1)]
+        # every pending bounce came from this rally's live linker; batch is authoritative now
+        self.pending = [b for b in self.pending if b.t < start]
         for b in batch:
             if not any(d.camera_id == b.camera_id and abs(d.t - b.t) <= self.tol for d in done):
                 self.cands.append((b, start))
