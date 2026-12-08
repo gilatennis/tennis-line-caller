@@ -34,8 +34,9 @@ import eval_labels  # noqa: E402
 import match_settings  # noqa: E402
 from calibration import court_to_image, load_calibration  # noqa: E402
 from calibrate_court import draw_court_overlay  # noqa: E402
+from timebase import scale_count, scale_window, take_fps  # noqa: E402
 
-HALF = 5          # frames either side of the bounce
+HALF = 5          # frames either side of the bounce (at 30 fps; scaled per take)
 CROP = 110        # half-size of the crop around the bounce point
 CTX_W = 480
 TOL = 2.0
@@ -84,7 +85,7 @@ def cal_at(cals, moves, cam, frame):
   return cals.get(cam) if match_settings.calibration_valid(moves, cam, frame) else None
 
 
-def extract(take_dir, calls_df, cals, cache_dir, verbose=False, moves=None):
+def extract(take_dir, calls_df, cals, cache_dir, verbose=False, moves=None, half=HALF):
   """One sequential pass per camera; writes strip_<event>_<round(t)>_<cam>.jpg and ctx_<event>_<round(t)>_<cam>.jpg."""
   take_dir, cache_dir = Path(take_dir), Path(cache_dir)
   cache_dir.mkdir(parents=True, exist_ok=True)
@@ -96,7 +97,7 @@ def extract(take_dir, calls_df, cals, cache_dir, verbose=False, moves=None):
         continue
       cal = cal_at(cals, moves or {}, cam, fc)
       pt = bounce_point(r, cam, cal) if cal else None
-      for f in range(fc - HALF, fc + HALF + 1):
+      for f in range(fc - half, fc + half + 1):
         jobs[f].append((int(r["event"]), pt, fc, cal))
     videos = sorted(take_dir.glob(f"camera_{cam}_*.mp4"))
     if not jobs or not videos:
@@ -124,9 +125,9 @@ def extract(take_dir, calls_df, cals, cache_dir, verbose=False, moves=None):
           cv2.rectangle(ctx, (x0, y0), (x0 + 2 * CROP, y0 + 2 * CROP), (0, 255, 255), 2)
           ctx = cv2.resize(ctx, (CTX_W, int(h * CTX_W / w)))
           _write_jpg(cache_dir / f"ctx_{ev}_{fc}_{cam}.jpg", ctx, 80)
-        if idx == fc + HALF:
+        if idx == fc + half:
           row = [tiles[ev].get(f, np.zeros((2 * CROP, 2 * CROP, 3), np.uint8))
-                 for f in range(fc - HALF, fc + HALF + 1)]
+                 for f in range(fc - half, fc + half + 1)]
           _write_jpg(cache_dir / f"strip_{ev}_{fc}_{cam}.jpg", np.hstack(row), 88)
           del tiles[ev]
       idx += 1
@@ -134,25 +135,25 @@ def extract(take_dir, calls_df, cals, cache_dir, verbose=False, moves=None):
     # events whose video ended early: still write a strip (black where missing)
     for ev, got in tiles.items():
       fc = next(j[2] for v in jobs.values() for j in v if j[0] == ev)
-      row = [got.get(f, np.zeros((2 * CROP, 2 * CROP, 3), np.uint8)) for f in range(fc - HALF, fc + HALF + 1)]
+      row = [got.get(f, np.zeros((2 * CROP, 2 * CROP, 3), np.uint8)) for f in range(fc - half, fc + half + 1)]
       _write_jpg(cache_dir / f"strip_{ev}_{fc}_{cam}.jpg", np.hstack(row), 88)
 
 
-def _match(take_labels, half, t):
+def _match(take_labels, half, t, tol=TOL):
   best, best_d = None, None
   for l in take_labels:
     d = abs(l["frame"] - t)
-    if l["half"] == half and d <= TOL and (best_d is None or d < best_d):
+    if l["half"] == half and d <= tol and (best_d is None or d < best_d):
       best, best_d = l, d
   return best
 
 
-def _event_dict(row, take_labels, blind):
+def _event_dict(row, take_labels, blind, tol=TOL):
   half, t = row["half"], float(row["t"])
   cams = [int(c) for c in str(row["cams"]).split()] if pd.notna(row["cams"]) else []
   d = {"event": int(row["event"]), "frame": int(round(t)), "rally": int(row["rally"]), "t": t, "half": half,
        "cams_shown": list(half_cams(half)), "cams": cams, "label": None, "close": False, "note": ""}
-  lab = _match(take_labels, half, t)
+  lab = _match(take_labels, half, t, tol)
   if lab:
     d.update(label=lab["label"], close=lab["close"], note=lab.get("note", ""))
   if not blind or (lab and lab["label"] in REVEALING):
@@ -162,8 +163,8 @@ def _event_dict(row, take_labels, blind):
   return d
 
 
-def events_payload(calls_df, take_labels, blind=True):
-  return [_event_dict(r, take_labels, blind) for _, r in calls_df.iterrows()]
+def events_payload(calls_df, take_labels, blind=True, tol=TOL):
+  return [_event_dict(r, take_labels, blind, tol) for _, r in calls_df.iterrows()]
 
 
 def calls_mode(calls_df, take_dir):
@@ -211,9 +212,12 @@ def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="
     p = Path(calib_dir) / f"cam{c}.json"
     if p.exists():
       cals[c] = load_calibration(p)
-  extract(take_dir, calls, cals, cache, verbose=True, moves=match_settings.load_camera_moves(take_dir))
+  fps = take_fps(take_dir)
+  half, tol = scale_count(HALF, fps), scale_window(TOL, fps)
+  extract(take_dir, calls, cals, cache, verbose=True, moves=match_settings.load_camera_moves(take_dir),
+          half=half)
   lock = threading.Lock()
-  page = PAGE.replace("%HALF%", str(HALF)).replace("%MODE%", mode.upper()).encode()
+  page = PAGE.replace("%HALF%", str(half)).replace("%MODE%", mode.upper()).encode()
 
   def my_labels():
     return [l for l in eval_labels.load_labels(labels_path) if l["session"] == session and l["take"] == take]
@@ -227,7 +231,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="
     with lock:
       alll = eval_labels.load_labels(labels_path)
       mine = [l for l in alll if l["session"] == session and l["take"] == take]
-      old = _match(mine, row["half"], float(row["t"]))
+      old = _match(mine, row["half"], float(row["t"]), tol)
       label = body.get("label", old["label"] if old else None)
       new = {"session": session, "take": take, "half": row["half"], "frame": float(row["t"]),
              "label": label,
@@ -253,7 +257,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="
         raise ReviewError(str(e))
       eval_labels.save_labels(labels_path, alll)
       mine = [l for l in alll if l["session"] == session and l["take"] == take]
-    return _event_dict(row, mine, blind)
+    return _event_dict(row, mine, blind, tol)
 
   class H(BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -276,7 +280,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="
         elif self.path == "/events":
           with lock:
             mine = my_labels()
-          self.send_json(events_payload(calls, mine, blind))
+          self.send_json(events_payload(calls, mine, blind, tol))
         elif self.path.startswith("/img/"):
           p = (cache / self.path[5:]).resolve()
           if IMG_NAME.fullmatch(p.name) and p.parent == cache and p.is_file():
@@ -381,7 +385,7 @@ def main():
     calls = pd.read_csv(take_dir / "analysis" / "calls.csv")
     cals = {c: load_calibration(calib / f"cam{c}.json") for c in range(6) if (calib / f"cam{c}.json").exists()}
     extract(take_dir, calls, cals, take_dir / "analysis" / "review_cache", verbose=True,
-            moves=match_settings.load_camera_moves(take_dir))
+            moves=match_settings.load_camera_moves(take_dir), half=scale_count(HALF, take_fps(take_dir)))
     return
   srv = make_server(take_dir, calib, a.labels, a.port, blind=not a.show_call, only=a.only, host=a.host)
   host = "localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host

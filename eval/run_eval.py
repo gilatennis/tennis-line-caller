@@ -11,6 +11,7 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "processing"))
 import eval_labels as el  # noqa: E402
+from timebase import scale_window, take_fps  # noqa: E402
 
 TARGET = 0.70
 
@@ -264,7 +265,8 @@ def main(argv=None):
         except pd.errors.EmptyDataError:
             per_take[take] = {"skipped": "calls.csv empty, take skipped", "n_labels": len(tl)}
             continue
-        per_take[take] = score(df, tl)
+        # labels match within 2 frames at 30 fps: the same time window at the take's fps
+        per_take[take] = score(df, tl, tol=scale_window(2.0, take_fps(os.path.join(sdir, take))))
     txt = report(a.session, per_take)
     print(txt)
     if a.out:

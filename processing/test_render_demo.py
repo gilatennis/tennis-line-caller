@@ -35,6 +35,14 @@ class TestRenderDemo(unittest.TestCase):
         cap = cv2.VideoCapture(str(out))
         self.assertEqual((int(cap.get(3)), int(cap.get(4))), (1740, 540))
 
+    def test_output_fps_follows_take(self):
+        out = self.take / "analysis/demo60.mp4"
+        render_demo.render(self.take, self.calib, out, 0, 10, fps=60.0)
+        self.assertEqual(cv2.VideoCapture(str(out)).get(cv2.CAP_PROP_FPS), 60.0)
+        out = self.take / "analysis/demo30.mp4"
+        render_demo.render(self.take, self.calib, out, 0, 10)   # read from the 30 fps videos
+        self.assertEqual(cv2.VideoCapture(str(out)).get(cv2.CAP_PROP_FPS), 30.0)
+
     def test_missing_video_does_not_crash(self):
         (self.take / "camera_5_TEST.mp4").unlink()
         out = self.take / "analysis/demo2.mp4"

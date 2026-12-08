@@ -238,6 +238,38 @@ class MainTest(unittest.TestCase):
             self.assertIn("t2", txt)
             self.assertEqual(buf.getvalue().strip(), txt.strip())
 
+    def test_main_tolerance_follows_take_fps(self):
+        """A label 3.5 frames from its event matches in a 60 fps take (tol 4), not at 30 fps (tol 2)."""
+        import cv2
+        import numpy as np
+        import eval_labels as el
+        with tempfile.TemporaryDirectory() as d:
+            for take, fps in (("t30", None), ("t60", 60)):
+                ad = os.path.join(d, "recordings", "s", take, "analysis")
+                os.makedirs(ad)
+                calls([(10.0, "near", "IN")]).to_csv(os.path.join(ad, "calls.csv"), index=False)
+                if fps:
+                    for c in (0, 1):
+                        w = cv2.VideoWriter(os.path.join(d, "recordings", "s", take, f"camera_{c}_X.mp4"),
+                                            cv2.VideoWriter_fourcc(*"mp4v"), fps, (64, 48))
+                        w.write(np.zeros((48, 64, 3), np.uint8))
+                        w.release()
+            ls = []
+            for take in ("t30", "t60"):
+                l = lab(13.5, "IN")
+                l["take"] = take
+                ls.append(l)
+            lp = os.path.join(d, "labels.json")
+            el.save_labels(lp, ls)
+            out = os.path.join(d, "report.md")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                re_.main(["--root", d, "--labels", lp, "--session", "s", "--takes", "t30", "t60",
+                          "--out", out])
+            txt = open(out).read()
+            t30, t60 = txt.split("t60")[0], txt.split("t60")[1].split("## Total")[0]
+            self.assertIn("matched: 0", t30)
+            self.assertIn("matched: 1", t60)
+
     def _run(self, d, extra):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):

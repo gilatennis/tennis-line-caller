@@ -15,12 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import court  # noqa: E402
 from calibration import court_to_image, load_calibration  # noqa: E402
 from calibrate_court import draw_court_overlay  # noqa: E402
+from timebase import scale_count, take_fps  # noqa: E402
 
 TILE_W, TILE_H = 480, 270
 MAP_W, MAP_H = 300, 540
 OUT_W, OUT_H = 3 * TILE_W + MAP_W, 2 * TILE_H
-FPS = 30
-MARKER_FRAMES = 30
+MARKER_FRAMES = 30   # 1 s at 30 fps; scaled to the take's fps
 SRC_W = 1280
 SCALE = TILE_W / SRC_W
 GREEN, RED, YELLOW = (0, 200, 0), (0, 0, 255), (0, 255, 255)
@@ -80,9 +80,9 @@ class MapPanel:
         else:
             cv2.circle(canvas, self._p(x, z), 4, col, 1 if suspect else -1, cv2.LINE_AA)
 
-    def header(self, canvas, frame):
+    def header(self, canvas, frame, fps):
         cv2.putText(canvas, f"frame {frame}", (6, 16), FONT, 0.5, (0, 0, 0), 1, cv2.LINE_AA)
-        cv2.putText(canvas, f"t = {frame / FPS:.2f} s", (6, 34), FONT, 0.5, (0, 0, 0), 1, cv2.LINE_AA)
+        cv2.putText(canvas, f"t = {frame / fps:.2f} s", (6, 34), FONT, 0.5, (0, 0, 0), 1, cv2.LINE_AA)
 
 
 def _events(take, cals):
@@ -119,8 +119,11 @@ def _end_default(caps, mov):
     return max(counts) if counts and max(counts) > 0 else int(mov["frame"].max()) + 1
 
 
-def render(take_dir, calib_dir, out, start=0, end=None):
+def render(take_dir, calib_dir, out, start=0, end=None, fps=None):
+    """fps None: read from the take's videos (timebase.take_fps)."""
     take_dir, calib_dir, out = Path(take_dir), Path(calib_dir), Path(out)
+    fps = float(take_fps(take_dir) if fps is None else fps)
+    marker_frames = scale_count(MARKER_FRAMES, fps)
     mov = pd.read_csv(take_dir / "analysis/moving.csv")
     cals, overlays = {}, {}
     for cam in range(6):
@@ -142,7 +145,7 @@ def render(take_dir, calib_dir, out, start=0, end=None):
     pending = sorted((e for e in events if e["f"] >= start), key=lambda e: e["f"])
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    vw = cv2.VideoWriter(str(out), cv2.VideoWriter_fourcc(*"mp4v"), FPS, (OUT_W, OUT_H))
+    vw = cv2.VideoWriter(str(out), cv2.VideoWriter_fourcc(*"mp4v"), fps, (OUT_W, OUT_H))
     n = 0
     try:
         for f in range(start, end):
@@ -166,7 +169,7 @@ def render(take_dir, calib_dir, out, start=0, end=None):
                 for cx, cy in dets.get((cam, f), ()):
                     cv2.circle(tile, (int(round(cx)), int(round(cy))), 4, YELLOW, 1, cv2.LINE_AA)
                 for e in events:
-                    if e["f"] <= f < e["f"] + MARKER_FRAMES and cam in e["pts"]:
+                    if e["f"] <= f < e["f"] + marker_frames and cam in e["pts"]:
                         u, v = e["pts"][cam]
                         col = GREEN if e["call"] == "IN" else RED
                         pt = (int(round(u)), int(round(v)))
@@ -177,7 +180,7 @@ def render(take_dir, calib_dir, out, start=0, end=None):
                 r, c = divmod(cam, 3)
                 frame[r * TILE_H:(r + 1) * TILE_H, c * TILE_W:(c + 1) * TILE_W] = tile
             panel = canvas.copy()
-            mp.header(panel, f)
+            mp.header(panel, f, fps)
             frame[:, 3 * TILE_W:] = panel
             vw.write(frame)
             n += 1
@@ -193,10 +196,11 @@ def main():
     ap.add_argument("take", help="<date>/<time> under recordings/")
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--end", type=int, default=None)
+    ap.add_argument("--fps", type=float, help="the take's frame rate (default: read from its videos)")
     a = ap.parse_args()
     take = ROOT / "recordings" / a.take
     n = render(take, ROOT / "calibration" / a.take.split("/")[0],
-               take / "analysis/demo.mp4", a.start, a.end)
+               take / "analysis/demo.mp4", a.start, a.end, fps=a.fps)
     print(f"wrote {n} frames to {take / 'analysis/demo.mp4'}")
 
 

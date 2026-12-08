@@ -64,7 +64,7 @@ def stages(take, cal, code_dir=CODE, take_arg="", fps=30.0, mode=None):
         Stage("render",
               [ana / "calls.csv", ana / "moving.csv", tools / "render_demo.py"] + videos,
               [ana / "demo.mp4"],
-              py + [str(tools / "render_demo.py"), take_arg]),
+              py + [str(tools / "render_demo.py"), take_arg, "--fps", f"{fps:g}"]),
     ]
 
 

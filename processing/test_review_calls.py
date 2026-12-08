@@ -145,6 +145,19 @@ class ExtractTest(unittest.TestCase):
             rc.extract(take, calls_df(), cals, cache)
             self.assertEqual(mt, {p.name: p.stat().st_mtime_ns for p in cache.iterdir()})
 
+    def test_extract_half_window(self):
+        with tempfile.TemporaryDirectory() as d:
+            take = Path(d)
+            write_video(take / "camera_0_X.mp4")
+            rc.extract(take, calls_df().iloc[:1], {}, take / "cache", half=10)
+            strip = cv2.imread(str(take / "cache" / "strip_1_10_0.jpg"))
+            self.assertEqual(strip.shape[1], 21 * 220)
+
+    def test_match_tolerance(self):
+        labels = [{"half": "near", "frame": 13.5, "label": "IN"}]
+        self.assertIsNotNone(rc._match(labels, "near", 10.0, tol=4.0))
+        self.assertIsNone(rc._match(labels, "near", 10.0, tol=2.0))
+
     def test_changed_t_makes_new_files(self):
         with tempfile.TemporaryDirectory() as d:
             take = Path(d)
