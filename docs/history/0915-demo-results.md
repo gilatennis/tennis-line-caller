@@ -1,5 +1,7 @@
 # 2026-09-15 line-calling demo — results
 
+> Historical (frozen 2026-12-08). Current: `docs/line-calling.md` (how to run, label, score) and `docs/roadmap.md` (status, accuracy).
+
 Date: 2026-12-07 · Branch `feat/0915-demo` · Spec: `docs/superpowers/specs/2026-12-06-0915-pipeline-demo-design.md`
 
 The whole chain runs end to end on footage we already had, with no hand labels in the loop:
