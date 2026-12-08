@@ -252,7 +252,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="
       if "revealed_label" not in new and label in REVEALING:
         new["revealed_label"] = label  # label value at the first write that revealed the call
       try:
-        alll = eval_labels.upsert(alll, new)
+        alll = eval_labels.upsert(alll, new, tol)
       except ValueError as e:
         raise ReviewError(str(e))
       eval_labels.save_labels(labels_path, alll)

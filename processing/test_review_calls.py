@@ -310,6 +310,34 @@ class CallsModeTest(unittest.TestCase):
             rc.calls_mode(calls_df().assign(mode="mixed"), self.d)
 
 
+class Server60fpsTest(unittest.TestCase):
+    def test_relabel_replaces_label_within_60fps_tolerance(self):
+        """At 60 fps a label 3 frames from its event (tol 4) is edited in place, not duplicated."""
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            take = root / "rec" / "2026-01-01" / "10-00-00"
+            (take / "analysis").mkdir(parents=True)
+            calls_df().to_csv(take / "analysis" / "calls.csv", index=False)
+            (root / "calib").mkdir()
+            labels = root / "eval" / "bounces.json"
+            t = float(calls_df().iloc[0]["t"])
+            eval_labels.save_labels(str(labels), [{
+                "session": "2026-01-01", "take": "10-00-00", "half": "near", "frame": t - 3.0,
+                "label": "IN", "close": False, "note": "", "labelled_at": "x", "event_hint": 1}])
+            with mock.patch.object(rc, "take_fps", return_value=60.0):
+                srv = rc.make_server(take, root / "calib", labels, 0, blind=True)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                code, _ = req(f"http://127.0.0.1:{srv.server_address[1]}/label", {"event": 1, "label": "OUT"})
+            finally:
+                srv.shutdown()
+                srv.server_close()
+            self.assertEqual(code, 200)
+            saved = eval_labels.load_labels(str(labels))
+            self.assertEqual([l["label"] for l in saved], ["OUT"])
+
+
 class ServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
