@@ -110,6 +110,12 @@ def draw_map(calls, path, summary):
     plt.close(fig)
 
 
+def halves_without_cameras(cams):
+    """Court halves no calibrated camera covers: bounces there cannot be called."""
+    covered = {court.half_of_camera(c) for c in cams}
+    return [h for h in ("near", "far") if h not in covered]
+
+
 def run(take_dir, calib_dir, mode=None):
     take_dir, calib_dir = Path(take_dir), Path(calib_dir)
     mode = match_settings.load_mode(take_dir, mode)
@@ -147,6 +153,7 @@ def run(take_dir, calib_dir, mode=None):
         "median_spread_far": medians["far"],
         "cameras_used": sorted(cals),
         "cameras_missing_calibration": missing,
+        "halves_without_cameras": halves_without_cameras(cals),
         "camera_rms": {c: cal.rms_px for c, cal in cals.items()},
         "camera_weight": {c: weight_of(cal) for c, cal in cals.items()},
     }
@@ -164,6 +171,8 @@ def main():
             ROOT / "calibration" / a.take.split("/")[0], a.mode)
     for k, v in s.items():
         print(f"{k}: {v}")
+    for h in s["halves_without_cameras"]:
+        print(f"WARNING: no calibrated camera covers the {h} half; bounces there are not called")
 
 
 if __name__ == "__main__":

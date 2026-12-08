@@ -63,6 +63,13 @@ def fast_frames(d):
   return fast
 
 
+def rally_thresholds(n_cams):
+  """(min cams seeing a fast ball per frame, min cams per rally), capped at the cameras present.
+
+  Unchanged for a rig of >= MIN_RALLY_CAMS cameras; lets a smaller rig still find rallies.
+  """
+  return min(MIN_CAMS, n_cams), min(MIN_RALLY_CAMS, n_cams)
+
 def segments(active):
   idx = np.flatnonzero(np.diff(np.r_[0, active.astype(int), 0]))
   return list(zip(idx[::2], idx[1::2]))  # [start, end)
@@ -112,7 +119,11 @@ def main():
     seen[i, ff] = True
   k = np.ones(2 * SMOOTH + 1)
   smooth = np.stack([np.convolve(s, k, "same") > 0 for s in seen])
-  active = smooth.sum(0) >= MIN_CAMS
+  min_cams, min_rally_cams = rally_thresholds(len(cams))
+  if len(cams) < MIN_RALLY_CAMS:
+    print(f"warning: only {len(cams)} camera(s) in detections.csv; rally thresholds lowered to "
+          f"{min_cams} per frame / {min_rally_cams} per rally (unvalidated)")
+  active = smooth.sum(0) >= min_cams
 
   segs = segments(active)
   merged = []
@@ -122,7 +133,7 @@ def main():
     else:
       merged.append([s, e])
   rallies = [(s, e) for s, e in merged if e - s >= MIN_LEN
-             and (seen[:, s:e].mean(1) >= 0.10).sum() >= MIN_RALLY_CAMS]
+             and (seen[:, s:e].mean(1) >= 0.10).sum() >= min_rally_cams]
 
   write_rallies(rallies, [(cams, seen[:, s:e].mean(1)) for s, e in rallies], sim / "rallies.csv", fps)
 

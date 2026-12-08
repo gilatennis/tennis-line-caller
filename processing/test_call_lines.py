@@ -115,3 +115,17 @@ class TestCallLines(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HalvesWithoutCamerasTest(unittest.TestCase):
+    def test_full_rig(self):
+        self.assertEqual(call_lines.halves_without_cameras([0, 1, 2, 3, 4, 5]), [])
+
+    def test_near_side_only(self):
+        self.assertEqual(call_lines.halves_without_cameras([0, 1, 2]), ["far"])
+
+    def test_far_side_only(self):
+        self.assertEqual(call_lines.halves_without_cameras([4]), ["near"])
+
+    def test_none(self):
+        self.assertEqual(call_lines.halves_without_cameras([]), ["near", "far"])
