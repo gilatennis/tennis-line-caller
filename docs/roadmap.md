@@ -1,13 +1,16 @@
 # Roadmap — From Detection to Line Calls
 
-Last updated: 2026-12-03 (rev 2: synced with MacBook work through `b75051c`)
+Last updated: 2026-12-08 (rev 4: cut to status and plan; history is in git and `docs/history/`).
+
+This is the only doc that says what is done and what is next. How to run the
+line-calling pipeline: `docs/line-calling.md`.
 
 ## Goals
 
 1. **Track the ball across cameras reliably** — one ball identity across all 6 views.
 2. **Estimate the ball's 3D position** (court coords, see `camera-positions.md`:
    X = sideline-to-sideline, Y = up, Z = baseline-to-baseline).
-3. **≥ 70% line-call accuracy (in/out)** — measured on a labeled bounce set (see Phase 0).
+3. **≥ 70% line-call accuracy (in/out)** — measured on labelled bounces (`eval/bounces.json`).
 
 ## Where We Are
 
@@ -17,198 +20,161 @@ Last updated: 2026-12-03 (rev 2: synced with MacBook work through `b75051c`)
 | Gain/exposure runtime control | ⚠️ Legacy C app only | **Missing in `cameras_cpp`** — regression |
 | Sensor capture timestamps (`capture_ns` in SEI) + central SNTP | ✅ | Clock-offset accuracy between Pis not yet measured |
 | Synchronizer (eager / median / timestamp-grid) | ✅ | — |
-| Synchronized recording (frame N = same instant in all files) | ⚠️ | **Records at display rate (30fps), not 60fps.** Exact `capture_ns` discarded |
+| Synchronized recording (frame N = same instant in all files) | 🟡 | 60fps grid recording + `capture_ns` sidecar done in code; **30 s live check still pending** |
 | YOLO26s v2 detector | ✅ P 0.915 / R 0.832, 20ms @1280 | Nearside-only training data |
 | Per-camera Kalman tracker (2D, pixels) | ✅ | No cross-camera identity, no 3D |
-| Recordings | ✅ 10 sessions, 9.7 GB | Only 2026-09-15 is synchronized (7 takes, 30fps) |
+| Recordings | ✅ 11 sessions | Only 2026-09-15 is synchronized and calibrated (7 takes; the 3 long ones are 30fps). No usable 60fps take yet (all < 25 s) |
 | v3 dataset | 🟡 29,607 frames extracted, unlabeled | Needs sampling + labeling |
 | Camera calibration (intrinsics/extrinsics) | ❌ | **Blocks 3D entirely** |
 | Court calibration (2D: homography + lens terms, 09-15) | ✅ all 6 cams < 2.4 px RMS (`calibration/2026-09-15/`) | Ground plane only; no K/R/t for 3D |
 | Triangulation / 3D tracking | ❌ | Goals 1 + 2 |
-| Bounce detection, in/out decision | 🟡 2D demo on 09-15 (`docs/0915-demo-results.md`): per-camera Kalman bounces → court → IN/OUT, held-out takes run | Accuracy unmeasured (no labels); 30–37% single-camera; racket hits leak; near/far alignment unverified |
-| Evaluation harness / ground truth | 🟡 | Review page (`review_calls.py`) and scorer (`eval/run_eval.py`) prototyped on 2026-09-15. No labels yet |
+| Bounce detection, in/out decision | ✅ 2D pipeline on 09-15, one command (`process_take.py`): per-camera bounces → court → IN/OUT, with `suspect_hit` / `air_ball` rejection | Untuned test take 11-18-43: 96% of announced bounces real, 95–99% correct calls. Only 7 close calls (< 30 cm) labelled; single-camera events weakest (84%) |
+| Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
 
-**Update 2026-12-07:** a rough end-to-end 2D line-calling demo now runs on 09-15
-(see `docs/0915-demo-results.md`); the review page and scorer now exist (see "How to label and score" in
-`docs/0915-demo-results.md`); the next step is labelling the held-out takes to get a first accuracy number.
-
-**Summary:** capture, sync, and 2D perception are in place. Calibration,
-triangulation, bounce, and line decisions are still missing, and that is
-where all three goals live. One urgent fix first: recording at full frame rate.
 
 ### Recordings inventory
 
 | Session | Takes | Size | Sync | Notes |
 |---|---|---|---|---|
 | 2026-02-12, 02-21, 02-22, 02-23 | — | small | ❌ | Early tests |
-| 2026-05-19, 05-26 | — | 2.8 GB | ❌ | v2/v3 training source (legacy C app, 90fps) |
+| 2026-05-19, 05-26 | — | 2.8 GB | ❌ | v2/v3 training source (legacy C app, 90fps). 05-19 14-57-54: 6 cams, 8.2 min, uncalibrated |
 | 2026-08-10, 09-08 | 1 / 5 | 220 MB | ❌ | `cameras_cpp` bring-up |
 | 2026-09-09 | 5 | 2.7 GB | ❌ | Frame counts differ per camera (pre grid-recording); some takes net cams only |
-| **2026-09-15** | **7** | **2.6 GB** | **✅** | Equal frame counts across all 6 cams. **30fps.** Best current eval candidate |
+| **2026-09-15** | **7** | **2.6 GB** | **✅** | Equal frame counts across all 6 cams. 10-58-29, 11-05-57, 11-18-43 are **30fps** and labelled; 07-06-25, 07-57-27 are 60fps clips with no ball in play |
+| 2026-12-06 | 1 | small | ✅ | 11 s, 60fps, `cameras_cpp` grid recording |
 
-## Key Insights
 
-1. **Recording throws away half the frames.** The recorder is driven by the display
-   tick (`display_fps = 30`, `processing/main.py:38`), so synchronized recordings are
-   30fps even though cameras send 60fps. At 30 m/s a ball moves **~1m between
-   frames** at 30fps (vs ~50cm at 60fps). Bounce localization depends on this.
-   **Fix before recording the eval set** (Phase 2).
-2. **Keep exact capture times.** The grid recorder snaps frames to slots and drops
-   `capture_ns`. Cameras free-run, so frames in a group can still be up to ±½ slot
-   apart (±8ms at 60fps ≈ ±25cm at 30 m/s). To triangulate precisely, interpolate
-   each camera's 2D track to a common time, which needs per-frame `capture_ns`.
-   Write a small per-camera sidecar with it (the old CSV, but alongside grid recording).
-3. **Go offline first.** All three goals can be hit on recordings with no real-time
-   budget: YOLO on every frame of every camera is 6 × 60fps × 20ms ≈ 7.2× slower than
-   real-time — fine for a few rallies. Real-time work (async, pre-filter) comes
-   after the accuracy target is reached.
-4. **The pre-filter plan conflicts with 3D.** It spends the 50 inf/s GPU budget on a
-   *single* "ball-cam". Triangulation needs **≥ 2 cameras detecting at the same
-   instant**. The real-time design should change to ROI crops around the projected
-   3D prediction, batched across cameras (Phase 6).
-5. **Define "70% accuracy" carefully.** Most bounces land far from any line, so
-   "always in" can score > 70% overall. Report accuracy on **all bounces** *and* on
-   **close calls (< 30cm from a line)**.
-6. **Multi-view tolerates the detector's recall.** Each half-court is seen by 3
-   cameras. With R = 0.83 per camera and independent misses, P(≥ 2 of 3 detect)
-   ≈ 0.92. v2 may already be good enough to start; retrain on evidence.
-7. **Restore gain/exposure in `cameras_cpp`.** Lighting changes between sessions;
-   we need this for consistent footage across eval and training recordings.
+## Frame rate: the system targets 60 fps
 
-## Phases
+Decided 2026-12-08. This is the single source of truth; other docs point here.
 
-### Phase 2 — Finish time alignment (≈ 2–3 days) — *do first, it's mostly done*
+- **All new recordings and the live system run at 60 fps** (1280×720, `cameras_cpp`,
+  `--sync-strategy grid`). The OV9281 sensor can do 90 fps, but the Pi Zero 2 W
+  encoder cannot stream it, and 60 → 90 fps gains less precision (0.5 → 0.33 m of
+  ball travel per frame at 30 m/s) than it costs in detector work (1.5×).
+- **The pipeline does not assume a frame rate.** `processing/timebase.py` reads the
+  take's fps from its videos and converts every frame-based setting (tuned at 30 fps)
+  to that rate. At 30 fps the conversion is exact: outputs are byte-identical to
+  before. Every stage (`process_take.py`, detection → rallies → calls → review →
+  scoring → demo) follows the take's fps.
+- **Accuracy at 60 fps is not yet measured.** The 95–99% figures come from 30 fps
+  takes. The first 60 fps session must include one labelled test take (with many
+  close bounces) before any 60 fps number is quoted. `process_take.py` prints a note
+  on every non-30 fps take until then.
+- **Existing 30 fps data (2026-09-15) stays the development set.** All end-to-end work
+  continues on it; see "Next: end to end on the 30 fps data" below.
+- **Partial rigs are supported.** Two cameras currently cannot reach 60 fps (cams 1 and
+  3 deliver 30 fps; the fault follows the module and cable). A 60 fps session
+  can run with only the working cameras, e.g. 3 cameras on one half: the pipeline
+  calls that half and reports the uncovered half as not called. With only one camera
+  on a half, every event there is single-camera (lower precision: 84% vs 99% for
+  multi-camera on 09-15). Leave a slow camera out of the recording rather than mixing
+  rates: a take whose videos have different frame rates is refused.
+- 90 fps footage (2026-05-19, uncalibrated) is only useful for an offline experiment:
+  subsample 90 → 45 → 30 fps and measure how much bounce precision each step buys.
 
-Already done (MacBook, 2026-09-01 → 09-15): SEI `capture_ns`, central SNTP,
-synchronizer strategies, grid-synchronized recording.
+## Next: end to end on the 30 fps data
 
-Remaining:
-- [x] **Record at camera rate (60fps)** — *code done, needs a live check.* The real
-  cause was the grid slot size coming from a hardcoded 30fps in `stream_receiver.py`.
-  Now: 60fps default (`--stream-fps` to override), every grid group is recorded,
-  the MP4 fps equals the slot rate, and only the newest group per tick goes to the
-  display and detector. Recording with `eager`/`median` warns that it is display-rate.
-  Grid tolerance is now ±½ slot, so a slow camera leaves gaps instead of shifting frames.
-  **Use `--sync-strategy grid` when recording.**
-- [x] **Per-frame `capture_ns` sidecar**: `camera_<id>_<pos>.capture_ns.csv`
-  (frame_idx, capture_ns; empty = missing frame). Gap rate per camera printed on stop.
-- [x] **Pi clocks synced to this machine** (2026-12-03): dev config pointed the Pis
-  at the court IP; fixed and redeployed. All 6 track `192.168.18.46` within a few µs.
-  Check anytime with `python processing/camera_status.py` or the status page
-  (`docs/operator-connectivity-plan.md`).
-- [ ] **Live check:** record ~30s with all 6 Pis using `--sync-strategy grid` and
-  confirm ~60 frames/s and a gap rate under 10% per camera. An old code comment said
-  cam1/cam4 cap at 30fps; if so, they will show about 50% gaps.
-- [ ] **Measure sync accuracy.** Film one shared visual event (LED flash or phone
-  screen flash, clap board) with all 6 cameras and compare `capture_ns` of the first
-  frame showing it. Target: ≤ 2ms offset between Pis.
-- [ ] Gain/exposure commands in `cameras_cpp` (insight #7).
-- Old unsynced sessions: estimate offsets only if needed. Prefer recording new
-  eval sessions with the fixed recorder.
+Goal: the full chain (videos in → calls a person can watch, emitted as the video
+plays) working on 2026-09-15, so a 60 fps session can be dropped in and run the same
+day. Offline batch processing already works (`process_take.py`: detect → rallies →
+calls → demo video, 95–99% on the labelled takes).
 
-### Phase 0 — Ground truth + evaluation harness (≈ 3–4 days)
+1. **Results view (≈ 1 day).** A read-only page per take: list of announced calls
+   (time, IN/OUT, distance to line, cameras), each opening a short clip from the best
+   camera with the court overlay and bounce marker, plus the court map. Rejected events
+   hidden by default. Reuses `review_calls.py` (frame extraction, Tailscale server) and
+   `render_demo.py`. *Done when* every call of 11-18-43 can be played from a phone.
+2. **Replay mode: calls as the video plays (≈ 3–5 days).** A causal pipeline that reads
+   the six videos frame by frame and emits each call shortly after its bounce, never
+   looking ahead further than a fixed window:
+   - per-frame detection on all cameras (reuses the offline detector);
+   - rolling static-spot filter instead of the whole-take one in `clean_rallies.py`;
+   - incremental per-camera tracks and bounces in `bounce_2d.py`, emitted once the
+     post-bounce fit window (0.2 s) has passed;
+   - `line_judge` per event once the grouping window has closed on every camera.
+   It may run slower than real time. *Done when*, on the three labelled takes, replay
+   reproduces the offline `calls.csv` (≥ 98% same events and calls, score within 1
+   point) and reports the delay from bounce to call (target ≤ 1 s of video time).
+   Later wired into `main.py --simulate`, then the live stream.
+3. **Speed benchmark (≈ 1–2 days, Phase 6 prep).** On the 30 fps videos, time the CPU
+   motion pre-filter plus ball-centred crops batched across cameras, against the 60 fps
+   budget (16.7 ms per six-camera frame set). Report detections kept vs full-frame
+   detection on the labelled bounces. Decides whether replay can become live.
+4. **Small fixes, folded into the steps that touch them:** store fps in `calls.csv`;
+   skip (not crash on) mixed-fps takes in the scorer and review page; review cache keyed
+   by window size; `clean_rallies.py` CLI reads fps from the videos; convert
+   `tools/timeline.py` and `tools/find_bounces.py`.
 
-- Record a fresh **60fps synchronized** eval session (after the Phase 2 fixes):
-  checkerboard pass for calibration (Phase 1) + rallies with many close bounces.
-  Until then, prototype the harness on 2026-09-15.
-- For each bounce, label: bounce frame, in/out (human call from video),
-  approximate distance to the nearest line.
-- Target: ~200 bounces, including ≥ 50 close calls. Store as
-  `eval/bounces.json` (session, take, frame, call, line, distance_bucket).
-- `eval/run_eval.py`: run pipeline → predicted bounces → match to ground truth by
-  time → report accuracy (all / close), bounce-detection recall, 3D error.
-- Label 2D ball centers on ~100 synchronized frame groups → reprojection-error check.
+Not on this list, because it needs the 60 fps session: accuracy at 60 fps, ≥ 50 close
+calls, and retuning `suspect_hit` (every labelled take has now been looked at, so a
+fair test needs a new take). Before that session: fix or leave out the two slow
+cameras, run the 30 s live recording check, and calibrate the court (`calibrate_court.py`).
 
-### Phase 1 — Camera calibration (≈ 3–5 days)
 
-- **Intrinsics** per camera: checkerboard/ChArUco, `cv2.calibrateCamera`. The 135°
-  lenses (pi-camera-0, 4, 5) need the **fisheye** model. Target RMS < 0.5px.
-  Calibrate at the capture resolution (1280×720).
-- **Extrinsics** per camera: click court-line intersections (3D coords in
-  `camera-positions.md`) → `cv2.solvePnP`. ≥ 6 well-spread points per view.
-- Validation: overlay projected court lines on video; reprojection error < 2px.
-- Output: `calibration/<session>/cam<N>.json` (K, dist, R, t). Recalibrate
-  extrinsics every session.
-- New module: `processing/calibration.py` + click-to-label tool.
+## Open work (after "Next")
 
-### Phase 3 — Multi-view 3D tracking, offline (≈ 1–1.5 weeks) → Goals 1 & 2
+**Capture and sync** (Phase 2 leftovers)
+- **Live check:** record ~30 s with all 6 Pis, `--sync-strategy grid`; confirm ~60 frames/s
+  and a gap rate under 10% per camera (cams 1 and 3 currently deliver 30 fps; see Risks).
+- **Measure sync accuracy:** film one shared flash (LED, phone screen, clap board) with all
+  6 cameras and compare `capture_ns` of the first frame showing it. Target ≤ 2 ms between Pis.
+- **Restore gain/exposure in `cameras_cpp`** (only the legacy C app has it). Lighting changes
+  between sessions; target values: 1500 µs exposure, gain 1 (`docs/camera-settings.md`).
 
-- YOLO on all frames of all cameras → per-camera 2D tracks (existing tracker).
-- Interpolate 2D tracks to common timestamps using `capture_ns` (insight #2).
-- **Triangulate**: undistort → DLT over all cameras that see the ball; RANSAC over
-  camera subsets to reject false detections; drop points with reprojection > ~5px.
-- **3D tracker**: Kalman filter in court coords (position + velocity, gravity in
-  the motion model). One 3D track projected into every view = cross-camera identity.
-- **Re-association**: gate 2D detections by the projected 3D prediction (handles
-  handoffs between views → goal 1).
-- New modules: `processing/triangulation.py`, `processing/tracker_3d.py`.
-- Exit criteria: median 3D error < 10cm on labeled frames; 3D track continuous
-  through camera handoffs on ≥ 90% of rallies.
+**Operator tools** (connectivity plan phases 3–4; phases 0–2 done, see `docs/pi-setup.md`)
+- Pre-record check, and restart / reboot / preview actions on the status page. Needs discovery
+  to keep polling while streaming.
+- Deploy healing: wifi watchdog on the Pis. Not yet tested: moving the Pis between the home and
+  court networks.
 
-### Phase 4 — Bounce detection + line calling (≈ 1 week) → Goal 3
+**Phase 1 — Camera calibration for 3D** (court homographies exist; no K/R/t yet)
+- Intrinsics per camera (checkerboard/ChArUco). The 135° lenses (cams 0 and 5) need the
+  fisheye model. Target RMS < 0.5 px at 1280×720.
+- Extrinsics: court-line intersections (3D coords in `camera-positions.md`) → `cv2.solvePnP`,
+  ≥ 6 well-spread points per view; reprojection error < 2 px. Recalibrate every session.
 
-- Segment the 3D trajectory at bounces: Y near 0 + vertical velocity sign flip.
-- Fit ballistic arcs (gravity + drag) before and after the bounce; intersect with
-  the ground plane → contact point. Arc fitting matters more than frame picking
-  (ball travels ~50cm per frame at 60fps).
-- In/out: IN if any part of the ball touches the line. Lines are part of the
-  court, 5cm wide, ball radius ≈ 3.3cm. Compare the contact point to the relevant
-  region (serve box vs rally, singles vs doubles).
-- Output per bounce: call, contact (X, Z), distance to line, confidence.
-- New module: `processing/line_judge.py`.
-- Exit criteria: ≥ 70% on Phase 0 eval (all bounces **and** close calls).
+**Phase 3 — Multi-view 3D tracking** → Goals 1 and 2
+- Interpolate each camera's 2D track to common times with `capture_ns` (cameras free-run:
+  frames in a grid slot can be ±½ slot apart, ±8 ms at 60 fps ≈ ±25 cm at 30 m/s).
+- Triangulate (undistort → DLT, RANSAC over camera subsets, drop reprojection > ~5 px), then a
+  3D Kalman tracker in court coordinates with gravity. One 3D track projected into every view
+  gives cross-camera identity and gates detections at handoffs.
+- Exit: median 3D error < 10 cm on labelled frames; track continuous through handoffs on
+  ≥ 90% of rallies. Then bounce contact points from fitted 3D arcs replace the 2D bounces.
 
-### Phase 5 — Detector improvement, driven by evidence (parallel, ≈ 1–2 weeks)
+**Phase 5 — Detector, driven by eval failures** (plan: `ball-detection-retraining-v3.md`)
+- Quick win first: per-camera confidence (0.25 on cams 0 and 5, 0.45 elsewhere) and an unsharp
+  mask before YOLO (sigma 3.0, strength 1.5) in `ball_detector.py`; evaluate on 500+ frames
+  across sessions (`preprocessing-findings.md`).
+- Then label 3–4k frames from the 29,607-frame v3 pool, chosen by eval failures (far court, net
+  cams' far side, blur near bounces), including `cameras_cpp` 60 fps footage. The upload path to
+  Label Studio needs restoring (`upload_to_labelstudio.py` was deleted).
 
-- Use Phase 0/3 failures to choose what to label from the v3 pool (far-court,
-  net-cam far side, motion blur near bounces). Include `cameras_cpp` 60fps footage —
-  the encoder/bitrate changed since v2's training data.
-- Sample 3–4k frames from the 29,607. Restore an upload path to Label Studio
-  (`upload_to_labelstudio.py` was deleted).
-- Quick win first: per-camera conf + unsharp preprocessing
-  (`preprocessing-findings.md`).
-- Retrain per `ball-detection-retraining-v3.md`.
+**Phase 6 — Real-time** (after the replay mode and speed benchmark in "Next")
+- Async detector worker (`async-detector-refactor.md`); tick is 16.7 ms at 60 fps.
+- Replace single-ball-cam scheduling (`cpu-pre-filter-plan.md`) with ball-centred ROI crops
+  batched across cameras: triangulation needs ≥ 2 cameras detecting at the same instant. Keep
+  the CPU pre-filter for (re)acquisition. Live path uses `TimestampGridSynchronizer`.
 
-### Phase 6 — Real-time (after the accuracy target is met)
+## Design notes
 
-- Async detector worker (`async-detector-refactor.md`) — tick is now 16.7ms at 60fps.
-- Replace single-ball-cam scheduling with **3D-predicted ROI crops**, batched
-  across cameras. Benchmark with `bench_yolo.py`.
-- Keep the CPU pre-filter for (re)acquisition when no 3D track exists.
-- Live path uses `TimestampGridSynchronizer`.
-
-## Critical Path
-
-```
-Phase 2 fixes (60fps rec, capture_ns, sync check)
-        │
-        ▼
-Record eval session ──► Phase 0 (labels + harness) ──┐
-        │                                            │
-        └──────────► Phase 1 (calibration) ──────────┼─► Phase 3 (3D) ─► Phase 4 (line calls) ─► 70% ✓ ─► Phase 6
-                                                     │        ▲
-                     Phase 5 (detector, parallel) ───┴────────┘
-```
-
-Rough total to the first 70% measurement: **~4–5 weeks**, offline.
+- **Report accuracy on all bounces and on close calls (< 30 cm from a line).** Most bounces land
+  far from a line, so "always in" can score > 70% overall.
+- **Multi-view tolerates the detector's recall.** Each half is seen by 3 cameras; with R = 0.83
+  per camera and independent misses, P(≥ 2 of 3 detect) ≈ 0.92.
+- **Offline first.** YOLO on every frame of 6 cameras at 60 fps is ≈ 7.2× slower than real time;
+  fine offline. Real-time work comes after accuracy.
 
 ## Risks & Open Questions
 
 | Risk | Mitigation |
 |---|---|
-| Pi clock offset larger than expected | Phase 2 flash test; if > 2ms, estimate per-camera offsets from triangulation residuals |
-| 30fps recordings too coarse for bounces | Fix the recorder (Phase 2) before recording eval data |
+| Pi clock offset larger than expected | Flash test (Open work); if > 2ms, estimate per-camera offsets from triangulation residuals |
+| 30fps recordings too coarse for bounces | Recorder fixed (live check pending); pipeline follows the take's fps; first 60fps session must include a labelled test take |
+| Two cameras cannot reach 60fps | Record without them (partial rigs supported); fix the hardware (ribbon cable swap) |
 | Net-camera FOV inadequate (`camera-test-log.md`) | Verify every line is seen by ≥ 2 cameras before recording eval |
 | Ball ~2px wide on 135° baseline cams at far end | Rely on nearer cameras; unsharp + per-camera conf; P2 head in v3 |
 | Detector false positives (heads, shoes, lights) | RANSAC triangulation + 3D gating |
-| Bounce between frames | Arc fitting (Phase 4) |
+| Bounce between frames | Fitted 2D trajectories now; 3D arcs in Phase 3 |
 | Wifi bandwidth for 6 × 5 Mbps | See `wifi-bandwidth.md`; black-frame gaps are detectable via the grid synchronizer |
-
-## Changes to Existing Plans
-
-- `frame-accurate-sync.md` → **implemented** (SEI). Remaining: 60fps recording,
-  `capture_ns` sidecar, accuracy test.
-- `async-detector-refactor.md`, `cpu-pre-filter-plan.md` → **deferred to Phase 6**;
-  latency numbers assume 90fps and need updating for 60fps; scheduling to be
-  redesigned around multi-camera ROI crops.
-- `ball-detection-retraining-v3.md` → **Phase 5**, scope driven by eval failures.
