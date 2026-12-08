@@ -163,7 +163,7 @@ def benchmark_size(
 
 def print_table(results: list, budget_ms: float) -> None:
   print("\n=== Latency (ms / inference) ===")
-  header = f"{'size':>6}  {'mean':>8}  {'median':>8}  {'p95':>8}  {'min':>8}  {'max':>8}  {'fits_90fps':>10}"
+  header = f"{'size':>6}  {'mean':>8}  {'median':>8}  {'p95':>8}  {'min':>8}  {'max':>8}  {'fits_60fps':>10}"
   print(header)
   print("-" * len(header))
   for r in results:
@@ -172,7 +172,7 @@ def print_table(results: list, budget_ms: float) -> None:
       f"{r['size']:>6}  {r['mean']:>8.2f}  {r['median']:>8.2f}  {r['p95']:>8.2f}  "
       f"{r['min']:>8.2f}  {r['max']:>8.2f}  {fits:>10}"
     )
-  print(f"\nBudget reference: 90 fps tick = {budget_ms:.2f} ms")
+  print(f"\nBudget reference: 60 fps tick = {budget_ms:.2f} ms")
 
 
 def print_csv(results: list) -> None:
@@ -219,7 +219,7 @@ def main() -> int:
       f"p95={r['p95']:.2f}ms  min={r['min']:.2f}ms  max={r['max']:.2f}ms"
     )
 
-  budget_ms = 1000.0 / 90.0
+  budget_ms = 1000.0 / 60.0  # live system streams 60 fps (docs/roadmap.md)
   print_table(results, budget_ms)
   print_csv(results)
 

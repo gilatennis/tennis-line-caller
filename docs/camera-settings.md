@@ -25,7 +25,7 @@ The current pipeline uses `x264enc` (software encoding) with `ultrafast` preset,
 
 **Realistic options for Pi Zero 2W:**
 - 1280x720@60fps should work reliably
-- 1280x720@90fps is the practical maximum (current working config)
+- 1280x720@90fps is the practical maximum (the legacy app's config; `cameras_cpp` streams 60 fps)
 - 640x400@120fps would also work if you need higher framerate
 
 If you need 120fps capture, use a Pi 3B+ or Pi 4.

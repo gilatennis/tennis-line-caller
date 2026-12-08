@@ -7,28 +7,37 @@ A central GPU machine handles analysis and decision making.
 
 Design principle: **low latency + selective intelligence beats brute-force processing.**
 
-## 2. Camera & Edge (Raspberry Pi) Configuration
+## 2. Cameras (Raspberry Pi Zero 2 W + OV9281)
 
-Capture parameters: 1280×720, **60fps** streamed by `cameras_cpp` (sensor can do 90fps,
-the Pi Zero 2 W encoder cannot), NV12, exposure=1500µs, gain=1, manual.
-Frame-rate decision and what it means for processing: `docs/roadmap.md` ("Frame rate").
-Full GStreamer pipeline and sensor specs: see `docs/camera-settings.md`.
+`cameras_cpp/` captures 1280×720 YUV420 at **60 fps** (the sensor can do 90 fps; the Pi Zero 2 W
+hardware encoder cannot stream it), with auto-exposure on: manual exposure/gain is commented out
+and is open work (target 1500 µs, gain 1; `docs/camera-settings.md`). Each frame carries its sensor
+capture time (`capture_ns`) in an H.264 SEI message. Frame-rate decision: `docs/roadmap.md`
+("Frame rate").
 
-## 3. Transport Layer
+## 3. Transport
 
-Protocol: RTP over UDP. Codec: H.264. Bitrate: 2 Mbps per camera.
-Total bandwidth: ~13 Mbps for 6 cameras (with RTP/UDP overhead). Not a bottleneck.
+RTP over UDP, H.264 at 5 Mbps per camera (~30 Mbps for six), to whichever machine sent `play`.
+The two baseline cameras use 5 GHz adapters, the four net cameras 2.4 GHz (`docs/pi-setup.md`).
+Pi clocks follow the central machine's SNTP server.
 
-## 4. Central Processing Machine
+## 4. Central machine: live program (`processing/main.py`)
 
-GPU: AMD Radeon RX 6700 XT. Decode: hardware H.264 (VCN/VAAPI).
-Can decode 6× 720p60 easily. Bottleneck is inference strategy, not raw compute.
+GPU: AMD Radeon RX 6700 XT (ROCm). One GStreamer receiver per camera (software `avdec_h264`),
+then `synchronizer.py` groups one frame per camera for the same instant (`docs/frame-accurate-sync.md`),
+the recorder writes per-camera MP4s (grid strategy: frame N is the same instant in every file),
+and optionally YOLO26s detection plus a per-camera Kalman tracker. Live detection is round-robin;
+YOLO on every frame of six 60 fps cameras is ≈ 7× over the GPU budget. The real-time design
+(async detector, CPU pre-filter, ROI crops batched across cameras) is planned, not built:
+`docs/async-detector-refactor.md`, `docs/cpu-pre-filter-plan.md`, roadmap Phase 6.
 
-## 5. YOLO Strategy
+## 5. Central machine: offline line calling (`processing/tools/process_take.py`)
 
-YOLO is used as a validator, not a trigger. See `docs/async-detector-refactor.md`
-for the current async inference design. Pre-filter design: see
-`docs/cpu-pre-filter-plan.md`.
+On a recorded take: detection on every frame → rallies and moving-ball cleanup → per-camera 2D
+bounces (`bounce_2d.py`) → court position through per-session court calibration
+(`calibration.py`) → events per court half, rejection of racket hits and air balls, IN/OUT
+(`line_judge.py`) → `calls.csv`, court map, demo video. Settings follow the take's frame rate
+(`timebase.py`). How to run it: `docs/line-calling.md`.
 
 ## 6. Key Design Principles
 

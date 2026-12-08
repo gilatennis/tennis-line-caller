@@ -5,7 +5,7 @@
 Pi cameras stream independently. No shared reference clock is assumed between
 their sensors and the central node, yet line-calling analysis must see the
 tennis ball's position from all cameras at the **same real-world moment**
-(within ~1 frame, ~11 ms at 90 fps).
+(within ~1 frame, ~17 ms at 60 fps).
 
 ## Approach: SEI-embedded capture timestamp (implemented)
 
