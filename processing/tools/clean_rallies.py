@@ -68,6 +68,22 @@ def segments(active):
   return list(zip(idx[::2], idx[1::2]))  # [start, end)
 
 
+RALLY_COLS = ["rally", "start", "end", "start_s", "dur_s", "cams"]
+
+
+def write_rallies(rallies, coverage, path, fps):
+  """rallies: [(start, end)]; coverage: [(cams, per-camera fraction seen)] per rally.
+  Always writes the header, so a take without rallies still reads back."""
+  rows = []
+  for r, ((s, e), (cams, cov)) in enumerate(zip(rallies, coverage), 1):
+    rows.append(dict(rally=r, start=s, end=e, start_s=round(s / fps, 1), dur_s=round((e - s) / fps, 1),
+                     cams=" ".join(str(c) for c, v in zip(cams, cov) if v >= 0.10),
+                     **{f"cov_cam{c}": round(v, 2) for c, v in zip(cams, cov)}))
+  df = pd.DataFrame(rows)
+  df = df.reindex(columns=RALLY_COLS + [c for c in df.columns if c not in RALLY_COLS])
+  df.to_csv(path, index=False)
+
+
 def main():
   sim = Path(sys.argv[1])
   fps = float(sys.argv[2]) if len(sys.argv) > 2 else 30.0
@@ -108,13 +124,7 @@ def main():
   rallies = [(s, e) for s, e in merged if e - s >= MIN_LEN
              and (seen[:, s:e].mean(1) >= 0.10).sum() >= MIN_RALLY_CAMS]
 
-  rows = []
-  for r, (s, e) in enumerate(rallies, 1):
-    cov = seen[:, s:e].mean(1)
-    rows.append(dict(rally=r, start=s, end=e, start_s=round(s / fps, 1), dur_s=round((e - s) / fps, 1),
-                     cams=" ".join(str(c) for c, v in zip(cams, cov) if v >= 0.10),
-                     **{f"cov_cam{c}": round(v, 2) for c, v in zip(cams, cov)}))
-  pd.DataFrame(rows).to_csv(sim / "rallies.csv", index=False)
+  write_rallies(rallies, [(cams, seen[:, s:e].mean(1)) for s, e in rallies], sim / "rallies.csv", fps)
 
   play = sum(e - s for s, e in rallies)
   print(f"{sim.name}: {n_frames} frames ({n_frames/fps/60:.1f} min) | dets {len(det)} "

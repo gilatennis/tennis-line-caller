@@ -8,6 +8,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent / "tools"))
 import call_lines  # noqa: E402
+import clean_rallies  # noqa: E402
 from line_judge import BounceCall  # noqa: E402
 from calibration import save_calibration  # noqa: E402
 from test_bounce_2d import bouncing_track  # noqa: E402
@@ -56,6 +57,16 @@ class TestCallLines(unittest.TestCase):
         self.assertGreaterEqual(len(df), 1)
         self.assertEqual(s["n_events"], len(df))
         self.assertTrue((self.take / "analysis/court_map.png").exists())
+
+    def test_take_without_ball_gives_zero_events(self):
+        """A take with no moving ball (e.g. a setup clip) still writes calls.csv."""
+        ana = self.take / "analysis"
+        mov = pd.read_csv(ana / "moving.csv")
+        mov.iloc[0:0].to_csv(ana / "moving.csv", index=False)
+        clean_rallies.write_rallies([], [], ana / "rallies.csv", 30.0)
+        s = call_lines.run(self.take, self.calib)
+        self.assertEqual(s["n_events"], 0)
+        self.assertEqual(len(pd.read_csv(ana / "calls.csv")), 0)
 
     def test_mode_from_match_json_and_override(self):
         (self.take / "match.json").write_text('{"mode": "doubles"}')

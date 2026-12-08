@@ -105,8 +105,20 @@ Calibration: `calibration/2026-09-15/cam<N>.json` (committed).
 
 ## Reproduce
 
+One command runs the whole pipeline on a take (videos → `detections.csv` → `moving.csv` +
+`rallies.csv` → `calls.csv` + `court_map.png` → `demo.mp4`). It skips stages whose outputs are newer
+than their inputs and code, so after a code change it redoes only what changed:
+
 ```bash
 PY=~/.pyenv/versions/tennis-analysis-env/bin/python
+$PY processing/tools/process_take.py 2026-09-15/<take>              # --dry-run to see the plan
+$PY processing/tools/process_take.py 2026-09-15/<take> --from calls # force calls + render
+$PY processing/tools/process_take.py 2026-09-15/<take> --no-render  # skip the demo video
+```
+
+It stops before running anything if the session has no court calibration. The stages one at a time:
+
+```bash
 $PY processing/tools/calibrate_court.py 2026-09-15/10-58-29 --fit-only   # refit from saved clicks
 $PY processing/tools/calibrate_court.py 2026-09-15/<take> --check
 $PY processing/tools/call_lines.py 2026-09-15/<take>
