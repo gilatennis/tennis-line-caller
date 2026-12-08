@@ -72,6 +72,16 @@ signals (cross-camera spread), not correctness.
   display.
 - **Cam4 drifts 1–2 frames late** during 11-05-57 and 11-18-43. This is not corrected; it probably
   widens the far-half spread in 11-18-43.
+- **Frame rate:** every frame-based setting was tuned on these 30 fps takes. `processing/timebase.py`
+  converts them to a take's real frame rate (read from its videos): frame counts and windows
+  scale with fps, px/frame speeds inversely, px/frame² accelerations with its square. At 30 fps
+  the conversion is exact: rerunning 10-58-29, 11-05-57 and 11-18-43 gave byte-identical
+  `moving`, `rallies`, `static_spots` and `calls` CSVs and an identical eval report (2026-12-08).
+  Accuracy at 60 or 90 fps has **not** been measured: that needs a labelled take at that rate.
+  The two 60 fps clips here (07-06-25, 07-57-27) have no ball in play (4 and 9 detections), so
+  they give 0 rallies with or without the conversion. The ball tracker's process noise keeps
+  gravity right per step but is not fully rate-invariant, so 60 fps tracking is close to, not
+  identical with, 30 fps tracking in seconds.
 - **2D timing limit:** at 30 fps one frame is about 0.5 m of travel for a fast ball. `coarse_timing`
   marks bounces that could not be refined to sub-frame time.
 - **Single-camera events (30–37%)** have no cross-check. On the tuning take 64 of 101 are far-half,

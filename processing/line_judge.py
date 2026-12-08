@@ -22,13 +22,13 @@ REJECT_FLAGS = ("suspect_hit",)  # events with these flags are not announced as 
 # ground projection and another same-half camera's, in a shared frame near the bounce. A ball in
 # the air projects to different ground points from different cameras. None: measure, never reject.
 GROUND_GAP_MAX = None
-GROUND_WINDOW = 5  # frames either side of the bounce
+GROUND_WINDOW = 5  # frames either side of the bounce (tuned at 30 fps; converted by timebase)
 # Air votes: a ball on the ground never appears above a camera's horizon. A single-camera event is
 # rejected when at least AIR_VOTES_MIN other same-half cameras see the ball within AIR_WINDOW frames
 # of the bounce, and only above their horizon. None: count votes, never reject.
 # Picked on 2026-09-15/10-58-29 labels (+-1 frame, 1 vote: 14/18 false bounces out, 0/58 real).
 AIR_VOTES_MIN = 1
-AIR_WINDOW = 1
+AIR_WINDOW = 1     # frames (tuned at 30 fps; converted by timebase)
 
 
 @dataclass

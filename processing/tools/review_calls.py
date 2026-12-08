@@ -39,7 +39,7 @@ from timebase import scale_count, scale_window, take_fps  # noqa: E402
 HALF = 5          # frames either side of the bounce (at 30 fps; scaled per take)
 CROP = 110        # half-size of the crop around the bounce point
 CTX_W = 480
-TOL = 2.0
+TOL = 2.0         # frames for matching a label to an event (at 30 fps; scaled per take)
 REVEALING = ("IN", "OUT", "NOT_BOUNCE")  # labels that reveal the call in blind mode (UNSURE does not)
 REVEAL = ("call", "x", "z", "signed_distance", "spread", "agree_min_spread", "flags")
 
