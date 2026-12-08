@@ -22,6 +22,15 @@ from ball_tracker import BallTracker  # noqa: E402
 MODEL = ROOT / "models" / "ball_detection" / "weights" / "best.pt"
 
 
+def detect_rows(det, frame, cam_id, n):
+  """Detector rows for one video frame: [camera_id, frame, "det", cx, cy, conf, ""], cx/cy to 0.1 px."""
+  rows = []
+  for d in det.detect(frame):
+    x1, y1, x2, y2 = d.bbox_xyxy
+    rows.append([cam_id, n, "det", f"{(x1+x2)/2:.1f}", f"{(y1+y2)/2:.1f}", f"{d.confidence:.3f}", ""])
+  return rows
+
+
 def main():
   take = ROOT / "recordings" / sys.argv[1]
   out = Path(sys.argv[2])
