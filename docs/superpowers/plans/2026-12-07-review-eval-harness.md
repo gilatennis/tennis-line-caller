@@ -1,5 +1,7 @@
 # Review page + evaluation harness Implementation Plan
 
+> Historical (executed, frozen 2026-12-08). Current: `docs/line-calling.md`, `docs/roadmap.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Blind review page for labelling system bounce calls, a durable label store, and a scorer that reports call accuracy against those labels on 2026-09-15.

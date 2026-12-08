@@ -1,5 +1,7 @@
 # Review page + evaluation harness (Phase 0 prototype on 09-15) — design
 
+> Historical (executed, frozen 2026-12-08). Current: `docs/line-calling.md`, `docs/roadmap.md`.
+
 Date: 2026-12-07 · Status: builder's design (the user asked for autonomous work on the next phase)
 
 ## Intent

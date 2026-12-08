@@ -38,5 +38,41 @@ Current model details: `models/ball_detection/README.md`.
 
 ## Status
 
-Planned. Implementation pending async + pre-filter refactor.
-Can use pre-filter for auto-annotation once built.
+Planned (roadmap Phase 5). Scope is driven by eval failures: label 3–4k frames
+from the pool below, chosen where the line-calling pipeline fails. The CPU
+pre-filter could auto-annotate once built.
+
+## Appendix: the v3 frame pool (extracted)
+
+| Camera | Recommended (2,000/cam) | v2 (have) | New from ranges | **Total possible** | vs target | Status |
+|---|---|---|---|---|---|---|
+| BASELINE_NEAR | 2,000 | 726 | 3,744 | **4,470** | +2,470 (223%) | over |
+| NET_NEAR_LEFT | 2,000 | 737 | 5,662 | **6,399** | +4,399 (320%) | over |
+| NET_NEAR_RIGHT | 2,000 | 766 | 3,679 | **4,445** | +2,445 (222%) | over |
+| NET_FAR_LEFT | 2,000 | 0 | 4,479 | **4,479** | +2,479 (224%) | over |
+| NET_FAR_RIGHT | 2,000 | 0 | 5,330 | **5,330** | +3,330 (267%) | over |
+| BASELINE_FAR | 2,000 | 0 | 4,484 | **4,484** | +2,484 (224%) | over |
+| **Positive total** | **12,000** | **2,229** | **27,378** | **29,607** | +17,607 (247%) | over |
+
+**Verdict:** Surplus of +17,607 imgs (247% of recommendation). Smart sampling recommended.
+Per-camera totals are balanced within 1.4×. With 10% background images (~2,960) the full
+pool would be ~32,570 images.
+
+Source:
+- All new imgs from `recordings/2026-05-19/14-57-54/`
+- 6 cameras, 1 session (14-57-54)
+- Videos at 90fps, 1280x720 monochrome
+- Frame ranges are 0-indexed
+
+Extracted. 27,378 new imgs + 2,229 v2 imgs = 29,607 total in `models/ball_detection/datasets/raw_frames_yolo_v3/`.
+
+**Extraction tools:**
+- Config: `models/ball_detection/scripts/frame_ranges.json`
+- Script: `models/ball_detection/scripts/extract_frame_ranges.py`
+- Time: 102.5s for 27,378 imgs (6 cameras, 45 ranges)
+- No YOLO inference, pure OpenCV frame seek
+
+**Filename convention:** `{session}_frame_{NNNN:04d}.jpg`
+
+The per-camera frame ranges (45 ranges) are in `models/ball_detection/scripts/frame_ranges.json`.
+

@@ -57,7 +57,7 @@ yolo train device=1 \
   cos_lr=True close_mosaic=15
 ```
 
-Full hyperparameter rationale: see `TRAINING_BEST_PRACTICES.md`. Cloud training setup: see `CLOUD_TRAINING_PLAN.md`.
+Full hyperparameter rationale: see `TRAINING_BEST_PRACTICES.md`. Cloud training setup (historical): `docs/history/cloud-training-plan.md`.
 Training details: <https://platform.ultralytics.com/kevin-janada/tennis-line-caller/exp>
 
 ## Usage
@@ -92,6 +92,6 @@ See `config.yaml` for tunable inference settings:
 ## Notes
 
 - Trained on nearside court views only; farside may need a separate model
-- Camera feed is grayscale monochrome (global shutter, 90fps) — replicated to 3-channel at inference time
+- Camera feed is grayscale monochrome (global shutter; v2 training data was 90fps, the live system streams 60fps) — replicated to 3-channel at inference time
 - No color augmentation in training (`hsv_h=0, hsv_s=0`) — model already expects grayscale-like input
-- For real-time pipeline at 90fps with 6 cameras, we infer at `imgsz=640` for speed (~14ms vs ~50ms at 1280)
+- For a real-time pipeline at 60fps with 6 cameras, we infer at `imgsz=640` for speed (~14ms vs ~50ms at 1280)

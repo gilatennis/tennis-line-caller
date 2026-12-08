@@ -1,5 +1,7 @@
 # WiFi Bandwidth Analysis
 
+> Historical (frozen 2026-12-08). Measured for the legacy C app; still the reference for 6 × 5 Mbps on the court router. Current setup: `docs/pi-setup.md`.
+
 Confidence note for the 2+4 camera split: 2 cameras on 5 GHz, 4 on 2.4 GHz.
 
 ## Router spec

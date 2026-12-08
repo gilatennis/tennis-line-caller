@@ -1,5 +1,7 @@
 # Ultralytics Cloud Training Setup Plan
 
+> Historical (frozen 2026-12-08). Training was done; the resulting model is described in `models/ball_detection/README.md`.
+
 Goal: Train tennis ball detector on Ultralytics Cloud Platform instead of local 12GB GPU (would take ~7 days locally).
 
 ## Step 1 — Account Setup

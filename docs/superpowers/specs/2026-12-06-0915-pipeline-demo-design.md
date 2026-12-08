@@ -1,5 +1,7 @@
 # End-to-end line-calling demo on 2026-09-15 footage — design
 
+> Historical (executed, frozen 2026-12-08). Current: `docs/line-calling.md`, `docs/roadmap.md`.
+
 Date: 2026-12-06 · Status: draft for approval (builder check done)
 
 ## Intent

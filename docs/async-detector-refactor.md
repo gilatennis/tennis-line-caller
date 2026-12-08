@@ -1,5 +1,9 @@
 # Async Python Refactor — Ball Detection
 
+> **Note (2026-12-08):** numbers below assume 90 fps. The system now streams **60 fps**
+> (tick 16.7 ms; 6 cams × 60 fps = 360 detector runs/s, 7.2× over the measured ~50/s).
+> See `docs/roadmap.md` ("Frame rate"). Deferred to Phase 6.
+
 ## Benchmark
 
 RX 6700 XT, ROCm 6.3, PyTorch 2.7.0+rocm6.3, best.pt, 100 runs/cell:

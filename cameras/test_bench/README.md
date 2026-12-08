@@ -4,7 +4,7 @@ Minimal bench for the tennis line-caller Pi cameras — encoder A/B pick between
 software (`x264enc`) and hardware (`v4l2h264enc`) H.264 encoding for the 720p90
 camera stream over 2.4 GHz Wi-Fi.
 
-Findings + decision rationale: [`../../docs/encoder-ab-benchmark.md`](../../docs/encoder-ab-benchmark.md).
+Findings + decision rationale: [`../../docs/history/encoder-ab-benchmark.md`](../../docs/history/encoder-ab-benchmark.md) (legacy C app; `cameras_cpp` now uses the hardware encoder through FFmpeg `h264_v4l2m2m`).
 
 ## Key finding: `v4l2h264enc` is broken on this Pi
 

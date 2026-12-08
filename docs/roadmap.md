@@ -123,8 +123,9 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
   between sessions; target values: 1500 µs exposure, gain 1 (`docs/camera-settings.md`).
 
 **Operator tools** (connectivity plan phases 3–4; phases 0–2 done, see `docs/pi-setup.md`)
-- Pre-record check, and restart / reboot / preview actions on the status page. Needs discovery
-  to keep polling while streaming.
+- Pre-record check, and restart / reboot / preview actions on the status page (previews as
+  ~640 px MJPEG re-served by the central machine). Needs discovery to keep polling while streaming.
+- Status on each Pi's ACT LED, plus an "identify" action that blinks one Pi.
 - Deploy healing: wifi watchdog on the Pis. Not yet tested: moving the Pis between the home and
   court networks.
 
@@ -177,4 +178,4 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
 | Ball ~2px wide on 135° baseline cams at far end | Rely on nearer cameras; unsharp + per-camera conf; P2 head in v3 |
 | Detector false positives (heads, shoes, lights) | RANSAC triangulation + 3D gating |
 | Bounce between frames | Fitted 2D trajectories now; 3D arcs in Phase 3 |
-| Wifi bandwidth for 6 × 5 Mbps | See `wifi-bandwidth.md`; black-frame gaps are detectable via the grid synchronizer |
+| Wifi bandwidth for 6 × 5 Mbps | See `docs/history/wifi-bandwidth.md`; black-frame gaps are detectable via the grid synchronizer |

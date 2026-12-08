@@ -1,5 +1,7 @@
 # Encoder A/B Benchmark — Findings
 
+> Historical (frozen 2026-12-08). Measured on the legacy C app (GStreamer x264enc). Superseded by `cameras_cpp`, which uses the hardware encoder (`h264_v4l2m2m`); heatsinks and the 5 GHz adapters on cams 0 and 5 are installed. Lenses: cams 0 and 5 are 135°, not 120° as written below.
+
 **Date:** 2026-08-11
 **Goal:** pick x264enc vs v4l2h264enc for 720p90 stream; fix blocky/mosaic artifact.
 

@@ -1,5 +1,7 @@
 # Plan — Easier Pi Discovery & Connectivity
 
+> Historical (frozen 2026-12-08). Phases 0–2 are done and described in `docs/pi-setup.md`; phases 3–4 are in `docs/roadmap.md` ("Open work").
+
 Last updated: 2026-12-03. Status: Phases 0–2 done (see Progress).
 
 ## Goal

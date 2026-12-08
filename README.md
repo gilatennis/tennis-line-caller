@@ -120,7 +120,7 @@ Supporting plans:
 - `docs/camera-settings.md` — OV9281 sensor + GStreamer pipeline
 - `docs/camera-test-log.md` — capture session log
 - `docs/frame-accurate-sync.md` — SEI capture-timestamp sync (implemented)
-- `docs/wifi-bandwidth.md`, `docs/encoder-ab-benchmark.md` — network + encoder benchmarks
+- `docs/history/wifi-bandwidth.md`, `docs/history/encoder-ab-benchmark.md` — network + encoder benchmarks
 
 ## Setup
 

@@ -9,7 +9,9 @@ Design principle: **low latency + selective intelligence beats brute-force proce
 
 ## 2. Camera & Edge (Raspberry Pi) Configuration
 
-Capture parameters: 1280×720, 90fps, NV12, exposure=1500µs, gain=1, manual.
+Capture parameters: 1280×720, **60fps** streamed by `cameras_cpp` (sensor can do 90fps,
+the Pi Zero 2 W encoder cannot), NV12, exposure=1500µs, gain=1, manual.
+Frame-rate decision and what it means for processing: `docs/roadmap.md` ("Frame rate").
 Full GStreamer pipeline and sensor specs: see `docs/camera-settings.md`.
 
 ## 3. Transport Layer
@@ -20,7 +22,7 @@ Total bandwidth: ~13 Mbps for 6 cameras (with RTP/UDP overhead). Not a bottlenec
 ## 4. Central Processing Machine
 
 GPU: AMD Radeon RX 6700 XT. Decode: hardware H.264 (VCN/VAAPI).
-Can decode 6× 720p90 easily. Bottleneck is inference strategy, not raw compute.
+Can decode 6× 720p60 easily. Bottleneck is inference strategy, not raw compute.
 
 ## 5. YOLO Strategy
 

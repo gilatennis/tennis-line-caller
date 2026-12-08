@@ -20,14 +20,4 @@ Unsharp mask boosts edge contrast (ball vs court Δ goes from ~2 to ~20), so the
 model's conv filters activate more strongly on the same 2-pixel blob. It does NOT
 overcome the resolution limit — it extracts a stronger signal from the same pixels.
 
-## Planned Implementation (TODO)
-
-- [ ] Per-camera confidence threshold in `ball_detector.py`:
-  - Cameras 0, 5 (wide-FOV BASELINE): `conf=0.25`
-  - Other cameras: `conf=0.45` (default)
-  - Tracker's `confirmation_frames=3` and `min_track_conf=0.3` suppress false positives from lower conf
-- [ ] Unsharp mask preprocessing in `ball_detector.py`:
-  - `--preprocess unsharp` CLI flag in `main.py`
-  - `cv2.GaussianBlur` + `cv2.addWeighted` before YOLO inference
-  - Configurable sigma (default 3.0) and strength (default 1.5)
-- [ ] Evaluate on 500+ frames across multiple sessions before considering model retraining
+Next step (per-camera confidence + unsharp mask in `ball_detector.py`): `docs/roadmap.md`, Phase 5.

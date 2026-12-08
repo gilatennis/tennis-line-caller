@@ -69,6 +69,13 @@ cmake --build ./cameras/build
 See [`pi-wifi-setup.md`](pi-wifi-setup.md) — T2U Nano driver install, stable
 interface names, 5 GHz boot init, per-SSID interface binding.
 
+The Pis pick networks by priority from `/boot/firmware/network_config.txt`:
+`tennis-line-caller` (3, wlan_5g) > `Rumah-5G` (2, wlan_5g) > `Rumah-2.4G`
+(1, onboard wlan_24g, failover). Static IP on one profile, DHCP on the rest, so a
+Pi's address depends on the network it joined; discovery doesn't rely on it.
+Bluetooth shares the radio with 2.4 GHz wifi: disable it while cameras run on
+2.4 GHz.
+
 ### Static IP Assignment
 
 pi-camera-0 → `.200`, pi-camera-1 → `.201`, … pi-camera-5 → `.205`.
@@ -97,9 +104,11 @@ $ sudo nmcli connection down "Rumah-2.4G" && sudo nmcli connection up "Rumah-2.4
 
 ## Hardware Assignment
 
-- 135° FOV lenses: pi-camera-0, pi-camera-4, pi-camera-5
+- 135° FOV lenses: pi-camera-0 and pi-camera-5 (the baseline cameras)
+- 90° FOV lenses: pi-camera-1, 2, 3 and 4
   (pi-camera-0's hostname was swapped with the original pi-camera-4)
-- 90° FOV lens: pi-camera-3
+- 5 GHz T2U Nano adapter: only pi-camera-0 and pi-camera-5. The other four use the
+  onboard 2.4 GHz wifi.
 
 ## Deployment
 
@@ -132,3 +141,21 @@ is deployed:
 The Pis have no RTC. With no time server their clock is wrong after a reboot
 (seen: 89 days behind); the deploy clamps future-dated sources so the build
 still works.
+
+## Discovery and status
+
+- `discover` on a Pi's control port returns a JSON status reply: host, version
+  (`cameras_cpp/VERSION`, `<sha>[-dirty]`, written by the deploy), id/position,
+  state, fps, stream destination, chrony sync/offset/source, per-interface wifi
+  dBm, temperature, uptime, and `"sensor":"missing"` with the libcamera error if
+  the camera module doesn't answer (reseat the ribbon cable).
+- `python processing/camera_status.py` (`--watch`, `--json`, `--claim-clock`)
+  prints a health table with suggested fixes; `processing/status_server.py`
+  serves it as a web page (also started by `main.py` on `--status-port`, default
+  8080). Discovery pauses while streaming.
+- A Pi with an unknown hostname runs "unassigned": it answers discovery and
+  refuses `play`. Pis with old firmware are still found by ping and shown as
+  "no-service".
+- The deploy builds uvgRTP once per Pi (`cameras_cpp/scripts/build_uvgrtp.sh`)
+  and deploys all Pis in parallel, one log each (`--serial` for one at a time):
+  about 40 s for all six.

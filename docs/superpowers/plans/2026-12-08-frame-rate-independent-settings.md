@@ -1,5 +1,7 @@
 # Frame-Rate-Independent Settings Implementation Plan
 
+> Historical (executed, frozen 2026-12-08; verified by commit `89f0205`, checkboxes were not ticked during execution). Current: roadmap "Frame rate".
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every frame-based setting in the offline pipeline adapts to the take's real frame rate, so a 60 fps take is processed with the same time and speed thresholds that were tuned at 30 fps — while 30 fps output stays byte-identical.

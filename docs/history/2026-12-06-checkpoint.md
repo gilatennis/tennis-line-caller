@@ -1,5 +1,7 @@
 # Checkpoint — 2026-12-06 (resume here)
 
+> Historical (frozen 2026-12-08). Current: `docs/roadmap.md`.
+
 ## Where we stopped
 
 The design and the implementation plan for the **end-to-end line-calling demo on the
