@@ -180,3 +180,67 @@ class TestFrameRate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def feed_linker(dets, fps=30.0, upto=None):
+    lk = bounce_2d.TrackLinker(fps)
+    for frame, grp in dets.sort_values("frame").groupby("frame"):
+        if upto is not None and frame > upto:
+            break
+        lk.feed(frame, grp[["cx", "cy"]].to_numpy(float))
+    return lk
+
+
+def multi_bounce(seed=3):
+    a = bouncing_track(t_bounce=20.4, frames=range(0, 41), seed=seed)
+    b = bouncing_track(t_bounce=70.6, frames=range(50, 95), seed=seed + 1)
+    b["cx"] += 30
+    return pd.concat([a, b, straight_track(u0=900, v0=100, frames=range(10, 40))])
+
+
+class TestTrackLinker(unittest.TestCase):
+    def test_link_tracks_unchanged(self):
+        dets = multi_bounce()
+        want = bounce_2d.link_tracks(dets)
+        got = feed_linker(dets).close()
+        self.assertEqual(len(got), len(want))
+        for g, w in zip(got, want):
+            np.testing.assert_array_equal(g, w)
+
+    def test_snapshot_bounces_equal_batch_after_close(self):
+        dets = multi_bounce()
+        lk = feed_linker(dets)
+        want = sorted(b.t for b in bounce_2d.detect_camera_bounces(
+            dets.assign(camera_id=0), rallies_one, 0))
+        got = sorted(b.t for b in bounce_2d.final_bounces(lk.snapshot(), 0, now=10_000))
+        self.assertEqual(got, want)
+        self.assertEqual(len(got), 2)
+
+    def test_final_waits_for_fit_points_across_gaps(self):
+        # after the flip at ~20, detections only every 3rd frame: 6 points span 18 frames
+        frames = list(range(0, 21)) + list(range(23, 50, 3))
+        dets = bouncing_track(t_bounce=20.4, frames=frames, seed=5)
+        want = bounce_2d.detect_camera_bounces(dets.assign(camera_id=0), rallies_one, 0)
+        self.assertEqual(len(want), 1)
+        early = bounce_2d.final_bounces(feed_linker(dets, upto=33).snapshot(), 0, now=33)
+        self.assertEqual(early, [])  # t + 12 has passed, but only 4 points after the flip
+        lk = feed_linker(dets, upto=38)
+        got = bounce_2d.final_bounces(lk.snapshot(), 0, now=38)
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0].t, got[0].u, got[0].v), (want[0].t, want[0].u, want[0].v))
+
+    def test_ended_track_is_final(self):
+        dets = bouncing_track(t_bounce=20.4, frames=range(0, 25), seed=2)
+        lk = feed_linker(dets)
+        self.assertEqual(bounce_2d.final_bounces(lk.snapshot(), 0, now=26), [])
+        self.assertEqual(len(bounce_2d.final_bounces(lk.snapshot(), 0, now=40)),
+                         len(bounce_2d.detect_camera_bounces(dets.assign(camera_id=0),
+                                                             rallies_one, 0)))
+
+    def test_fps60(self):
+        dets = bouncing_track_at(60)
+        lk = feed_linker(dets, fps=60.0)
+        got = bounce_2d.final_bounces(lk.snapshot(), 0, now=10_000, fps=60.0)
+        want = bounce_2d.detect_camera_bounces(dets.assign(camera_id=0), rallies_one, 0, fps=60.0)
+        self.assertEqual([b.t for b in got], [b.t for b in want])
+        self.assertEqual(len(got), 1)

@@ -118,27 +118,27 @@ class _Track:
         self.points.append((frame, float(z[0]), float(z[1]), nis))
 
 
-def link_tracks(dets: pd.DataFrame, fps: float = 30.0) -> list[np.ndarray]:
-    """Link one camera's detections (columns frame, cx, cy) into tracks.
+class TrackLinker:
+    """Frame-by-frame track linker (the Kalman loop of link_tracks), usable live.
 
-    Returns (N,4) arrays of (frame, u, v, nis), sorted by frame.
+    feed() one frame of detections at a time, in frame order; snapshot() gives the
+    junction-joined tracks so far; close() gives link_tracks' result.
     """
-    if dets is None or len(dets) == 0:
-        return []
-    prm = _params(fps)
-    df = dets[["frame", "cx", "cy"]].astype(float).sort_values("frame", kind="stable")
-    active: list[_Track] = []
-    done: list[_Track] = []
 
-    for frame, grp in df.groupby("frame", sort=True):
+    def __init__(self, fps: float = 30.0):
+        self.prm = _params(fps)
+        self.active: list[_Track] = []
+        self.done: list[_Track] = []
+
+    def feed(self, frame, zs):
+        zs = np.asarray(zs, dtype=float).reshape(-1, 2)
         # End tracks unmatched for more than MAX_GAP frames.
         still = []
-        for tr in active:
-            (done if frame - tr.last - 1 > prm.max_gap else still).append(tr)
-        active = still
+        for tr in self.active:
+            (self.done if frame - tr.last - 1 > self.prm.max_gap else still).append(tr)
+        self.active = still
 
-        zs = grp[["cx", "cy"]].to_numpy()
-        preds = [tr.predict(frame) for tr in active]
+        preds = [tr.predict(frame) for tr in self.active]
 
         # Normal gate, greedy by d².
         pairs = []
@@ -155,12 +155,12 @@ def link_tracks(dets: pd.DataFrame, fps: float = 30.0) -> list[np.ndarray]:
             used_t.add(ti)
             used_d.add(di)
             xp, Pp = preds[ti]
-            active[ti].update(frame, zs[di], xp, Pp, d2)
+            self.active[ti].update(frame, zs[di], xp, Pp, d2)
 
         # Bounce hypothesis for downward-moving tracks left unmatched.
         pairs = []
-        for ti, tr in enumerate(active):
-            if ti in used_t or tr.x[3] <= prm.vy_min:
+        for ti, tr in enumerate(self.active):
+            if ti in used_t or tr.x[3] <= self.prm.vy_min:
                 continue
             for rho in BOUNCE_RHOS:
                 xh = tr.x.copy()
@@ -178,18 +178,35 @@ def link_tracks(dets: pd.DataFrame, fps: float = 30.0) -> list[np.ndarray]:
                 continue
             used_t.add(ti)
             used_d.add(di)
-            active[ti].update(frame, zs[di], xp, Pp, np.inf)
+            self.active[ti].update(frame, zs[di], xp, Pp, np.inf)
 
         # Unmatched detections start new tracks.
         for di, z in enumerate(zs):
             if di not in used_d:
-                active.append(_Track(frame, float(z[0]), float(z[1]), prm))
+                self.active.append(_Track(frame, float(z[0]), float(z[1]), self.prm))
 
-    done.extend(active)
-    joined = _join_junctions([np.array(tr.points, dtype=float) for tr in done], prm)
-    out = [a for a in joined if len(a) >= prm.min_track]
-    out.sort(key=lambda a: a[0, 0])
-    return out
+    def snapshot(self) -> list[np.ndarray]:
+        return _join_junctions([np.array(tr.points, dtype=float)
+                                for tr in self.done + self.active], self.prm)
+
+    def close(self) -> list[np.ndarray]:
+        out = [a for a in self.snapshot() if len(a) >= self.prm.min_track]
+        out.sort(key=lambda a: a[0, 0])
+        return out
+
+
+def link_tracks(dets: pd.DataFrame, fps: float = 30.0) -> list[np.ndarray]:
+    """Link one camera's detections (columns frame, cx, cy) into tracks.
+
+    Returns (N,4) arrays of (frame, u, v, nis), sorted by frame.
+    """
+    if dets is None or len(dets) == 0:
+        return []
+    df = dets[["frame", "cx", "cy"]].astype(float).sort_values("frame", kind="stable")
+    linker = TrackLinker(fps)
+    for frame, grp in df.groupby("frame", sort=True):
+        linker.feed(frame, grp[["cx", "cy"]].to_numpy())
+    return linker.close()
 
 
 def _end_dv(a, n=3):
@@ -265,6 +282,11 @@ def _intersect(cb, ca, lo, hi):
 
 def detect_bounces(track: np.ndarray, camera_id: int, fps: float = 30.0) -> list[Bounce2D]:
     """Find down->up flips of image y along one track (N,4: frame, u, v, nis)."""
+    return [b for _, b in _detect_bounces_at(track, camera_id, fps)]
+
+
+def _detect_bounces_at(track, camera_id, fps=30.0):
+    """detect_bounces, each bounce paired with its flip index in the track."""
     prm = _params(fps)
     d, fp = prm.d, prm.fit_points
     track = np.asarray(track, dtype=float)
@@ -301,8 +323,30 @@ def detect_bounces(track: np.ndarray, camera_id: int, fps: float = 30.0) -> list
         if t_star is None:
             t_star, bu, bv = fi, u[i], v[i]
             flags.append("coarse_timing")
-        out.append(Bounce2D(camera_id, float(t_star), float(bu), float(bv),
-                            float(vel_in - vel_out), flags))
+        out.append((i, Bounce2D(camera_id, float(t_star), float(bu), float(bv),
+                                float(vel_in - vel_out), flags)))
+    return out
+
+
+def final_bounces(tracks: list[np.ndarray], camera_id: int, now: float,
+                  fps: float = 30.0) -> list[Bounce2D]:
+    """Bounces of live tracks (TrackLinker.snapshot) that can no longer change.
+
+    A bounce at flip index i is final once its track has fit_points points after i
+    (the batch fit uses no more), or the track has ended: no detection for longer than
+    a junction join can bridge (max_gap + 1 frames) plus the dv_k points a joined
+    track's start needs.
+    """
+    prm = _params(fps)
+    out = []
+    for tr in tracks:
+        if len(tr) < prm.min_track:
+            continue
+        ended = now - tr[-1, 0] > prm.max_gap + 1 + prm.dv_k
+        for i, b in _detect_bounces_at(tr, camera_id, fps):
+            if ended or len(tr) - 1 - i >= prm.fit_points:
+                out.append(b)
+    out.sort(key=lambda b: b.t)
     return out
 
 
