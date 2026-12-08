@@ -289,6 +289,16 @@ class TestLineJudge(unittest.TestCase):
         self.assertEqual(c.cams, [0, 1])
         self.assertAlmostEqual(c.t, 11.0)
 
+    def test_air_ball_window_scales(self):
+        rows = [(1, 52, self.SKY)]   # above the horizon 2 frames from the bounce
+        self.assertEqual(self._sky_judge(rows, fps=60.0).rejected, "air_ball")   # +-2 frames at 60 fps
+        self.assertEqual(self._sky_judge(rows, fps=30.0).rejected, "")           # +-1 frame at 30 fps
+
+    def test_grouping_window_scales(self):
+        bs = [BX(0, 100, 2, 5), BX(1, 106, 2, 5)]   # two cameras, 6 frames apart
+        self.assertEqual(len(line_judge.judge(bs, MOV_EMPTY, RAL, cals_for(0, 1), fps=60.0)), 1)
+        self.assertEqual(len(line_judge.judge(bs, MOV_EMPTY, RAL, cals_for(0, 1), fps=30.0)), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

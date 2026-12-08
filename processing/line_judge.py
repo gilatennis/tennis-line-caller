@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 import court
+from timebase import scale_window
 from calibration import image_to_court, weight_of
 
 NEAR_NET_Z = 2.0
@@ -174,10 +175,13 @@ def air_votes(mov, cam, cals, t, window=AIR_WINDOW):
 
 
 def judge(bounces, mov, rallies, cals, mode="singles", ground_gap_max=GROUND_GAP_MAX,
-          air_votes_min=AIR_VOTES_MIN):
+          air_votes_min=AIR_VOTES_MIN, fps=30.0):
+    """Frame windows below are tuned at 30 fps; timebase converts them to `fps`."""
     court.half_width(mode)  # validate mode up front
+    w_group, w_agree = scale_window(4.0, fps), scale_window(5, fps)
+    w_ground, w_air = scale_window(GROUND_WINDOW, fps), scale_window(AIR_WINDOW, fps)
     entries = []
-    for g in group_bounces(bounces):
+    for g in group_bounces(bounces, w_group):
         x, z, spread, per = combine(g, cals)
         if not per:
             continue
@@ -207,9 +211,9 @@ def judge(bounces, mov, rallies, cals, mode="singles", ground_gap_max=GROUND_GAP
             flags.append("calib_flagged")
         if any("coarse_timing" in b.flags for b in g if b.camera_id in per):
             flags.append("coarse_timing")
-        ms, off = agreement(mov, cams, cals, t)
-        gap, gn = ground_check(mov, cams[0], cals, t) if len(cams) == 1 else (math.nan, 0)
-        air = air_votes(mov, cams[0], cals, t) if len(cams) == 1 else 0
+        ms, off = agreement(mov, cams, cals, t, w_agree)
+        gap, gn = ground_check(mov, cams[0], cals, t, w_ground) if len(cams) == 1 else (math.nan, 0)
+        air = air_votes(mov, cams[0], cals, t, w_air) if len(cams) == 1 else 0
         rejected = next((f for f in REJECT_FLAGS if f in flags), "")
         if not rejected and ((ground_gap_max is not None and gap > ground_gap_max)
                              or (air_votes_min is not None and air >= air_votes_min)):
