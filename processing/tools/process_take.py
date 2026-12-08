@@ -40,7 +40,7 @@ def stages(take, cal, code_dir=CODE, take_arg="", fps=30.0, mode=None):
     tools = code_dir / "tools"
     model = code_dir.parent / "models/ball_detection/weights/best.pt"
     videos = sorted(take.glob("camera_*.mp4"))
-    match = [take / "match.json"] if (take / "match.json").exists() else []
+    match = [take / f for f in ("match.json", "camera_moves.json") if (take / f).exists()]
     py = [sys.executable]
     return [
         Stage("detect",

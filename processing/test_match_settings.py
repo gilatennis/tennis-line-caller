@@ -43,3 +43,35 @@ class TestMatchSettings(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCameraMoves(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.take = Path(self._tmp.name)
+
+    def test_missing_file_is_empty(self):
+        self.assertEqual(ms.load_camera_moves(self.take), {})
+
+    def test_reads_file(self):
+        (self.take / "camera_moves.json").write_text('{"0": 4508}')
+        self.assertEqual(ms.load_camera_moves(self.take), {0: 4508})
+
+    def test_bad_file_raises(self):
+        for bad in ('[1]', '{"x": 1}', '{"0": "a"}', '{"0": -1}', '{"9": 5}', 'nope'):
+            (self.take / "camera_moves.json").write_text(bad)
+            with self.assertRaises(ValueError, msg=bad):
+                ms.load_camera_moves(self.take)
+
+    def test_calibration_valid(self):
+        moves = {0: 100}
+        self.assertTrue(ms.calibration_valid(moves, 0, 99))
+        self.assertFalse(ms.calibration_valid(moves, 0, 100))
+        self.assertTrue(ms.calibration_valid(moves, 1, 10_000))
+
+    def test_drop_moved(self):
+        import pandas as pd
+        mov = pd.DataFrame({"camera_id": [0, 0, 1, 1], "frame": [99, 100, 99, 100]})
+        out = ms.drop_moved(mov, {0: 100})
+        self.assertEqual(list(zip(out.camera_id, out.frame)), [(0, 99), (1, 99), (1, 100)])

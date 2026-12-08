@@ -79,7 +79,12 @@ def _write_jpg(path, img, quality):
 IMG_NAME = re.compile(r"(strip|ctx)_\d+_\d+_\d+\.jpg")
 
 
-def extract(take_dir, calls_df, cals, cache_dir, verbose=False):
+def cal_at(cals, moves, cam, frame):
+  """The camera's calibration at a frame, or None (uncalibrated, or moved by then)."""
+  return cals.get(cam) if match_settings.calibration_valid(moves, cam, frame) else None
+
+
+def extract(take_dir, calls_df, cals, cache_dir, verbose=False, moves=None):
   """One sequential pass per camera; writes strip_<event>_<round(t)>_<cam>.jpg and ctx_<event>_<round(t)>_<cam>.jpg."""
   take_dir, cache_dir = Path(take_dir), Path(cache_dir)
   cache_dir.mkdir(parents=True, exist_ok=True)
@@ -89,9 +94,10 @@ def extract(take_dir, calls_df, cals, cache_dir, verbose=False):
       fc = int(round(float(r["t"])))
       if cam not in half_cams(r["half"]) or (cache_dir / f"strip_{int(r['event'])}_{fc}_{cam}.jpg").exists():
         continue
-      pt = bounce_point(r, cam, cals[cam]) if cam in cals else None
+      cal = cal_at(cals, moves or {}, cam, fc)
+      pt = bounce_point(r, cam, cal) if cal else None
       for f in range(fc - HALF, fc + HALF + 1):
-        jobs[f].append((int(r["event"]), pt, fc))
+        jobs[f].append((int(r["event"]), pt, fc, cal))
     videos = sorted(take_dir.glob(f"camera_{cam}_*.mp4"))
     if not jobs or not videos:
       continue
@@ -105,7 +111,7 @@ def extract(take_dir, calls_df, cals, cache_dir, verbose=False):
       if not ok:
         break
       h, w = img.shape[:2]
-      for ev, pt, fc in jobs.get(idx, ()):
+      for ev, pt, fc, cal in jobs.get(idx, ()):
         px, py = pt if pt else (w / 2, h / 2)
         x0 = int(np.clip(px - CROP, 0, max(w - 2 * CROP, 0)))
         y0 = int(np.clip(py - CROP, 0, max(h - 2 * CROP, 0)))
@@ -114,7 +120,7 @@ def extract(take_dir, calls_df, cals, cache_dir, verbose=False):
         tile[:crop.shape[0], :crop.shape[1]] = crop
         tiles[ev][idx] = tile
         if idx == fc:
-          ctx = draw_court_overlay(img, cals[cam], show_clicks=False) if cam in cals else img.copy()
+          ctx = draw_court_overlay(img, cal, show_clicks=False) if cal else img.copy()
           cv2.rectangle(ctx, (x0, y0), (x0 + 2 * CROP, y0 + 2 * CROP), (0, 255, 255), 2)
           ctx = cv2.resize(ctx, (CTX_W, int(h * CTX_W / w)))
           _write_jpg(cache_dir / f"ctx_{ev}_{fc}_{cam}.jpg", ctx, 80)
@@ -205,7 +211,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="
     p = Path(calib_dir) / f"cam{c}.json"
     if p.exists():
       cals[c] = load_calibration(p)
-  extract(take_dir, calls, cals, cache, verbose=True)
+  extract(take_dir, calls, cals, cache, verbose=True, moves=match_settings.load_camera_moves(take_dir))
   lock = threading.Lock()
   page = PAGE.replace("%HALF%", str(HALF)).replace("%MODE%", mode.upper()).encode()
 
@@ -374,7 +380,8 @@ def main():
   if a.extract_only:
     calls = pd.read_csv(take_dir / "analysis" / "calls.csv")
     cals = {c: load_calibration(calib / f"cam{c}.json") for c in range(6) if (calib / f"cam{c}.json").exists()}
-    extract(take_dir, calls, cals, take_dir / "analysis" / "review_cache", verbose=True)
+    extract(take_dir, calls, cals, take_dir / "analysis" / "review_cache", verbose=True,
+            moves=match_settings.load_camera_moves(take_dir))
     return
   srv = make_server(take_dir, calib, a.labels, a.port, blind=not a.show_call, only=a.only, host=a.host)
   host = "localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host

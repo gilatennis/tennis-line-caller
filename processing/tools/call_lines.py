@@ -114,7 +114,8 @@ def run(take_dir, calib_dir, mode=None):
     take_dir, calib_dir = Path(take_dir), Path(calib_dir)
     mode = match_settings.load_mode(take_dir, mode)
     ana = take_dir / "analysis"
-    mov = pd.read_csv(ana / "moving.csv")
+    moves = match_settings.load_camera_moves(take_dir)
+    mov = match_settings.drop_moved(pd.read_csv(ana / "moving.csv"), moves)
     rallies = pd.read_csv(ana / "rallies.csv")
 
     cals, missing, bounces = {}, [], []
@@ -133,6 +134,7 @@ def run(take_dir, calib_dir, mode=None):
     n = len(calls)
     medians = half_spread_medians(calls)
     summary = {
+        "camera_moves": moves,
         "mode": mode,
         "n_events": n,
         "n_in": sum(c.call == "IN" for c in real),

@@ -58,6 +58,15 @@ class TestCallLines(unittest.TestCase):
         self.assertEqual(s["n_events"], len(df))
         self.assertTrue((self.take / "analysis/court_map.png").exists())
 
+    def test_camera_moves_drops_detections_after_move(self):
+        """cam0 is the only calibrated camera; once it moved at frame 0 nothing is left to call."""
+        before = call_lines.run(self.take, self.calib)["n_events"]
+        self.assertGreater(before, 0)
+        (self.take / "camera_moves.json").write_text('{"0": 0}')
+        s = call_lines.run(self.take, self.calib)
+        self.assertEqual(s["n_events"], 0)
+        self.assertEqual(s["camera_moves"], {0: 0})
+
     def test_take_without_ball_gives_zero_events(self):
         """A take with no moving ball (e.g. a setup clip) still writes calls.csv."""
         ana = self.take / "analysis"

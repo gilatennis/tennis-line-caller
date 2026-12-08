@@ -68,6 +68,12 @@ class PlanTest(unittest.TestCase):
         (self.take / "analysis/rallies.csv").unlink()
         self.assertEqual(self.names(), ["clean", "calls", "render"])
 
+    def test_camera_moves_file_reruns_calls(self):
+        self.finish(self.t0 + 10)
+        touch(self.take / "camera_moves.json", self.t0 + 20)
+        self.stages = process_take.stages(self.take, self.cal, code_dir=self.code)
+        self.assertEqual(self.names(), ["calls", "render"])
+
     def test_from_forces_stage_and_later(self):
         self.finish(self.t0 + 10)
         self.assertEqual(self.names(start="clean"), ["clean", "calls", "render"])

@@ -64,6 +64,16 @@ class BouncePointTest(unittest.TestCase):
         self.assertIsNone(rc.bounce_point(row(x=500.0, z=500.0), 0, self.cal))
 
 
+class CalAtTest(unittest.TestCase):
+  def test_moved_camera_has_no_calibration_from_move_frame(self):
+    cals = {0: "cal0", 1: "cal1"}
+    moves = {0: 100}
+    self.assertEqual(rc.cal_at(cals, moves, 0, 99), "cal0")
+    self.assertIsNone(rc.cal_at(cals, moves, 0, 100))
+    self.assertEqual(rc.cal_at(cals, moves, 1, 500), "cal1")
+    self.assertIsNone(rc.cal_at(cals, moves, 2, 5))
+
+
 class PayloadTest(unittest.TestCase):
     def labels(self):
         return [{"session": "s", "take": "t", "half": "near", "frame": 10.0, "label": "OUT",
