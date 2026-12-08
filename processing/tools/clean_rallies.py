@@ -19,6 +19,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from timebase import scale_count, scale_rate  # noqa: E402
+
+# Frame counts and px/frame speeds are tuned at 30 fps; timebase converts them.
 WIN = 15          # +-0.5 s at 30 fps
 STILL_PX = 5
 STILL_N = 10      # still in >= 10 of the 30 neighbouring frames
@@ -38,26 +42,28 @@ def by_frame(d):
   return out
 
 
-def static_mask(d):
+def static_mask(d, fps=30.0):
   """True per row if the ball sits within STILL_PX in >= STILL_N of the +-WIN frames."""
+  win, still_n = scale_count(WIN, fps), scale_count(STILL_N, fps)
   bf = by_frame(d)
   out = np.zeros(len(d), bool)
   for i, (f, x, y) in enumerate(d[["frame", "cx", "cy"]].values):
     f = int(f)
-    n = sum(1 for k in range(f - WIN, f + WIN + 1) if k != f
+    n = sum(1 for k in range(f - win, f + win + 1) if k != f
             for a, b in bf.get(k, ()) if abs(a - x) < STILL_PX and abs(b - y) < STILL_PX)
-    out[i] = n >= STILL_N
+    out[i] = n >= still_n
   return out
 
 
-def fast_frames(d):
-  """Frames where a detection has a partner 1-3 frames later moving FAST_MIN..FAST_MAX px/frame."""
+def fast_frames(d, fps=30.0):
+  """Frames where a detection has a partner 1-3 frames later (at 30 fps) moving FAST_MIN..FAST_MAX px/frame."""
+  lo, hi, look = scale_rate(FAST_MIN, fps), scale_rate(FAST_MAX, fps), scale_count(3, fps)
   bf = by_frame(d)
   fast = set()
   for f, pts in bf.items():
     for x, y in pts:
-      for k in (1, 2, 3):
-        if any(FAST_MIN * k <= np.hypot(a - x, b - y) <= FAST_MAX * k for a, b in bf.get(f + k, ())):
+      for k in range(1, look + 1):
+        if any(lo * k <= np.hypot(a - x, b - y) <= hi * k for a, b in bf.get(f + k, ())):
           fast.update(range(f, f + k + 1))
           break
   return fast
@@ -69,6 +75,24 @@ def rally_thresholds(n_cams):
   Unchanged for a rig of >= MIN_RALLY_CAMS cameras; lets a smaller rig still find rallies.
   """
   return min(MIN_CAMS, n_cams), min(MIN_RALLY_CAMS, n_cams)
+
+
+def find_rallies(seen, fps=30.0):
+  """Rallies [(start, end)] from seen (cams x frames, bool: a fast ball seen by that camera)."""
+  max_gap, min_len = scale_count(MAX_GAP, fps), scale_count(MIN_LEN, fps)
+  k = np.ones(2 * scale_count(SMOOTH, fps) + 1)
+  smooth = np.stack([np.convolve(s, k, "same") > 0 for s in seen])
+  min_cams, min_rally_cams = rally_thresholds(len(seen))
+  active = smooth.sum(0) >= min_cams
+  merged = []
+  for s, e in segments(active):
+    if merged and s - merged[-1][1] < max_gap:
+      merged[-1][1] = e
+    else:
+      merged.append([s, e])
+  return [(s, e) for s, e in merged if e - s >= min_len
+          and (seen[:, s:e].mean(1) >= 0.10).sum() >= min_rally_cams]
+
 
 def segments(active):
   idx = np.flatnonzero(np.diff(np.r_[0, active.astype(int), 0]))
@@ -102,38 +126,26 @@ def main():
   det["static"] = False
   for c in cams:
     m = det.camera_id == c
-    det.loc[m, "static"] = static_mask(det[m])
+    det.loc[m, "static"] = static_mask(det[m], fps)
   mov = det[~det.static]
   mov.drop(columns="static").to_csv(sim / "moving.csv", index=False)
 
   st = det[det.static].assign(gx=lambda x: (x.cx // 40).astype(int), gy=lambda x: (x.cy // 40).astype(int))
   spots = (st.groupby(["camera_id", "gx", "gy"])
              .agg(cx=("cx", "median"), cy=("cy", "median"), frames=("frame", "nunique"))
-             .reset_index().query("frames >= 30").sort_values(["camera_id", "frames"], ascending=[True, False]))
+             .reset_index().query(f"frames >= {scale_count(30, fps)}").sort_values(["camera_id", "frames"], ascending=[True, False]))
   spots[["camera_id", "cx", "cy", "frames"]].to_csv(sim / "static_spots.csv", index=False)
 
   # per-camera "moving ball seen" per frame, smoothed
   seen = np.zeros((len(cams), n_frames), bool)
   for i, c in enumerate(cams):
-    ff = [f for f in fast_frames(mov[mov.camera_id == c]) if f < n_frames]
+    ff = [f for f in fast_frames(mov[mov.camera_id == c], fps) if f < n_frames]
     seen[i, ff] = True
-  k = np.ones(2 * SMOOTH + 1)
-  smooth = np.stack([np.convolve(s, k, "same") > 0 for s in seen])
-  min_cams, min_rally_cams = rally_thresholds(len(cams))
   if len(cams) < MIN_RALLY_CAMS:
+    min_cams, min_rally_cams = rally_thresholds(len(cams))
     print(f"warning: only {len(cams)} camera(s) in detections.csv; rally thresholds lowered to "
           f"{min_cams} per frame / {min_rally_cams} per rally (unvalidated)")
-  active = smooth.sum(0) >= min_cams
-
-  segs = segments(active)
-  merged = []
-  for s, e in segs:
-    if merged and s - merged[-1][1] < MAX_GAP:
-      merged[-1][1] = e
-    else:
-      merged.append([s, e])
-  rallies = [(s, e) for s, e in merged if e - s >= MIN_LEN
-             and (seen[:, s:e].mean(1) >= 0.10).sum() >= min_rally_cams]
+  rallies = find_rallies(seen, fps)
 
   write_rallies(rallies, [(cams, seen[:, s:e].mean(1)) for s, e in rallies], sim / "rallies.csv", fps)
 
