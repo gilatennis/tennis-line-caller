@@ -105,3 +105,36 @@ events, so missed bounces are invisible: the figures are precision and call accu
 
 Labels grade the pipeline; don't tune on a take you will quote. 10-58-29 and 11-05-57 were used
 for tuning; 11-18-43 is the only untuned take.
+
+## 6. Replay mode: calls as the video plays
+
+`replay_take.py` reads a take frame by frame, as if live, and prints each call a fixed
+delay after its bounce. It never uses a frame later than the current one.
+
+```bash
+$PY processing/tools/replay_take.py 2026-09-15/11-05-57               # saved detections
+$PY processing/tools/replay_take.py 2026-09-15/11-05-57 --source detect --seconds 70
+$PY processing/tools/compare_calls.py 2026-09-15/11-05-57             # replay vs offline
+$PY eval/run_eval.py --takes 11-05-57 --calls analysis/replay/calls.csv
+```
+
+- **Sources:** `--source cache` (default) streams `analysis/detections.csv` and runs about
+  5–15× real time. `--source detect` runs the ball detector on the six videos and runs
+  about 0.33× real time on the GPU box, which is what the speed benchmark is for.
+- **Output:** one line per call, e.g. `0:54.2  near  IN   -2.66 m  cams 0 1 2  (+1.00 s)`,
+  where the last figure is the delay from bounce to call. It writes
+  `analysis/replay/calls.csv` (offline columns plus `emit_frame`, `delay_s`) and
+  `analysis/replay/summary.json`.
+- **How it works:** the offline stages run causally. The parked-ball filter, fast-ball
+  test and rally tracker (`stream_motion.py`, `stream_rallies.py`) give exactly the
+  offline result, just later. Tracks come from the same `TrackLinker` the offline path
+  uses. A bounce is final once its track has the 6 points after it that the fit uses.
+  When a rally closes, offline linking re-runs on exactly that rally
+  (`processing/replay.py`).
+- **Differences from offline:**
+  - events are numbered in announcement order;
+  - `rally_start` marks the first event announced in a rally;
+  - a rally's first event waits until the rally is confirmed (≥ 1.5 s of play).
+- **Delay:** about 1.1 s median for a mid-rally bounce. Most of that is the ±0.5 s window
+  the parked-ball filter needs.
+

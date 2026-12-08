@@ -333,3 +333,25 @@ class MainTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CallsOptionTest(unittest.TestCase):
+    def test_run_eval_calls_option(self):
+        """--calls scores another file under the take (replay output) instead of analysis/calls.csv."""
+        import eval_labels as el
+        with tempfile.TemporaryDirectory() as d:
+            ad = os.path.join(d, "recordings", "s", "t1", "analysis")
+            os.makedirs(os.path.join(ad, "replay"))
+            calls([(10.0, "near", "OUT")]).to_csv(os.path.join(ad, "calls.csv"), index=False)
+            calls([(10.0, "near", "IN")]).to_csv(os.path.join(ad, "replay", "calls.csv"), index=False)
+            lp = os.path.join(d, "labels.json")
+            l = lab(10.0, "IN")
+            l["take"] = "t1"
+            el.save_labels(lp, [l])
+            out = os.path.join(d, "report.md")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                re_.main(["--root", d, "--labels", lp, "--session", "s", "--takes", "t1",
+                          "--calls", "analysis/replay/calls.csv", "--out", out])
+            txt = open(out).read()
+        self.assertIn("1/1", txt)
+        self.assertIn("analysis/replay/calls.csv", txt)

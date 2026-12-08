@@ -29,6 +29,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Court calibration (2D: homography + lens terms, 09-15) | ✅ all 6 cams < 2.4 px RMS (`calibration/2026-09-15/`) | Ground plane only; no K/R/t for 3D |
 | Triangulation / 3D tracking | ❌ | Goals 1 + 2 |
 | Bounce detection, in/out decision | ✅ 2D pipeline on 09-15, one command (`process_take.py`): per-camera bounces → court → IN/OUT, with `suspect_hit` / `air_ball` rejection | Untuned test take 11-18-43: 96% of announced bounces real, 95–99% correct calls. Only 7 close calls (< 30 cm) labelled; single-camera events weakest (84%) |
+| Replay mode (causal calls, as if live) | ✅ `replay_take.py`: matches offline on 803/803 events, ~1.1 s delay | Detector 0.33× real time; delay above the 1 s target |
 | Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
 
 
@@ -80,23 +81,20 @@ plays) working on 2026-09-15, so a 60 fps session can be dropped in and run the 
 day. Offline batch processing already works (`process_take.py`: detect → rallies →
 calls → demo video, 95–99% on the labelled takes).
 
-1. **Results view (≈ 1 day).** A read-only page per take: list of announced calls
-   (time, IN/OUT, distance to line, cameras), each opening a short clip from the best
-   camera with the court overlay and bounce marker, plus the court map. Rejected events
-   hidden by default. Reuses `review_calls.py` (frame extraction, Tailscale server) and
-   `render_demo.py`. *Done when* every call of 11-18-43 can be played from a phone.
-2. **Replay mode: calls as the video plays (≈ 3–5 days).** A causal pipeline that reads
-   the six videos frame by frame and emits each call shortly after its bounce, never
-   looking ahead further than a fixed window:
-   - per-frame detection on all cameras (reuses the offline detector);
-   - rolling static-spot filter instead of the whole-take one in `clean_rallies.py`;
-   - incremental per-camera tracks and bounces in `bounce_2d.py`, emitted once the
-     post-bounce fit window (0.2 s) has passed;
-   - `line_judge` per event once the grouping window has closed on every camera.
-   It may run slower than real time. *Done when*, on the three labelled takes, replay
-   reproduces the offline `calls.csv` (≥ 98% same events and calls, score within 1
-   point) and reports the delay from bounce to call (target ≤ 1 s of video time).
-   Later wired into `main.py --simulate`, then the live stream.
+1. ~~Results view~~: deferred by the user on 2026-12-08, not needed for end to end.
+2. ✅ **Replay mode: calls as the video plays** (done 2026-12-09,
+   `processing/tools/replay_take.py`, guide in `line-calling.md` §6). Reads the take frame
+   by frame and announces each call after a fixed delay, with no look-ahead. On the three
+   labelled takes:
+   - 803 of 803 offline events reproduced, with the same IN/OUT on all of them;
+   - 2 extra events (0.2%) and 2 rejection differences;
+   - scores identical to offline (precision 95%, call accuracy 99%).
+
+   Delay from bounce to call: median 1.1 s, p95 1.3 s mid-rally (target ≤ 1 s); rally
+   start events median 1.9 s, while they wait for confirmation. The ±0.5 s parked-ball
+   window is most of the delay, a tuning question for the 60 fps session. The live
+   detector source runs at 0.33× real time. Next: `main.py --simulate`, then the live
+   stream.
 3. **Speed benchmark (≈ 1–2 days, Phase 6 prep).** On the 30 fps videos, time the CPU
    motion pre-filter plus ball-centred crops batched across cameras, against the 60 fps
    budget (16.7 ms per six-camera frame set). Report detections kept vs full-frame

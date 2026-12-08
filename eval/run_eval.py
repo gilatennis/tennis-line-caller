@@ -207,8 +207,14 @@ def _merge(scores):
     return tot
 
 
-def report(session, per_take):
-    lines = [f"# Eval report: {session}", "",
+DEFAULT_CALLS = os.path.join("analysis", "calls.csv")
+
+
+def report(session, per_take, calls_rel=DEFAULT_CALLS):
+    lines = [f"# Eval report: {session}", ""]
+    if os.path.normpath(calls_rel) != os.path.normpath(DEFAULT_CALLS):
+        lines += [f"Scored file: `{calls_rel}` under each take (not the offline calls.csv).", ""]
+    lines += [
              f"Roadmap target: {TARGET:.0%} call accuracy.", "",
              "Labels come only from system-detected events, so missed bounces are not counted. "
              "These figures are detection precision and call accuracy only, not recall.", "",
@@ -241,6 +247,8 @@ def main(argv=None):
     ap.add_argument("--session", default="2026-09-15")
     ap.add_argument("--takes", nargs="*")
     ap.add_argument("--out")
+    ap.add_argument("--calls", default=DEFAULT_CALLS,
+                    help="calls file to score, relative to each take (e.g. analysis/replay/calls.csv)")
     ap.add_argument("--root", default=ROOT, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
 
@@ -255,7 +263,7 @@ def main(argv=None):
         takes = sorted(found)
     per_take = {}
     for take in takes:
-        path = os.path.join(sdir, take, "analysis", "calls.csv")
+        path = os.path.join(sdir, take, a.calls)
         tl = [l for l in labels if l["take"] == take]
         if not os.path.exists(path):
             per_take[take] = {"skipped": "calls.csv missing, take skipped", "n_labels": len(tl)}
@@ -267,7 +275,7 @@ def main(argv=None):
             continue
         # labels match within 2 frames at 30 fps: the same time window at the take's fps
         per_take[take] = score(df, tl, tol=scale_window(2.0, take_fps(os.path.join(sdir, take))))
-    txt = report(a.session, per_take)
+    txt = report(a.session, per_take, a.calls)
     print(txt)
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
