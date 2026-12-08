@@ -1,5 +1,9 @@
 # CPU Ball-Candidate Pre-Filter — Integration Plan
 
+> **Note (2026-12-08):** numbers below assume 90 fps. The system now streams **60 fps**
+> (tick 16.7 ms; 6 cams × 60 fps = 360 detector runs/s, 7.2× over the measured ~50/s).
+> See `docs/roadmap.md` ("Frame rate"). Deferred to Phase 6.
+
 > **REQUIRED** for line-calling. Complements `docs/async-detector-refactor.md`.
 > Async alone gives ~8.3 Hz/cam round-robin (~120ms camera handoff lag).
 > Async + pre-filter gives ~50 Hz on ball-cam (~12ms handoff). 120ms at
@@ -243,7 +247,7 @@ Requires:
 
 ## Kalman Filter Tracking
 
-Done — see `docs/kalman-tracker-plan.md` for the full implementation.
+Done — see `processing/ball_tracker.py` (the plan doc was removed in 6c39a95).
 
 Pre-filter and Kalman tracker are complementary: pre-filter gates YOLO, tracker smooths detections and fills gaps between ticks.
 
