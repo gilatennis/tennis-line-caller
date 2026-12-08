@@ -20,6 +20,12 @@ def _flags(row):
     return set(f.split()) if isinstance(f, str) else set()
 
 
+def _rejected(row):
+    """Reason the pipeline dropped this event ("" if kept). calls.csv without the column keeps all."""
+    v = row.get("rejected", "")
+    return v.strip() if isinstance(v, str) else ""
+
+
 def match(calls_df, labels, tol=2.0):
     """Greedy nearest-first one-to-one match within the same half.
 
@@ -89,11 +95,14 @@ def score(calls_df, labels, tol=2.0):
     pairs = match(calls_df, labels, tol)
     matched = [(calls_df.iloc[i], l) for i, l in pairs if i is not None and l is not None]
     n_unsure = sum(l["label"] == "UNSURE" for _, l in matched)
-    scored = [(r, l) for r, l in matched if l["label"] != "UNSURE"]
+    all_scored = [(r, l) for r, l in matched if l["label"] != "UNSURE"]
+    scored = [(r, l) for r, l in all_scored if not _rejected(r)]  # what the pipeline announces
+    dropped = [(r, l) for r, l in all_scored if _rejected(r)]
+    real = ("IN", "OUT")
 
     confusion = {}
-    for r, l in scored:
-        row = confusion.setdefault(r["call"], {})
+    for r, l in all_scored:
+        row = confusion.setdefault("REJECTED" if _rejected(r) else r["call"], {})
         row[l["label"]] = row.get(l["label"], 0) + 1
 
     def acc(sel):
@@ -118,6 +127,10 @@ def score(calls_df, labels, tol=2.0):
         "n_matched": len(matched),
         "n_unmatched_labels": sum(i is None for i, _ in pairs),
         "n_unsure": n_unsure,
+        "n_rejected": sum(bool(_rejected(r)) for _, r in calls_df.iterrows()),
+        "rejected_real": _precision_acc([(r["call"], l["label"]) for r, l in dropped])["precision"],
+        "kept_real": (sum(l["label"] in real for _, l in scored),
+                      sum(l["label"] in real for _, l in all_scored)),
         **_provenance(matched),
         "precision": _precision_acc([(r["call"], l["label"]) for r, l in scored])["precision"],
         "acc_all": acc(lambda l: True),
@@ -140,6 +153,9 @@ def _take_lines(s):
     if s["n_mode_mismatch"]:
         lines.append(f"- WARNING: {s['n_mode_mismatch']} labels were made under a different mode than "
                      "these calls (re-run call_lines with the right mode, or relabel)")
+    if 0 < s["n_matched"] < 0.9 * s["n_calls"]:
+        lines.append(f"- WARNING: only {s['n_matched']} of {s['n_calls']} calls labelled; "
+                     "the figures cover the labelled subset, which may not be representative")
     lines += [
         f"- calls: {s['n_calls']}, labels: {s['n_labelled']}, matched: {s['n_matched']}, "
         f"unmatched labels: {s['n_unmatched_labels']}, unsure (excluded): {s['n_unsure']}",
@@ -147,11 +163,14 @@ def _take_lines(s):
         f"- labels made with call visible: {s['n_visible']}",
         f"- provenance unknown: {s['n_unknown']}",
         f"- detection precision: {_kn(s['precision'])}",
+        f"- rejected by the pipeline: {s['n_rejected']} "
+        f"(real bounces among them: {_kn(s['rejected_real'])})",
+        f"- real bounces kept: {_kn(s['kept_real'])}",
         f"- call accuracy, all: {_kn(s['acc_all'])}; close: {_kn(s['acc_close'])}; "
         f"clear: {_kn(s['acc_clear'])}",
     ]
     lines += ["", "| system call \\ label | IN | OUT | NOT_BOUNCE |", "|---|---|---|---|"]
-    for c in ("IN", "OUT"):
+    for c in ("IN", "OUT") + (("REJECTED",) if s["n_rejected"] else ()):
         row = s["confusion"].get(c, {})
         lines.append(f"| {c} | " + " | ".join(str(row.get(x, 0)) for x in
                                               ("IN", "OUT", "NOT_BOUNCE")) + " |")
@@ -163,17 +182,18 @@ def _take_lines(s):
 
 def _merge(scores):
     tot = {k: 0 for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels",
-                          "n_unsure") + PROV}
-    for k in ("precision", "acc_all", "acc_close", "acc_clear"):
+                          "n_unsure", "n_rejected") + PROV}
+    for k in ("precision", "acc_all", "acc_close", "acc_clear", "rejected_real", "kept_real"):
         tot[k] = (0, 0)
     tot["confusion"] = {}
     tot["by_flag"] = {}
     tot["mode"] = ", ".join(sorted({s["mode"] for s in scores}))
     tot["n_mode_mismatch"] = sum(s["n_mode_mismatch"] for s in scores)
     for s in scores:
-        for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels", "n_unsure") + PROV:
+        for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels", "n_unsure",
+                  "n_rejected") + PROV:
             tot[k] += s[k]
-        for k in ("precision", "acc_all", "acc_close", "acc_clear"):
+        for k in ("precision", "acc_all", "acc_close", "acc_clear", "rejected_real", "kept_real"):
             tot[k] = (tot[k][0] + s[k][0], tot[k][1] + s[k][1])
         for c, row in s["confusion"].items():
             d = tot["confusion"].setdefault(c, {})
@@ -190,7 +210,9 @@ def report(session, per_take):
     lines = [f"# Eval report: {session}", "",
              f"Roadmap target: {TARGET:.0%} call accuracy.", "",
              "Labels come only from system-detected events, so missed bounces are not counted. "
-             "These figures are detection precision and call accuracy only, not recall.", ""]
+             "These figures are detection precision and call accuracy only, not recall.", "",
+             "Precision and accuracy count only the events the pipeline keeps; events in calls.csv's "
+             "rejected column are not announced and appear in the REJECTED row.", ""]
     present, skipped_labels = [], 0
     for take, s in per_take.items():
         lines += [f"## {take}", ""]

@@ -99,6 +99,34 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(s["by_flag"]["multi_camera"]["acc"], (1, 1))
         self.assertEqual(s["by_flag"]["multi_camera"]["precision"], (1, 1))
 
+    def test_rejected_excluded_and_counted(self):
+        df = calls([(10.0, "near", "OUT"), (50.0, "near", "OUT"), (90.0, "near", "IN")])
+        df["rejected"] = ["suspect_hit", "suspect_hit", float("nan")]
+        s = re_.score(df, [lab(10.0, "NOT_BOUNCE"), lab(50.0, "IN"), lab(90.0, "IN")])
+        self.assertEqual(s["precision"], (1, 1))
+        self.assertEqual(s["acc_all"], (1, 1))
+        self.assertEqual(s["n_rejected"], 2)
+        self.assertEqual(s["rejected_real"], (1, 2))   # 1 of 2 scored rejected events was real
+        self.assertEqual(s["kept_real"], (1, 2))       # 1 of 2 real bounces survived
+        self.assertEqual(s["confusion"]["REJECTED"], {"NOT_BOUNCE": 1, "IN": 1})
+        self.assertNotIn("OUT", s["confusion"])
+        self.assertEqual(s["by_flag"]["not_suspect"]["precision"], (1, 1))
+        txt = re_.report("s", {"a": s})
+        self.assertIn("| REJECTED | 1 | 0 | 1 |", txt)
+        self.assertIn("rejected by the pipeline: 2 (real bounces among them: 1/2 (50%))", txt)
+        self.assertIn("real bounces kept: 1/2 (50%)", txt)
+
+    def test_legacy_calls_nothing_rejected(self):
+        s = re_.score(calls([(10.0, "near", "IN")]), [lab(10.0, "IN")])
+        self.assertEqual((s["n_rejected"], s["kept_real"]), (0, (1, 1)))
+
+    def test_partial_labelling_warned(self):
+        df = calls([(10.0, "near", "IN"), (50.0, "near", "IN")])
+        txt = re_.report("s", {"a": re_.score(df, [lab(10.0, "IN")])})
+        self.assertIn("WARNING: only 1 of 2 calls labelled", txt)
+        none = re_.report("s", {"a": re_.score(df, [])})
+        self.assertNotIn("WARNING: only", none)
+
     def test_empty_labels(self):
         s = re_.score(calls([(10.0, "near", "IN")]), [])
         self.assertEqual(s["acc_all"], (0, 0))
@@ -169,7 +197,7 @@ class ModeTest(unittest.TestCase):
         txt = re_.report("s", {"a": s})
         self.assertIn("- mode: doubles", txt)
         self.assertIn("WARNING: 2 labels were made under a different mode", txt)
-        self.assertNotIn("WARNING", re_.report("s", {"a": re_.score(df, labs[1:2])}))
+        self.assertNotIn("different mode", re_.report("s", {"a": re_.score(df, labs[1:2])}))
 
     def test_total_lists_modes(self):
         a = re_.score(calls([(10.0, "near", "IN")]), [])

@@ -184,13 +184,22 @@ class ReviewError(Exception):
   pass
 
 
-def make_server(take_dir, calib_dir, labels_path, port, blind):
+def filter_flag(calls_df, flag):
+  """Keep only the events whose space-separated flags include flag (all events when flag is None)."""
+  if not flag:
+    return calls_df
+  has = calls_df["flags"].fillna("").astype(str).str.split().apply(lambda fs: flag in fs)
+  return calls_df[has].reset_index(drop=True)
+
+
+def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="127.0.0.1"):
   take_dir = Path(take_dir)
   session, take = take_dir.parent.name, take_dir.name
   cache = (take_dir / "analysis" / "review_cache").resolve()
   calls = pd.read_csv(take_dir / "analysis" / "calls.csv")
   calls["cams"] = calls["cams"].astype("object")
   mode = calls_mode(calls, take_dir)
+  calls = filter_flag(calls, only)
   cals = {}
   for c in range(6):
     p = Path(calib_dir) / f"cam{c}.json"
@@ -284,7 +293,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind):
       except Exception as e:
         self.send_json({"error": str(e)}, 500)
 
-  return ThreadingHTTPServer(("127.0.0.1", port), H)
+  return ThreadingHTTPServer((host, port), H)
 
 
 PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Review calls</title>
@@ -356,6 +365,9 @@ def main():
   ap.add_argument("--extract-only", action="store_true")
   ap.add_argument("--calib", help="calibration folder (default calibration/<date>)")
   ap.add_argument("--labels", default=eval_labels.DEFAULT_PATH)
+  ap.add_argument("--only", metavar="FLAG", help="review only events with this flag, e.g. single_camera")
+  ap.add_argument("--host", default="127.0.0.1",
+                  help="address to listen on, e.g. this machine's Tailscale IP (default 127.0.0.1)")
   a = ap.parse_args()
   take_dir = ROOT / "recordings" / a.take
   calib = Path(a.calib) if a.calib else ROOT / "calibration" / take_dir.parent.name
@@ -364,8 +376,10 @@ def main():
     cals = {c: load_calibration(calib / f"cam{c}.json") for c in range(6) if (calib / f"cam{c}.json").exists()}
     extract(take_dir, calls, cals, take_dir / "analysis" / "review_cache", verbose=True)
     return
-  srv = make_server(take_dir, calib, a.labels, a.port, blind=not a.show_call)
-  print(f"open http://localhost:{srv.server_address[1]}/ (blind={not a.show_call})", flush=True)
+  srv = make_server(take_dir, calib, a.labels, a.port, blind=not a.show_call, only=a.only, host=a.host)
+  host = "localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host
+  only = f", only={a.only}: {len(filter_flag(pd.read_csv(take_dir / 'analysis' / 'calls.csv'), a.only))} events" if a.only else ""
+  print(f"open http://{host}:{srv.server_address[1]}/ (blind={not a.show_call}{only})", flush=True)
   srv.serve_forever()
 
 

@@ -212,6 +212,37 @@ class DoublesServerTest(unittest.TestCase):
                 srv.server_close()
 
 
+class OnlyFlagServerTest(unittest.TestCase):
+    def test_only_flag_filters_events_and_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            take = root / "rec" / "2026-01-01" / "10-00-00"
+            (take / "analysis").mkdir(parents=True)
+            df = calls_df()
+            df.loc[1, "flags"] = "rally_start single_camera"
+            df.to_csv(take / "analysis" / "calls.csv", index=False)
+            (root / "calib").mkdir()
+            labels = root / "bounces.json"
+            srv = rc.make_server(take, root / "calib", labels, 0, blind=True,
+                                 only="single_camera", host="127.0.0.1")
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+                _, ev = req(base + "/events")
+                self.assertEqual([e["event"] for e in ev], [2])
+                self.assertEqual(req(base + "/label", {"event": 1, "label": "IN"})[0], 400)
+                self.assertEqual(req(base + "/label", {"event": 2, "label": "OUT"})[0], 200)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_only_matches_whole_flag(self):
+        df = calls_df()
+        df.loc[0, "flags"] = "not_single_camera_x"
+        self.assertEqual(list(rc.filter_flag(df, "single_camera")["event"]), [2])
+        self.assertEqual(list(rc.filter_flag(df, None)["event"]), [1, 2])
+
+
 class PageTest(unittest.TestCase):
     def test_js_guards(self):
         for snippet in ("const idx=i", "E[idx]=j", "if(i===idx)draw()", "ev.ctrlKey||ev.metaKey||ev.altKey||ev.repeat",

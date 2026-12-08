@@ -30,7 +30,8 @@ import match_settings  # noqa: E402
 
 CAMERAS = range(6)
 BASE_COLS = ["event", "rally", "t", "half", "cams", "x", "z", "spread",
-             "agree_min_spread", "agree_offset", "signed_distance", "call", "flags", "mode"]
+             "agree_min_spread", "agree_offset", "signed_distance", "call", "flags", "mode", "rejected",
+             "ground_gap", "ground_n", "ground_air"]
 
 
 def _rows(calls):
@@ -40,7 +41,9 @@ def _rows(calls):
              "cams": " ".join(map(str, c.cams)), "x": c.x, "z": c.z,
              "spread": c.spread, "agree_min_spread": c.agree_min_spread,
              "agree_offset": c.agree_offset, "signed_distance": c.signed_distance,
-             "call": c.call, "flags": " ".join(c.flags), "mode": c.mode}
+             "call": c.call, "flags": " ".join(c.flags), "mode": c.mode,
+             "rejected": c.rejected, "ground_gap": c.ground_gap, "ground_n": c.ground_n,
+             "ground_air": c.ground_air}
         for n in CAMERAS:
             xz = c.per_cam_xz.get(n)
             r[f"x_cam{n}"] = xz[0] if xz else np.nan
@@ -78,7 +81,7 @@ def draw_map(calls, path, summary):
         for x, z in c.per_cam_xz.values():
             ax.plot([c.x, x], [c.z, z], color="lightgrey", lw=0.8, zorder=1)
     for c in calls:
-        suspect = "suspect_hit" in c.flags
+        suspect = bool(c.rejected)
         col = "green" if c.call == "IN" else "red"
         ax.scatter([c.x], [c.z], s=25, zorder=2,
                    marker="s" if "single_camera" in c.flags else "o",
@@ -86,7 +89,7 @@ def draw_map(calls, path, summary):
     handles = [
         Line2D([], [], marker="o", ls="", color="green", label="IN (multi-camera)"),
         Line2D([], [], marker="o", ls="", color="red", label="OUT (multi-camera)"),
-        Line2D([], [], marker="o", ls="", mfc="none", color="dimgray", label="suspect hit (hollow)"),
+        Line2D([], [], marker="o", ls="", mfc="none", color="dimgray", label="rejected (hollow)"),
         Line2D([], [], marker="s", ls="", color="dimgray", label="single camera, no cross-check"),
         Line2D([], [], color="lightgrey", lw=1.5, label="grey spokes = per-camera positions"),
     ]
@@ -100,7 +103,7 @@ def draw_map(calls, path, summary):
     ax.set_xlabel("X (m)")
     ax.set_ylabel("Z (m)")
     ax.set_title(f"{summary['mode']}  events={summary['n_events']} IN={summary['n_in']} "
-                 f"OUT={summary['n_out']} suspect={summary['n_suspect_hit']}\n"
+                 f"OUT={summary['n_out']} rejected={summary['n_rejected']}\n"
                  f"median spread near={_fmt(summary['median_spread_near'])} "
                  f"far={_fmt(summary['median_spread_far'])}")
     fig.savefig(path, dpi=100, bbox_inches="tight")
@@ -126,7 +129,7 @@ def run(take_dir, calib_dir, mode=None):
     calls = judge(bounces, mov, rallies, cals, mode)
     _rows(calls).to_csv(ana / "calls.csv", index=False)
 
-    real = [c for c in calls if "suspect_hit" not in c.flags]
+    real = [c for c in calls if not c.rejected]
     n = len(calls)
     medians = half_spread_medians(calls)
     summary = {
@@ -134,7 +137,8 @@ def run(take_dir, calib_dir, mode=None):
         "n_events": n,
         "n_in": sum(c.call == "IN" for c in real),
         "n_out": sum(c.call == "OUT" for c in real),
-        "n_suspect_hit": n - len(real),
+        "n_suspect_hit": sum("suspect_hit" in c.flags for c in calls),
+        "n_rejected": n - len(real),
         "share_single_camera": (sum("single_camera" in c.flags for c in calls) / n
                                 if n else 0.0),
         "median_spread_near": medians["near"],

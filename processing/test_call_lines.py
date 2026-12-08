@@ -46,9 +46,9 @@ class TestCallLines(unittest.TestCase):
     def test_run_writes_outputs_with_columns(self):
         s = call_lines.run(self.take, self.calib)
         df = pd.read_csv(self.take / "analysis/calls.csv")
-        self.assertEqual(list(df.columns[:14]), [
+        self.assertEqual(list(df.columns[:18]), [
             "event", "rally", "t", "half", "cams", "x", "z", "spread",
-            "agree_min_spread", "agree_offset", "signed_distance", "call", "flags", "mode"])
+            "agree_min_spread", "agree_offset", "signed_distance", "call", "flags", "mode", "rejected", "ground_gap", "ground_n", "ground_air"])
         self.assertEqual(set(df["mode"]), {"singles"})
         self.assertEqual(s["mode"], "singles")
         self.assertIn("x_cam0", df.columns)

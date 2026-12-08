@@ -136,6 +136,12 @@ class TestLineJudge(unittest.TestCase):
         self.assertEqual(len(c), 1)
         self.assertEqual(c[0].call, "OUT")
         self.assertIn("suspect_hit", c[0].flags)
+        self.assertEqual(c[0].rejected, "suspect_hit")
+
+    def test_ordinary_event_not_rejected(self):
+        c = line_judge.judge([BX(0, 10, 2.0, 5.0), BX(1, 10, 2.0, 5.0)], MOV_EMPTY, RAL,
+                             cals_for(0, 1))
+        self.assertEqual(c[0].rejected, "")
 
     def test_skip_uncalibrated_and_numbering_and_rally(self):
         bs = [BX(3, 5, 0, 5), BX(0, 20, 0, 5), BX(0, 600, 0, 5)]
@@ -192,6 +198,89 @@ class TestLineJudge(unittest.TestCase):
                               (1, (2.0, 5.0)), (2, (2.0, 5.0))]})
         s, _ = line_judge.agreement(mov, [0, 1, 2], cals_for(0, 1, 2), 50.0)
         self.assertAlmostEqual(s, 0.0, places=3)
+
+    def _single(self, mov, **kw):
+        # one camera (0) sees a bounce at (0, 5); cams 1, 2 are calibrated but saw no bounce
+        return line_judge.judge([BX(0, 50, 0.0, 5.0)], mov, RAL, cals_for(0, 1, 2), **kw)[0]
+
+    def test_ground_check_other_camera_agrees(self):
+        mov = self._mov({50: [(0, (0.0, 5.0)), (1, (0.1, 5.0))]})
+        c = self._single(mov)
+        self.assertIn("single_camera", c.flags)
+        self.assertAlmostEqual(c.ground_gap, 0.1, places=3)
+        self.assertEqual(c.ground_n, 1)
+        self.assertEqual(c.rejected, "")
+
+    def test_ground_check_best_other_camera_and_same_frame_only(self):
+        # cam1 is 3 m off; cam2 agrees, but only in a frame where cam0 has no detection
+        mov = self._mov({50: [(0, (0.0, 5.0)), (1, (3.0, 5.0))],
+                         51: [(2, (0.0, 5.0))]})
+        c = self._single(mov)
+        self.assertAlmostEqual(c.ground_gap, 3.0, places=3)
+        self.assertEqual(c.ground_n, 1)
+
+    def test_ground_check_ignores_other_half(self):
+        mov = self._mov({50: [(0, (0.0, 5.0)), (3, (0.0, 5.0))]})
+        c = line_judge.judge([BX(0, 50, 0.0, 5.0)], mov, RAL, cals_for(0, 3))[0]
+        self.assertTrue(math.isnan(c.ground_gap))
+        self.assertEqual(c.ground_n, 0)
+
+    def test_ground_check_nobody_else_saw_it(self):
+        c = self._single(self._mov({50: [(0, (0.0, 5.0))]}), ground_gap_max=1.0)
+        self.assertTrue(math.isnan(c.ground_gap))
+        self.assertEqual(c.ground_n, 0)
+        self.assertEqual(c.rejected, "")  # cannot tell: keep
+
+    def test_ground_check_rejects_air_ball_only_when_enabled(self):
+        mov = self._mov({50: [(0, (0.0, 5.0)), (1, (3.0, 5.0))]})
+        self.assertEqual(self._single(mov).rejected, "")
+        self.assertEqual(self._single(mov, ground_gap_max=1.0).rejected, "air_ball")
+        self.assertEqual(self._single(mov, ground_gap_max=4.0).rejected, "")
+
+    def test_ground_check_skipped_for_multi_camera(self):
+        mov = self._mov({50: [(0, (0.0, 5.0)), (1, (0.0, 5.0)), (2, (3.0, 5.0))]})
+        c = line_judge.judge([BX(0, 50, 0.0, 5.0), BX(1, 50, 0.0, 5.0)], mov, RAL,
+                             cals_for(0, 1, 2), ground_gap_max=1.0)[0]
+        self.assertTrue(math.isnan(c.ground_gap))
+        self.assertEqual(c.rejected, "")
+
+    # cam 1 with a horizon: court z -> image w = 0.05 z + 1, so points past the horizon are NaN
+    H_PERSP = np.array([[50.0, 0, 640.0], [0, 50.0, 360.0], [0, 0.05, 1.0]])
+    SKY = (640.0, 1100.0)  # beyond cam 1's horizon (checked in _sky_cals)
+
+    def _sky_cals(self):
+        cals = cals_for(0, 1, 2)
+        cals[1] = CameraCalibration(1, (1280, 720), self.H_PERSP, 0.0, 0.0, (640, 360), 0.5,
+                                    [], ["k1"], [], [])
+        from calibration import image_to_court
+        self.assertTrue(np.isnan(image_to_court(cals[1], np.array([self.SKY]))[0, 0]))
+        self.assertFalse(np.isnan(image_to_court(cals[1], np.array([px(0.0, 5.0)]))[0, 0]))
+        return cals
+
+    def _sky_mov(self, rows):
+        return pd.DataFrame([(cam, f, "det", u, v, 1.0, -1) for cam, f, (u, v) in rows],
+                            columns=MOV_EMPTY.columns)
+
+    def _sky_judge(self, rows, **kw):
+        return line_judge.judge([BX(0, 50, 0.0, 5.0)], self._sky_mov(rows), RAL,
+                                self._sky_cals(), **kw)[0]
+
+    def test_air_vote_when_other_camera_sees_ball_above_horizon(self):
+        c = self._sky_judge([(0, 50, px(0.0, 5.0)), (1, 50, self.SKY), (1, 51, self.SKY)])
+        self.assertEqual(c.ground_air, 1)
+        self.assertEqual(c.rejected, "air_ball")
+
+    def test_air_vote_disabled(self):
+        c = self._sky_judge([(1, 50, self.SKY)], air_votes_min=None)
+        self.assertEqual(c.ground_air, 1)
+        self.assertEqual(c.rejected, "")
+
+    def test_air_vote_window_and_mixed(self):
+        # above the horizon only 2 frames away: outside the +-1 window
+        self.assertEqual(self._sky_judge([(1, 52, self.SKY)]).ground_air, 0)
+        # one detection on the ground in the window: the camera does not vote air
+        c = self._sky_judge([(1, 50, self.SKY), (1, 51, px(0.0, 5.0))])
+        self.assertEqual((c.ground_air, c.rejected), (0, ""))
 
     def test_event_time_is_median_of_contributing_cameras(self):
         cals = cals_for(0, 1)  # cam 2 uncalibrated -> does not contribute
