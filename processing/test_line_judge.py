@@ -302,3 +302,28 @@ class TestLineJudge(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestJudgeEvent(unittest.TestCase):
+    def test_judge_event_matches_judge(self):
+        bounces = [BX(0, 100.0, 1.0, 5.0), BX(1, 101.0, 1.1, 5.1),
+                   BX(3, 300.0, 9.0, -8.0),
+                   BX(0, 1200.0, 2.0, 11.0)]
+        cals = cals_for(0, 1, 3)
+        ral = rallies((0, 1000), (1100, 1500))
+        expected = line_judge.judge(bounces, MOV_EMPTY, ral, cals)
+        entries = line_judge.event_entries(bounces, cals, 4.0)
+        self.assertEqual(len(entries), len(expected))
+        seen = set()
+        for n, (t, g, x, z, spread, per) in enumerate(entries, 1):
+            rally = next((int(r.rally) for r in ral.itertuples() if r.start <= t < r.end), -1)
+            got = line_judge.judge_event(n, t, g, x, z, spread, per, MOV_EMPTY, rally,
+                                         rally not in seen, cals, "singles")
+            seen.add(rally)
+            want = expected[n - 1]
+            for k, v in vars(want).items():
+                gv = getattr(got, k)
+                if isinstance(v, float) and math.isnan(v):
+                    self.assertTrue(math.isnan(gv), k)
+                else:
+                    self.assertEqual(gv, v, k)

@@ -174,12 +174,8 @@ def air_votes(mov, cam, cals, t, window=AIR_WINDOW):
     return votes
 
 
-def judge(bounces, mov, rallies, cals, mode="singles", ground_gap_max=GROUND_GAP_MAX,
-          air_votes_min=AIR_VOTES_MIN, fps=30.0):
-    """Frame windows below are tuned at 30 fps; timebase converts them to `fps`."""
-    court.half_width(mode)  # validate mode up front
-    w_group, w_agree = scale_window(4.0, fps), scale_window(5, fps)
-    w_ground, w_air = scale_window(GROUND_WINDOW, fps), scale_window(AIR_WINDOW, fps)
+def event_entries(bounces, cals, w_group):
+    """Grouped events [(t, group, x, z, spread, per_cam_xz)], sorted by t; groups no camera projects are dropped."""
     entries = []
     for g in group_bounces(bounces, w_group):
         x, z, spread, per = combine(g, cals)
@@ -187,41 +183,58 @@ def judge(bounces, mov, rallies, cals, mode="singles", ground_gap_max=GROUND_GAP
             continue
         entries.append((float(np.median([b.t for b in g if b.camera_id in per])), g, x, z, spread, per))
     entries.sort(key=lambda e: e[0])
+    return entries
 
+
+def judge_event(n, t, g, x, z, spread, per, mov, rally, rally_start, cals, mode="singles",
+                ground_gap_max=GROUND_GAP_MAX, air_votes_min=AIR_VOTES_MIN, fps=30.0):
+    """One event's call. rally: id (-1 if none); rally_start: first event of its rally."""
+    w_agree = scale_window(5, fps)
+    w_ground, w_air = scale_window(GROUND_WINDOW, fps), scale_window(AIR_WINDOW, fps)
+    cams = sorted(per)
+    flags = []
+    if len(cams) == 1:
+        flags.append("single_camera")
+    if rally_start:
+        flags.append("rally_start")
+    if abs(z) < NEAR_NET_Z:
+        flags.append("near_net")
+    sd = court.signed_distance(x, z, mode)
+    if sd > SUSPECT_OUTSIDE or spread > SUSPECT_SPREAD:
+        flags.append("suspect_hit")
+    if any("rms_above_target" in cals[c].flags for c in cams):
+        flags.append("calib_flagged")
+    if any("coarse_timing" in b.flags for b in g if b.camera_id in per):
+        flags.append("coarse_timing")
+    ms, off = agreement(mov, cams, cals, t, w_agree)
+    gap, gn = ground_check(mov, cams[0], cals, t, w_ground) if len(cams) == 1 else (math.nan, 0)
+    air = air_votes(mov, cams[0], cals, t, w_air) if len(cams) == 1 else 0
+    rejected = next((f for f in REJECT_FLAGS if f in flags), "")
+    if not rejected and ((ground_gap_max is not None and gap > ground_gap_max)
+                         or (air_votes_min is not None and air >= air_votes_min)):
+        rejected = "air_ball"
+    return BounceCall(
+        event=n, rally=rally, t=float(t), half=court.half_of_camera(cams[0]),
+        cams=cams, per_cam_xz=per, x=x, z=z, spread=spread,
+        agree_min_spread=ms, agree_offset=off, signed_distance=sd,
+        call="IN" if court.is_in(x, z, mode) else "OUT", flags=flags, mode=mode,
+        rejected=rejected, ground_gap=gap, ground_n=gn, ground_air=air)
+
+
+def judge(bounces, mov, rallies, cals, mode="singles", ground_gap_max=GROUND_GAP_MAX,
+          air_votes_min=AIR_VOTES_MIN, fps=30.0):
+    """Frame windows below are tuned at 30 fps; timebase converts them to `fps`."""
+    court.half_width(mode)  # validate mode up front
     calls, seen_rallies = [], set()
-    for n, (t, g, x, z, spread, per) in enumerate(entries, 1):
+    for n, (t, g, x, z, spread, per) in enumerate(
+            event_entries(bounces, cals, scale_window(4.0, fps)), 1):
         rally = -1
         for r in rallies.itertuples():
             if r.start <= t < r.end:
                 rally = int(r.rally)
                 break
-        cams = sorted(per)
-        flags = []
-        if len(cams) == 1:
-            flags.append("single_camera")
-        if rally not in seen_rallies:
-            seen_rallies.add(rally)
-            flags.append("rally_start")
-        if abs(z) < NEAR_NET_Z:
-            flags.append("near_net")
-        sd = court.signed_distance(x, z, mode)
-        if sd > SUSPECT_OUTSIDE or spread > SUSPECT_SPREAD:
-            flags.append("suspect_hit")
-        if any("rms_above_target" in cals[c].flags for c in cams):
-            flags.append("calib_flagged")
-        if any("coarse_timing" in b.flags for b in g if b.camera_id in per):
-            flags.append("coarse_timing")
-        ms, off = agreement(mov, cams, cals, t, w_agree)
-        gap, gn = ground_check(mov, cams[0], cals, t, w_ground) if len(cams) == 1 else (math.nan, 0)
-        air = air_votes(mov, cams[0], cals, t, w_air) if len(cams) == 1 else 0
-        rejected = next((f for f in REJECT_FLAGS if f in flags), "")
-        if not rejected and ((ground_gap_max is not None and gap > ground_gap_max)
-                             or (air_votes_min is not None and air >= air_votes_min)):
-            rejected = "air_ball"
-        calls.append(BounceCall(
-            event=n, rally=rally, t=float(t), half=court.half_of_camera(cams[0]),
-            cams=cams, per_cam_xz=per, x=x, z=z, spread=spread,
-            agree_min_spread=ms, agree_offset=off, signed_distance=sd,
-            call="IN" if court.is_in(x, z, mode) else "OUT", flags=flags, mode=mode,
-            rejected=rejected, ground_gap=gap, ground_n=gn, ground_air=air))
+        first = rally not in seen_rallies
+        seen_rallies.add(rally)
+        calls.append(judge_event(n, t, g, x, z, spread, per, mov, rally, first, cals, mode,
+                                 ground_gap_max, air_votes_min, fps))
     return calls
