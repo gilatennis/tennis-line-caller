@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from .. import settings, store, takes
 from ..config import Paths
 from ..deps import get_paths, get_run_manager, get_session
-from ..runs import RunManager
+from ..runs import RunManager, run_active
 
 router = APIRouter()
 
@@ -24,7 +24,7 @@ def get_settings(s: Session = Depends(get_session), paths: Paths = Depends(get_p
 @router.put("/settings")
 def put_settings(body: SettingsUpdate, s: Session = Depends(get_session), paths: Paths = Depends(get_paths),
                  rm: RunManager = Depends(get_run_manager)):
-    if rm.snapshot()["state"] in ("running", "stopping"):
+    if run_active(rm):
         raise HTTPException(409, "settings are locked during a run")
     if body.mode is not None and body.mode not in court.MODES:
         raise HTTPException(422, f"bad mode {body.mode!r}, expected one of {list(court.MODES)}")

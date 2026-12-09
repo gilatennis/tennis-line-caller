@@ -43,6 +43,11 @@ def call_message(row) -> dict:
             "delay_s": row.delay_s}
 
 
+def run_active(rm: "RunManager") -> bool:
+    """True while a run is running or stopping (settings and calibration are locked)."""
+    return rm.snapshot()["state"] in ("running", "stopping")
+
+
 class RunManager:
     def __init__(self, paths: Paths, session_factory, broadcaster: Broadcaster, speed: float | None = 1.0, *,
                  gate: tuple[int, threading.Event] | None = None):

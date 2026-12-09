@@ -11,7 +11,6 @@ The session is the <date> part; calibration lives in calibration/<date>/
 import argparse
 import json
 import sys
-import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -20,54 +19,18 @@ import cv2
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "processing"))
-import court  # noqa: E402
+import calib_session  # noqa: E402
 import rig  # noqa: E402
-from calibration import (PointObs, LineObs, fit_calibration, save_calibration,  # noqa: E402
-                         load_calibration)
+from calib_session import CalibSession, load_clicks, save_clicks, read_frame  # noqa: E402,F401
+from calibration import load_calibration  # noqa: E402
 from court_draw import draw_court_overlay  # noqa: E402
 
 CAMERAS = rig.load_rig().ids
 
 
-def load_clicks(path):
-  """-> (frame, [PointObs], [LineObs]); a missing file is (0, [], [])."""
-  path = Path(path)
-  if not path.exists():
-    return 0, [], []
-  d = json.loads(path.read_text())
-  return (int(d.get("frame", 0)),
-          [PointObs(p["name"], float(p["u"]), float(p["v"])) for p in d.get("points", [])],
-          [LineObs(l["line"], float(l["u"]), float(l["v"])) for l in d.get("lines", [])])
-
-
-def save_clicks(path, frame, points, lines):
-  d = {"frame": int(frame), "points": [vars(p) for p in points], "lines": [vars(l) for l in lines]}
-  tmp = Path(path).with_suffix(".tmp")
-  tmp.write_text(json.dumps(d, indent=2))
-  tmp.replace(path)
-
-
-def read_frame(take, cam, n):
-  """-> (img, frame_index_used). Clamps n to the video length."""
-  cap = cv2.VideoCapture(str(next(take.glob(f"camera_{cam}_*.mp4"))))
-  total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-  n = max(0, min(int(n), max(total - 1, 0)))
-  cap.set(cv2.CAP_PROP_POS_FRAMES, n)
-  ok, img = cap.read()
-  cap.release()
-  if not ok:
-    raise ValueError(f"cannot read frame {n} of camera {cam}")
-  return img, n
-
-
 def fit_camera(take, calib, cam):
   """Fit from saved clicks; writes cam<N>.json + overlay_cam<N>.png. Raises ValueError."""
-  frame, pts, lines = load_clicks(calib / f"clicks_cam{cam}.json")
-  img, _ = read_frame(take, cam, frame)
-  cal = fit_calibration(cam, (img.shape[1], img.shape[0]), pts, lines)
-  save_calibration(cal, calib / f"cam{cam}.json")
-  cv2.imwrite(str(calib / f"overlay_cam{cam}.png"), draw_court_overlay(img, cal))
-  return cal
+  return calib_session.fit_camera(take, calib, cam)
 
 
 PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Court calibration</title>
@@ -160,28 +123,7 @@ $('fit').onclick=async()=>{$('msg').className='';$('msg').textContent='fitting..
 
 
 def make_handler(take, calib):
-  lock = threading.Lock()
-  cache = {}  # cam -> [frame, points, lines]
-
-  def state(cam):
-    if cam not in cache:
-      cache[cam] = list(load_clicks(calib / f"clicks_cam{cam}.json"))
-    return cache[cam]
-
-  def persist(cam):
-    f, p, l = state(cam)
-    save_clicks(calib / f"clicks_cam{cam}.json", f, p, l)
-
-  def view(cam):
-    f, p, l = state(cam)
-    d = {"frame": f, "points": [vars(x) for x in p], "lines": [vars(x) for x in l]}
-    cj = calib / f"cam{cam}.json"
-    d["cal"] = None
-    if cj.exists():
-      c = load_calibration(cj)
-      d["cal"] = {"rms_px": c.rms_px, "flags": c.flags, "k1": c.k1, "k2": c.k2}
-    d["has_overlay"] = (calib / f"overlay_cam{cam}.png").exists()
-    return d
+  sess = CalibSession(take, calib, CAMERAS, fit_fn=lambda t, c, cam: fit_camera(t, c, cam))
 
   class H(BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -206,13 +148,7 @@ def make_handler(take, calib):
         elif u.path == "/favicon.ico":
           self.send(b"", "text/plain", 204)
         elif u.path == "/state":
-          cam = int(q.get("cam", 0))
-          with lock:
-            d = view(cam)
-          d["key_points"] = sorted(court.KEY_POINTS)
-          d["key_pts_xz"] = {k: list(v) for k, v in court.KEY_POINTS.items()}
-          d["line_geom"] = {k: [list(a), list(b)] for k, (a, b) in court.LINES.items()}
-          self.js(d)
+          self.js(sess.view(int(q.get("cam", 0))))
         elif u.path == "/frame":
           img, _ = read_frame(take, int(q["cam"]), int(q.get("n", 0)))
           ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])
@@ -232,54 +168,15 @@ def make_handler(take, calib):
       try:
         b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         cam = int(b["cam"])
-        if cam not in CAMERAS:
-          raise ValueError(f"bad camera {cam}")
+        sess.check_cam(cam)
         if self.path == "/click":
-          kind, name = b["kind"], b["name"]
-          with lock:
-            st = state(cam)
-            if int(b["frame"]) != st[0]:
-              raise ValueError("frame mismatch; reload the page")
-            u, v = float(b["u"]), float(b["v"])
-            if kind == "point":
-              if name not in court.KEY_POINTS:
-                raise ValueError(f"unknown point {name}")
-              st[1][:] = [p for p in st[1] if p.name != name] + [PointObs(name, u, v)]
-            elif kind == "line":
-              if name not in court.LINES:
-                raise ValueError(f"unknown line {name}")
-              st[2].append(LineObs(name, u, v))
-            else:
-              raise ValueError(f"bad kind {kind}")
-            persist(cam)
-            return self.js(view(cam))
+          return self.js(sess.click(cam, b["kind"], b["name"], b["u"], b["v"], b["frame"]))
         elif self.path == "/delete":
-          with lock:
-            st = state(cam)
-            if b["kind"] == "point":
-              st[1][:] = [p for p in st[1] if p.name != b["name"]]
-            elif b.get("index") is not None:
-              if 0 <= int(b["index"]) < len(st[2]):
-                del st[2][int(b["index"])]
-            else:  # remove the most recent click on that line
-              idx = [i for i, l in enumerate(st[2]) if l.line == b["name"]]
-              if idx:
-                del st[2][idx[-1]]
-            persist(cam)
-            return self.js(view(cam))
+          return self.js(sess.delete(cam, b["kind"], b["name"], b.get("index")))
         elif self.path == "/setframe":
-          with lock:
-            st = state(cam)
-            f = int(b["frame"])
-            if f != st[0]:
-              st[:] = [f, [], []]
-            persist(cam)
-            return self.js(view(cam))
+          return self.js(sess.set_frame(cam, b["frame"]))
         elif self.path == "/fit":
-          with lock:
-            persist(cam)
-            cal = fit_camera(take, calib, cam)
-          return self.js({"rms_px": cal.rms_px, "flags": cal.flags, "k1": cal.k1, "k2": cal.k2})
+          return self.js(sess.fit(cam))
         else:
           self.send(b"", "text/plain", 404)
       except Exception as e:  # never drop the connection; the page shows the message

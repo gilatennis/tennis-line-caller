@@ -1,6 +1,6 @@
 import cv2
 import rig as rig_mod
-from calibrate_court import read_frame
+from calib_session import read_frame
 from calibration import load_calibration
 from court_draw import draw_court_overlay
 from fastapi import APIRouter, Depends, HTTPException, Query
