@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import TopBar, { type Tab } from './components/TopBar'
 import { connect, mergeCalls } from './ws'
 import Calibrate from './screens/Calibrate'
+import Live from './screens/Live'
 import Cameras, { createPreviewStore } from './screens/Cameras'
 import type { Call, RunState, Settings } from './types'
 
@@ -14,6 +15,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('cameras')
   const [run, setRun] = useState<RunState>(IDLE)
   const [calls, setCalls] = useState<Call[]>([])
+  const [fresh, setFresh] = useState<Call | null>(null)
   const [take, setTake] = useState<string | null>(null)
   const running = run.state === 'running' || run.state === 'stopping'
   const previews = useMemo(createPreviewStore, [])
@@ -22,7 +24,7 @@ export default function App() {
   useEffect(
     () =>
       connect(
-        (m) => {
+        (m, replay) => {
           if (m.type === 'run_state') {
             const { type: _t, ...state } = m
             void _t
@@ -33,6 +35,7 @@ export default function App() {
             const { type: _t, ...call } = m
             void _t
             setCalls((cs) => mergeCalls(cs, [call]))
+            if (!replay) setFresh(call)
           }
         },
         previews.publish,
@@ -48,10 +51,10 @@ export default function App() {
           <Cameras take={take} running={running} previews={previews} />
         ) : tab === 'calibrate' ? (
           <Calibrate take={take} running={running} />
+        ) : tab === 'live' ? (
+          <Live run={run} calls={calls} fresh={fresh} />
         ) : (
-          <section className="panel">
-            {tab} screen (placeholder){tab === 'live' ? `: ${calls.length} calls` : ''}
-          </section>
+          <section className="panel">{tab} screen (placeholder)</section>
         )}
       </main>
     </div>

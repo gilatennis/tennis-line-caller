@@ -32,3 +32,17 @@ button, select { font: inherit; }
 .calib-fit { max-width: 100%; display: block; margin-top: .5rem; }
 .calib-loupe { position: fixed; right: 14px; bottom: 14px; border: 2px solid #fd0; background: #000; pointer-events: none; }
 .ok { color: #7f7; }
+.live-controls, .live-progress { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .5rem; }
+.live-progress progress { width: 300px; }
+.live-main { display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
+.court-map { max-height: 80vh; width: auto; }
+.call-list { border-collapse: collapse; font-size: .9rem; }
+.call-list th, .call-list td { padding: 2px 8px; text-align: left; }
+.call-list tbody tr { cursor: pointer; }
+.call-list tr.sel { background: #124; }
+.call-list tr.rejected { opacity: .5; }
+.call-list .in, .call-flash.in { color: #4d4; }
+.call-list .out, .call-flash.out { color: #f55; }
+.still-panel img { max-width: 560px; width: 100%; display: block; margin-top: .5rem; }
+.call-flash { position: fixed; top: 20%; left: 0; right: 0; text-align: center; font-size: 12rem; font-weight: 800; pointer-events: none; animation: flash 1.5s ease-out forwards; z-index: 5; }
+@keyframes flash { from { opacity: 1; } to { opacity: 0; } }

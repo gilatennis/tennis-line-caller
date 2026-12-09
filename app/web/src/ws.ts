@@ -15,11 +15,11 @@ export function parsePreview(buf: ArrayBuffer): { cam: number; jpeg: Blob } {
 
 /**
  * Open /ws and keep it open (backoff 0.5 s doubling to 5 s). After each (re)connect the current run is
- * fetched and replayed as run_state + call messages so calls missed while disconnected are filled in.
+ * fetched and replayed as run_state + call messages (call messages flagged replay = true) so calls missed while disconnected are filled in.
  * Returns a function that closes the connection for good.
  */
 export function connect(
-  onMessage: (m: WsMessage) => void,
+  onMessage: (m: WsMessage, replay?: boolean) => void,
   onPreview: (cam: number, jpeg: Blob) => void,
 ): () => void {
   let sock: WebSocket | null = null
@@ -41,7 +41,7 @@ export function connect(
           (cur) => {
             if (stopped || sock !== ws) return
             onMessage({ type: 'run_state', ...cur.state })
-            for (const c of cur.calls) onMessage({ type: 'call', ...c })
+            for (const c of cur.calls) onMessage({ type: 'call', ...c }, true)
           },
           () => {
             // the socket stays open, so no reconnect would refill: retry while it is still current
