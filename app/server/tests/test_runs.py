@@ -1,0 +1,171 @@
+import asyncio
+import threading
+import time
+
+import pandas as pd
+import pytest
+
+import replay_session
+import replay_take
+from conftest import TAKE_ID
+from lineapp import store
+from lineapp.broadcaster import Broadcaster
+from lineapp.db import make_engine, migrate, session_factory
+from lineapp.runs import RunBusy, RunManager
+from lineapp.schemas import CallMessage, ProgressMessage, RunStateMessage
+
+
+@pytest.fixture
+def loop():
+    """An asyncio loop running in a background thread, as uvicorn's would."""
+    lp = asyncio.new_event_loop()
+    t = threading.Thread(target=lp.run_forever, daemon=True)
+    t.start()
+    yield lp
+    lp.call_soon_threadsafe(lp.stop)
+    t.join(5)
+    lp.close()
+
+
+def on_loop(loop, fn, *args):
+    async def call():
+        return fn(*args)
+    return asyncio.run_coroutine_threadsafe(call(), loop).result(5)
+
+
+def flush(loop):
+    """Wait until the loop has run every callback handed over so far."""
+    on_loop(loop, lambda: None)
+
+
+@pytest.fixture
+def sf(paths):
+    migrate(paths.db)
+    engine = make_engine(paths.db)
+    yield session_factory(engine)
+    engine.dispose()
+
+
+@pytest.fixture
+def make(paths, sf, loop):
+    managers = []
+
+    def build(speed=None, gate=None):
+        bc = Broadcaster()
+        rm = RunManager(paths, sf, bc, speed, gate=gate)
+        rm.bind_loop(loop)
+        client = on_loop(loop, bc.register)
+        managers.append(rm)
+        return rm, client
+    yield build
+    for rm in managers:
+        rm.stop()
+
+
+def messages(loop, client):
+    flush(loop)
+    out = []
+    while client.messages:
+        out.append(client.messages.popleft())
+    return out
+
+
+def wait_until(cond, timeout=5.0):
+    """Wait for a condition another thread makes true (not a timing assumption)."""
+    ev, end = threading.Event(), time.monotonic() + timeout
+    while not cond():
+        assert time.monotonic() < end, "condition not reached"
+        ev.wait(0.005)
+
+
+def test_run_stores_and_publishes_same_calls_as_replay_take(paths, sf, loop, make):
+    rm, client = make()
+    run_id = rm.start(TAKE_ID, "singles", "cache")
+    rm.wait(5)
+    assert rm.state == "idle"
+    with sf() as s:
+        run = store.get_run(s, run_id)
+        assert (run.status, run.mode, run.take_mode, run.fps, run.source) == ("done", "singles", "singles", 30.0,
+                                                                              "cache")
+        stored = [(c.event, c.t_s, c.half, c.call, c.signed_distance) for c in store.list_calls(s, run_id)]
+
+    take = paths.recordings / TAKE_ID
+    replay_take.run(take, paths.calibration / "2026-01-01", mode="singles", quiet=True)
+    ref = pd.read_csv(take / "analysis" / "replay" / "calls.csv")
+    expected = [(int(r.event), r.t / 30.0, r.half, r.call, r.signed_distance) for r in ref.itertuples()]
+    assert len(expected) > 0
+    assert [s[0] for s in stored] == [e[0] for e in expected]
+    for got, exp in zip(stored, expected):
+        assert got[2:4] == exp[2:4]
+        assert got[1] == pytest.approx(exp[1], abs=1e-9)
+        assert got[4] == pytest.approx(exp[4], abs=1e-9)
+
+    msgs = messages(loop, client)
+    calls = [CallMessage(**m) for m in msgs if m["type"] == "call"]
+    assert [(c.run_id, c.event, c.half, c.call) for c in calls] == [(run_id, e[0], e[2], e[3]) for e in stored]
+    states = [RunStateMessage(**m) for m in msgs if m["type"] == "run_state"]
+    assert [s.state for s in states] == ["running", "idle"]
+    assert states[-1].run_id == run_id and states[-1].take == TAKE_ID and states[-1].error is None
+    for m in msgs:
+        if m["type"] == "progress":
+            ProgressMessage(**m)
+
+
+def test_second_start_raises_busy(make):
+    gate = (5, threading.Event())
+    rm, _ = make(gate=gate)
+    rm.start(TAKE_ID, "singles", "cache")
+    with pytest.raises(RunBusy):
+        rm.start(TAKE_ID, "singles", "cache")
+    gate[1].set()
+    rm.wait(5)
+    assert rm.state == "idle"
+
+
+def test_stop_ends_run_as_stopped(sf, make):
+    gate = (5, threading.Event())
+    rm, _ = make(speed=1.0, gate=gate)
+    run_id = rm.start(TAKE_ID, "singles", "cache")
+    wait_until(lambda: rm.snapshot()["frame"] == 5)  # the worker is held at the gate
+    assert rm.state == "running"
+    gate[1].set()
+    t0 = time.monotonic()
+    rm.stop()
+    assert time.monotonic() - t0 < 1.0
+    assert rm.state == "idle"
+    with sf() as s:
+        run = store.get_run(s, run_id)
+        assert run.status == "stopped" and run.ended_at is not None
+
+
+def test_missing_detections_raises_before_thread(paths, sf, make):
+    (paths.recordings / TAKE_ID / "analysis" / "detections.csv").unlink()
+    rm, _ = make()
+    with pytest.raises(FileNotFoundError, match="detections.csv"):
+        rm.start(TAKE_ID, "singles", "cache")
+    assert rm.state == "idle" and rm.current_run_id is None
+    with sf() as s:
+        assert store.list_runs(s) == []
+
+
+def test_worker_exception_sets_error_and_allows_restart(sf, loop, make, monkeypatch):
+    def boom(self):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(replay_session.ReplaySession, "steps", boom)
+    rm, client = make()
+    run_id = rm.start(TAKE_ID, "singles", "cache")
+    rm.wait(5)
+    assert rm.state == "error" and rm.error == "boom"
+    with sf() as s:
+        run = store.get_run(s, run_id)
+        assert (run.status, run.error) == ("error", "boom")
+    last = [m for m in messages(loop, client) if m["type"] == "run_state"][-1]
+    assert (last["state"], last["error"], last["run_id"]) == ("error", "boom", run_id)
+
+    monkeypatch.undo()
+    run2 = rm.start(TAKE_ID, "singles", "cache")
+    assert run2 != run_id and rm.error is None
+    rm.wait(5)
+    assert rm.state == "idle"
+    with sf() as s:
+        assert store.get_run(s, run2).status == "done"
