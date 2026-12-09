@@ -54,3 +54,11 @@ recordings/
 .env
 
 models/ball_detection/datasets/*
+
+# ===== Operator app =====
+app/web/dist/
+app/web/node_modules/
+app/server/*.db
+app/server/*.db-wal
+app/server/*.db-shm
+.superpowers/
