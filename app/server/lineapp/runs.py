@@ -196,6 +196,7 @@ class RunManager:
                 for a in anns:
                     row = store.add_call(s, run_id, a.call, a.delay_s, a.emit_frame, fps)
                     self._bc.publish_threadsafe(call_message(row))
+                    log.debug("emit call run=%s event=%s unix=%.3f", run_id, row.event, time.time())
                 for cam, jpeg in preview.frame(f).items():
                     self._bc.publish_preview_threadsafe(cam, jpeg)
                 with self._lock:

@@ -39,6 +39,13 @@ bounces (`bounce_2d.py`) → court position through per-session court calibratio
 (`line_judge.py`) → `calls.csv`, court map, demo video. Settings follow the take's frame rate
 (`timebase.py`). How to run it: `docs/line-calling.md`.
 
+## 5b. Operator app (`app/`)
+
+A web app for the operator: FastAPI server (`app/server`) plus a React page (`app/web`), opened from a
+laptop over Tailscale. It shows camera previews, calibrates cameras, replays a recorded take through
+the same engine as `replay_take.py`, and keeps a history of runs. It is not on the decision path. Design:
+`docs/superpowers/specs/2026-12-09-operator-app-design.md`; how to run it: `app/README.md`.
+
 ## 6. Key Design Principles
 
 - Temporal precision > spatial precision

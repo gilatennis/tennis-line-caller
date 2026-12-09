@@ -1,6 +1,6 @@
 # Roadmap — From Detection to Line Calls
 
-Last updated: 2026-12-08 (rev 4: cut to status and plan; history is in git and `docs/history/`).
+Last updated: 2026-12-10 (rev 5: operator app Part 2 done; rev 4: cut to status and plan; history is in git and `docs/history/`).
 
 This is the only doc that says what is done and what is next. How to run the
 line-calling pipeline: `docs/line-calling.md`.
@@ -31,7 +31,10 @@ line-calling pipeline: `docs/line-calling.md`.
 | Bounce detection, in/out decision | ✅ 2D pipeline on 09-15, one command (`process_take.py`): per-camera bounces → court → IN/OUT, with `suspect_hit` / `air_ball` rejection | Untuned test take 11-18-43: 96% of announced bounces real, 95–99% correct calls. Only 7 close calls (< 30 cm) labelled; single-camera events weakest (84%) |
 | Replay mode (causal calls, as if live) | ✅ `replay_take.py`: matches offline on 803/803 events, ~1.1 s delay | Detector 0.33× real time; delay above the 1 s target |
 | Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
+| Operator app (Part 2) | ✅ `app/`: FastAPI + React SPA over Tailscale: camera previews, calibration, live replay of a take with calls on a court map and spoken, run history. Same calls as `replay_take.py` (342/342 on 11-05-57); call transport delay about 1 ms on the same host | Replays recorded takes only; no serve rule, no match/practice (Part 3) |
 
+
+**Next: operator app Part 3** — the serve rule and Match/Practice modes, on top of the Part 2 app.
 
 ### Recordings inventory
 
