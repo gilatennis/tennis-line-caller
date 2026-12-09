@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TopBar, { type Tab } from './components/TopBar'
 import { connect, mergeCalls } from './ws'
+import { speak } from './speech'
 import Calibrate from './screens/Calibrate'
 import Live from './screens/Live'
 import History from './screens/History'
@@ -21,6 +22,7 @@ export default function App() {
   const running = run.state === 'running' || run.state === 'stopping'
   const previews = useMemo(createPreviewStore, [])
   const onSettings = useCallback((s: Settings) => setTake(s.take), [])
+  const runId = useRef<number | null>(null) // the current run, read synchronously by the message handler
 
   useEffect(
     () =>
@@ -29,6 +31,7 @@ export default function App() {
           if (m.type === 'run_state') {
             const { type: _t, ...state } = m
             void _t
+            runId.current = state.run_id
             setRun(state)
           } else if (m.type === 'progress') {
             setRun((r) => ({ ...r, frame: m.frame, n_frames: m.n_frames }))
@@ -36,7 +39,11 @@ export default function App() {
             const { type: _t, ...call } = m
             void _t
             setCalls((cs) => mergeCalls(cs, [call]))
-            if (!replay) setFresh(call)
+            if (!replay) {
+              setFresh(call)
+              // Spoken here, once per live message, whichever tab is showing (replayed refills never are).
+              if (call.run_id === runId.current && !call.rejected) speak(call.call === 'OUT' ? 'Out' : 'In')
+            }
           }
         },
         previews.publish,

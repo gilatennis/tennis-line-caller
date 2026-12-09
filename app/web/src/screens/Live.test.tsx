@@ -48,28 +48,20 @@ describe('Live', () => {
     expect(screen.getAllByTestId('court-dot')).toHaveLength(2)
   })
 
-  it('out call is spoken, rejected is not', () => {
+  it('flashes a fresh call but leaves speaking to App', () => {
     const { rerender } = render(<Live run={RUN} calls={[]} fresh={null} />)
     const a = mk(1)
     rerender(<Live run={RUN} calls={[a]} fresh={a} />)
-    expect(speak).toHaveBeenCalledTimes(1)
-    expect((speak.mock.calls[0][0] as { text: string }).text).toBe('Out')
+    expect(screen.getByTestId('call-flash')).toHaveTextContent('OUT')
+    expect(speak).not.toHaveBeenCalled() // App speaks it; speaking here too would double it
     const b = mk(2, { rejected: 'x' })
     rerender(<Live run={RUN} calls={[a, b]} fresh={b} />)
-    expect(speak).toHaveBeenCalledTimes(1)
-    const c = mk(3, { call: 'IN' })
-    rerender(<Live run={RUN} calls={[a, b, c]} fresh={c} />)
-    expect((speak.mock.calls[1][0] as { text: string }).text).toBe('In')
+    expect(screen.queryByTestId('call-flash')).toBeNull()
   })
 
-  it('does not speak calls that are not fresh (refill)', () => {
-    render(<Live run={RUN} calls={[mk(1)]} fresh={null} />)
-    expect(speak).not.toHaveBeenCalled()
-  })
-
-  it('does not re-speak a fresh call that predates mount', () => {
+  it('does not re-flash a fresh call that predates mount', () => {
     render(<Live run={RUN} calls={[mk(1)]} fresh={mk(1)} />)
-    expect(speak).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('call-flash')).toBeNull()
   })
 
   it('start error shows detail', async () => {

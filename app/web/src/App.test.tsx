@@ -1,0 +1,79 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import App from './App'
+import * as api from './api'
+import type { Call, RunState, WsMessage } from './types'
+
+type OnMessage = (m: WsMessage, replay?: boolean) => void
+const ws = vi.hoisted(() => ({ onMessage: null as OnMessage | null }))
+vi.mock('./ws', async (orig) => ({
+  ...(await orig<typeof import('./ws')>()),
+  connect: (onMessage: OnMessage) => { ws.onMessage = onMessage; return () => {} },
+}))
+
+const TAKE = '2026-12-01/10-00-00'
+const RUN: RunState = {
+  state: 'running', run_id: 7, take: TAKE, mode: 'singles', source: 'cache',
+  frame: 0, n_frames: 600, fps: 60, error: null, status: 'running',
+}
+const mk = (event: number, o: Partial<Call> = {}): Call => ({
+  run_id: 7, event, rally: 1, t_s: 1.5 * event, half: 'near', call: 'OUT', signed_distance: 0.12,
+  x: 1, z: 5, cams: [0, 1], flags: [], rejected: '', delay_s: 0.4, ...o,
+})
+const send = (m: WsMessage, replay?: boolean) => act(() => ws.onMessage!(m, replay))
+const spoken = () => speak.mock.calls.map((c) => (c[0] as { text: string }).text)
+
+const speak = vi.fn()
+beforeEach(() => {
+  vi.restoreAllMocks()
+  speak.mockClear()
+  ws.onMessage = null
+  Object.assign(window, { speechSynthesis: { speak } })
+  Object.assign(window, { SpeechSynthesisUtterance: class { text: string; constructor(t: string) { this.text = t } } })
+  vi.spyOn(api, 'takes').mockResolvedValue([{ id: TAKE, mode: 'singles', cameras: [0, 1], has_detections: true, duration_s: 10 }])
+  vi.spyOn(api, 'settings').mockResolvedValue({ take: TAKE, mode: 'singles', take_mode: 'singles' })
+  vi.spyOn(api, 'cameras').mockResolvedValue([])
+})
+afterEach(() => { delete (window as unknown as Record<string, unknown>).speechSynthesis })
+
+describe('App speech', () => {
+  it('speaks a live call while the Cameras tab is showing', async () => {
+    render(<App />)
+    expect(screen.getByRole('button', { name: 'Cameras' })).toHaveClass('active')
+    send({ type: 'run_state', ...RUN })
+    send({ type: 'call', ...mk(1) })
+    expect(spoken()).toEqual(['Out'])
+    send({ type: 'call', ...mk(2, { call: 'IN' }) })
+    expect(spoken()).toEqual(['Out', 'In'])
+    await act(async () => {})
+  })
+
+  it('does not speak replayed, rejected or other-run calls', async () => {
+    render(<App />)
+    send({ type: 'run_state', ...RUN })
+    send({ type: 'call', ...mk(1) }, true)
+    send({ type: 'call', ...mk(2, { rejected: 'low confidence' }) })
+    send({ type: 'call', ...mk(3, { run_id: 6 }) })
+    expect(speak).not.toHaveBeenCalled()
+    await act(async () => {})
+  })
+
+  it('switching tabs does not repeat a call', async () => {
+    render(<App />)
+    send({ type: 'run_state', ...RUN })
+    send({ type: 'call', ...mk(1) })
+    await userEvent.click(screen.getByRole('button', { name: 'Live' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Live' }))
+    expect(spoken()).toEqual(['Out'])
+  })
+
+  it('works without speechSynthesis', async () => {
+    delete (window as unknown as Record<string, unknown>).speechSynthesis
+    render(<App />)
+    send({ type: 'run_state', ...RUN })
+    expect(() => send({ type: 'call', ...mk(1) })).not.toThrow()
+    await act(async () => {})
+  })
+})

@@ -1,22 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import * as api from '../api'
 import CallList from '../components/CallList'
 import CourtMap from '../components/CourtMap'
 import StillPanel from '../components/StillPanel'
+import { speak } from '../speech'
 import type { Call, RunState, Source } from '../types'
 
 interface Props {
   run: RunState
   /** All calls known to the app (any run); only the current/last run's are shown. */
   calls: Call[]
-  /** The latest call that arrived live over the WebSocket (not a refill); flashed and spoken. */
+  /** The latest call that arrived live over the WebSocket (not a refill); flashed here (App speaks it). */
   fresh: Call | null
-}
-
-function speak(text: string) {
-  const synth = window.speechSynthesis
-  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
-  synth.speak(new SpeechSynthesisUtterance(text))
 }
 
 export default function Live({ run, calls, fresh }: Props) {
@@ -27,10 +22,7 @@ export default function Live({ run, calls, fresh }: Props) {
   const active = run.state === 'running' || run.state === 'stopping'
   const mine = calls.filter((c) => c.run_id === run.run_id)
 
-  const initial = useRef(fresh) // App keeps `fresh` across tab switches; don't re-announce it on remount
-  useEffect(() => {
-    if (fresh && fresh !== initial.current && !fresh.rejected) speak(fresh.call === 'OUT' ? 'Out' : 'In')
-  }, [fresh])
+  const initial = useRef(fresh) // App keeps `fresh` across tab switches; don't re-flash it on remount
 
   const start = () => {
     setError(null)
