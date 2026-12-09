@@ -10,7 +10,12 @@ interface Props {
   refreshKey: number | null
 }
 
-const when = (iso: string | null) => (iso ? iso.replace('T', ' ').slice(0, 19) : '-')
+/** Server times carry an offset (UTC); show them in the browser's local time. */
+const when = (iso: string | null) => {
+  if (!iso) return '-'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString()
+}
 
 export default function History({ refreshKey }: Props) {
   const [rows, setRows] = useState<RunRow[]>([])

@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 import json
 import threading
 
@@ -54,7 +55,10 @@ def test_start_run_then_history_lists_it(unpaced):
         run_id, TAKE_ID, "singles", "cache", "done")
     assert row["n_events"] > 0 and row["ended_at"] is not None
     assert row["take_mode"] == "singles"
+    for ts in (row["started_at"], row["ended_at"]):  # stored as naive UTC; sent with an explicit offset
+        assert datetime.fromisoformat(ts).utcoffset() == timedelta(0), ts
     detail = c.get(f"/api/runs/{run_id}").json()
+    assert datetime.fromisoformat(detail["started_at"]).utcoffset() == timedelta(0)
     assert detail["id"] == run_id and detail["take_mode"] == "singles" and len(detail["calls"]) == row["n_events"]
     assert [x["event"] for x in detail["calls"]] == sorted(x["event"] for x in detail["calls"])
     assert detail["calls"][0]["type"] == "call" and detail["calls"][0]["run_id"] == run_id

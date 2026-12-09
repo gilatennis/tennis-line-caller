@@ -24,6 +24,15 @@ describe('History', () => {
     expect(rows.map((r) => within(r).getByTestId('run-id').textContent)).toEqual(['3', '2', '1'])
   })
 
+  it('shows start times in local time', async () => {
+    const iso = '2026-12-01T10:00:00+00:00'
+    vi.spyOn(api, 'runs').mockResolvedValue([row(1, { started_at: iso })])
+    render(<History refreshKey={null} />)
+    const r = await screen.findByTestId('run-row')
+    expect(within(r).getByText(new Date(iso).toLocaleString())).toBeInTheDocument()
+    expect(within(r).queryByText(/2026-12-01 10:00:00/)).toBeNull()
+  })
+
   it('opening a run shows its calls', async () => {
     vi.spyOn(api, 'runs').mockResolvedValue([row(1)])
     const detail: RunDetail = { ...row(1), calls: [mk(1, 1), mk(1, 2, { rejected: 'low conf' })] }

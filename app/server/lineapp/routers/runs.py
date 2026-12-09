@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 
 import calibration
@@ -25,7 +25,12 @@ class StartRun(BaseModel):
 
 
 def _iso(d: datetime | None) -> str | None:
-    return d.isoformat() if d else None
+    """The store keeps naive UTC; send it with an explicit +00:00 so browsers show local time."""
+    if d is None:
+        return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return d.isoformat(timespec="seconds")
 
 
 def _row(r) -> dict:
