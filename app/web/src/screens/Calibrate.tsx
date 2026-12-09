@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../api'
-import type { CalibFit, CalibView } from '../types'
+import type { CalibFit, CalibView, CameraTile } from '../types'
 
-const CAMS = [0, 1, 2, 3, 4, 5]
 const LOUPE_R = 20
 const LOUPE_PX = 240
 
@@ -41,7 +40,10 @@ function Diagram({ view, sel }: { view: CalibView; sel: Sel | null }) {
 }
 
 export default function Calibrate({ take, running }: { take: string | null; running: boolean }) {
-  const [cam, setCam] = useState(0)
+  const [camList, setCamList] = useState<CameraTile[]>([])
+  const [camSel, setCam] = useState<number | null>(null)
+  const cam = camSel ?? -1
+  const gen = useRef(0) // bumped whenever camera/take changes; stale async results are dropped
   const [view, setView] = useState<CalibView | null>(null)
   const [sel, setSel] = useState<Sel | null>(null)
   const [frameText, setFrameText] = useState('0')
@@ -65,19 +67,32 @@ export default function Calibrate({ take, running }: { take: string | null; runn
     setOverlay(null)
   }
 
-  const load = useCallback(async () => {
+  useEffect(() => {
     if (!take) return
+    let ignore = false
+    api.cameras(take).then((l) => {
+      if (ignore) return
+      setCamList(l)
+      setCam((c) => (c !== null && l.some((x) => x.id === c) ? c : (l[0]?.id ?? null)))
+    }, (e) => { if (!ignore) setErr(e instanceof Error ? e.message : String(e)) })
+    return () => { ignore = true }
+  }, [take])
+
+  const load = useCallback(async () => {
+    if (!take || camSel === null) return
+    const g = gen.current
     try {
-      const v = await api.calibration(cam, take)
+      const v = await api.calibration(camSel, take)
+      if (g !== gen.current) return
       setView(v)
       setFrameText(String(v.frame))
       setFit(v.cal)
       setOverlay(v.has_overlay ? ++bust.current : null)
       setErr(null)
-    } catch (e) { fail(e) }
-  }, [cam, take])
+    } catch (e) { if (g === gen.current) fail(e) }
+  }, [camSel, take])
 
-  useEffect(() => { setView(null); setSel(null); void load() }, [load])
+  useEffect(() => { gen.current++; setView(null); setSel(null); setFit(null); setOverlay(null); void load() }, [load])
 
   const sc = () => {
     const i = img.current
@@ -95,9 +110,11 @@ export default function Calibrate({ take, running }: { take: string | null; runn
     return v.key_points.slice(i + 1).find((n) => !placed(n))
   }
 
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (fn: (alive: () => boolean) => Promise<void>) => {
+    const g = gen.current
+    const alive = () => g === gen.current
     setBusy(true)
-    try { await fn(); setErr(null) } catch (e) { fail(e) } finally { setBusy(false) }
+    try { await fn(alive); if (alive()) setErr(null) } catch (e) { if (alive()) fail(e) } finally { setBusy(false) }
   }
 
   const onImgClick = (ev: React.MouseEvent) => {
@@ -105,8 +122,9 @@ export default function Calibrate({ take, running }: { take: string | null; runn
     if (!sel) { setErr('select a point or line name first'); return }
     const { u, v } = pos(ev)
     const s = sel
-    void run(async () => {
+    void run(async (alive) => {
       const nv = await api.calibClick(cam, { kind: s.kind, name: s.name, u, v, frame: view.frame }, t)
+      if (!alive()) return
       applyView(nv)
       if (s.kind === 'point') {
         const nx = nextUnplaced(nv, s.name)
@@ -116,7 +134,10 @@ export default function Calibrate({ take, running }: { take: string | null; runn
   }
 
   const del = (kind: string, name: string, index?: number) =>
-    run(async () => applyView(await api.calibDelete(cam, { kind, name, index: index ?? null }, t)))
+    run(async (alive) => {
+      const nv = await api.calibDelete(cam, { kind, name, index: index ?? null }, t)
+      if (alive()) applyView(nv)
+    })
 
   const onContext = (ev: React.MouseEvent) => {
     ev.preventDefault()
@@ -169,16 +190,18 @@ export default function Calibrate({ take, running }: { take: string | null; runn
     if (!Number.isFinite(f)) return
     if (view.points.length + view.lines.length && f !== view.frame &&
         !window.confirm("Changing the frame discards this camera's clicks. Continue?")) return
-    void run(async () => {
+    void run(async (alive) => {
       const v = await api.calibSetFrame(cam, f, t)
+      if (!alive()) return
       applyView(v)
       setFrameText(String(v.frame))
     })
   }
 
   const doFit = () =>
-    run(async () => {
+    run(async (alive) => {
       const c = await api.calibFit(cam, t)
+      if (!alive()) return
       setFit(c)
       setOverlay(++bust.current)
     })
@@ -198,8 +221,8 @@ export default function Calibrate({ take, running }: { take: string | null; runn
     <section className="panel calibrate">
       <div className="calib-top">
         <label>Camera{' '}
-          <select value={cam} disabled={off} onChange={(e) => setCam(Number(e.target.value))}>
-            {CAMS.map((c) => <option key={c} value={c}>{c}</option>)}
+          <select value={camSel ?? ''} disabled={off || camList.length === 0} onChange={(e) => setCam(Number(e.target.value))}>
+            {camList.map((c) => <option key={c.id} value={c.id}>{c.id} {c.position}</option>)}
           </select>
         </label>
         <label>Frame{' '}

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Calibrate from './Calibrate'
 import * as api from '../api'
-import type { CalibView } from '../types'
+import type { CalibView, CameraTile } from '../types'
 
 const TAKE = '2026-12-01/10-00-00'
 const view = (over: Partial<CalibView> = {}): CalibView => ({
@@ -14,8 +14,14 @@ const view = (over: Partial<CalibView> = {}): CalibView => ({
   ...over,
 })
 
+const POS = ['BASELINE_FAR', 'NET_FAR_LEFT']
+const cams: CameraTile[] = POS.map((position, i) => ({
+  id: i, position, half: 'far', has_video: true, fps: 60, calibrated: false, rms_px: null,
+}))
+
 beforeEach(() => {
   vi.restoreAllMocks()
+  vi.spyOn(api, 'cameras').mockResolvedValue(cams)
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.spyOn(api, 'calibration').mockResolvedValue(view())
   // jsdom has no layout: image natural 2000 wide, displayed at 1000 (half size)
@@ -101,5 +107,28 @@ describe('Calibrate', () => {
     await userEvent.click(screen.getByText('P_A'))
     fireEvent.click(img, { clientX: 100, clientY: 50 })
     expect(click).not.toHaveBeenCalled()
+  })
+
+  it('camera picker comes from api.cameras and shows positions', async () => {
+    render(<Calibrate take={TAKE} running={false} />)
+    expect(await screen.findByRole('option', { name: /0.*BASELINE_FAR/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /1.*NET_FAR_LEFT/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    expect(api.cameras).toHaveBeenCalledWith(TAKE)
+  })
+
+  it('a slow load for the old camera does not overwrite the new one', async () => {
+    let resolve0!: (v: CalibView) => void
+    vi.spyOn(api, 'calibration').mockImplementation((cam) =>
+      cam === 0 ? new Promise((r) => { resolve0 = r }) : Promise.resolve(view({ frame: 7 })))
+    render(<Calibrate take={TAKE} running={false} />)
+    await waitFor(() => expect(api.calibration).toHaveBeenCalledWith(0, TAKE))
+    await userEvent.selectOptions(await screen.findByRole('combobox'), '1')
+    const img = await screen.findByAltText('calibration frame')
+    expect(img).toHaveAttribute('src', expect.stringContaining('/api/cameras/1/frame'))
+    resolve0(view({ frame: 5, points: [{ name: 'P_A', u: 1, v: 1 }] }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByAltText('calibration frame')).toHaveAttribute('src', expect.stringContaining('n=7'))
+    expect(screen.getByLabelText('Frame')).toHaveValue(7)
   })
 })
