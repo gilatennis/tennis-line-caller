@@ -3,6 +3,7 @@ import TopBar, { type Tab } from './components/TopBar'
 import { connect, mergeCalls } from './ws'
 import Calibrate from './screens/Calibrate'
 import Live from './screens/Live'
+import History from './screens/History'
 import Cameras, { createPreviewStore } from './screens/Cameras'
 import type { Call, RunState, Settings } from './types'
 
@@ -53,6 +54,8 @@ export default function App() {
           <Calibrate take={take} running={running} />
         ) : tab === 'live' ? (
           <Live run={run} calls={calls} fresh={fresh} />
+        ) : tab === 'history' ? (
+          <History refreshKey={run.state === 'idle' || run.state === 'error' ? run.run_id : -1} />
         ) : (
           <section className="panel">{tab} screen (placeholder)</section>
         )}

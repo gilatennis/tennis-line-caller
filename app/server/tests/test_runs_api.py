@@ -48,12 +48,14 @@ def test_start_run_then_history_lists_it(unpaced):
     runs = c.get("/api/runs").json()
     assert len(runs) == 1
     row = runs[0]
-    assert set(row) == {"id", "take", "started_at", "ended_at", "mode", "source", "status", "n_events"}
+    assert set(row) == {"id", "take", "started_at", "ended_at", "mode", "source", "status", "n_events",
+                       "take_mode"}
     assert (row["id"], row["take"], row["mode"], row["source"], row["status"]) == (
         run_id, TAKE_ID, "singles", "cache", "done")
     assert row["n_events"] > 0 and row["ended_at"] is not None
+    assert row["take_mode"] == "singles"
     detail = c.get(f"/api/runs/{run_id}").json()
-    assert detail["id"] == run_id and len(detail["calls"]) == row["n_events"]
+    assert detail["id"] == run_id and detail["take_mode"] == "singles" and len(detail["calls"]) == row["n_events"]
     assert [x["event"] for x in detail["calls"]] == sorted(x["event"] for x in detail["calls"])
     assert detail["calls"][0]["type"] == "call" and detail["calls"][0]["run_id"] == run_id
     assert c.get("/api/runs/9999").status_code == 404

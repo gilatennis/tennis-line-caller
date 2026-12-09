@@ -30,7 +30,7 @@ def _iso(d: datetime | None) -> str | None:
 
 def _row(r) -> dict:
     return {"id": r.id, "take": r.take, "started_at": _iso(r.started_at), "ended_at": _iso(r.ended_at),
-            "mode": r.mode, "source": r.source, "status": r.status, "n_events": r.n_events}
+            "mode": r.mode, "take_mode": r.take_mode, "source": r.source, "status": r.status, "n_events": r.n_events}
 
 
 def _calls(s: Session, run_id: int) -> list[dict]:

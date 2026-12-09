@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as api from '../api'
 import CallList from '../components/CallList'
 import CourtMap from '../components/CourtMap'
+import StillPanel from '../components/StillPanel'
 import type { Call, RunState, Source } from '../types'
 
 interface Props {
@@ -77,9 +78,7 @@ export default function Live({ run, calls, fresh }: Props) {
         <div className="live-side">
           <CallList calls={mine} showRejected={showRejected} onSelect={setSelected} selected={selected} />
           {selected && (
-            <div className="still-panel">
-              <img src={api.callStillUrl(selected.run_id, selected.event)} alt={`still of call ${selected.event}`} />
-            </div>
+            <StillPanel call={selected} />
           )}
         </div>
       </div>

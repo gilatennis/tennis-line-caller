@@ -73,6 +73,7 @@ export interface RunRow {
   started_at: string | null
   ended_at: string | null
   mode: string
+  take_mode: string | null
   source: string
   status: RunStatus
   n_events: number
