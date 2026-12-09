@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+import cv2
+
 import match_settings
 
 from .config import Paths
@@ -32,6 +34,27 @@ def calib_dir(paths: Paths, take_id: str) -> Path:
     return paths.calibration / take_id.split("/")[0]
 
 
+_CAM_RE = re.compile(r"^camera_(\d+)_.*\.mp4$")
+
+
+def _videos(take_dir: Path) -> dict[int, Path]:
+    out = {}
+    for f in sorted(take_dir.glob("camera_*.mp4")):
+        m = _CAM_RE.match(f.name)
+        if m:
+            out.setdefault(int(m.group(1)), f)
+    return out
+
+
+def _duration(video: Path) -> float | None:
+    cap = cv2.VideoCapture(str(video))
+    try:
+        n, fps = cap.get(cv2.CAP_PROP_FRAME_COUNT), cap.get(cv2.CAP_PROP_FPS)
+    finally:
+        cap.release()
+    return round(n / fps, 2) if n > 0 and fps > 0 else None
+
+
 def list_takes(paths: Paths) -> list[dict]:
     """Takes newest first, excluded skipped; a take with an invalid take.json carries an "error"."""
     out = []
@@ -49,5 +72,9 @@ def list_takes(paths: Paths) -> list[dict]:
                 entry["mode"] = match_settings.load_mode(t)
             except ValueError as e:
                 entry["error"] = str(e)
+            vids = _videos(t)
+            entry["cameras"] = sorted(vids)
+            entry["has_detections"] = (t / "analysis" / "detections.csv").is_file()
+            entry["duration_s"] = _duration(vids[min(vids)]) if vids else None
             out.append(entry)
     return out

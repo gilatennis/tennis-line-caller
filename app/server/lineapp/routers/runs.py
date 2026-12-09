@@ -6,7 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .. import store, takes
+from .. import settings, store, takes
 from ..config import Paths
 from ..deps import get_paths, get_run_manager, get_session
 from ..runs import RunBusy, RunManager, call_message
@@ -45,7 +45,7 @@ def start_run(body: StartRun, rm: RunManager = Depends(get_run_manager), s: Sess
     take = store.get_setting(s, "take")
     if not take:
         raise HTTPException(422, "no take selected")
-    mode = store.get_setting(s, "mode")  # None: the take's own mode
+    mode = settings.effective_mode(s, paths)
     try:
         return {"run_id": rm.start(take, mode, body.source)}
     except RunBusy as e:
