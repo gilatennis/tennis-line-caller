@@ -1,15 +1,30 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import store
 from .config import Paths
+from .db import make_engine, migrate, session_factory
 from .routers import health
 
 
 def create_app(paths: Paths, speed: float | None = 1.0) -> FastAPI:
     """speed goes to the RunManager (later task); None means unpaced."""
-    app = FastAPI(title="Line caller operator app")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        migrate(paths.db)
+        app.state.engine = make_engine(paths.db)
+        app.state.session_factory = session_factory(app.state.engine)
+        with app.state.session_factory() as s:
+            store.mark_interrupted(s)
+        yield
+        app.state.engine.dispose()
+
+    app = FastAPI(title="Line caller operator app", lifespan=lifespan)
     app.state.paths = paths
     app.state.speed = speed
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"],
