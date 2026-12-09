@@ -1,5 +1,5 @@
 import type {
-  CalibView, CameraTile, CurrentRun, DiscoveredCamera, RunDetail, RunRow, RunState, Settings, Source, Take,
+  CalibFit, CalibView, CameraTile, CurrentRun, DiscoveredCamera, RunDetail, RunRow, RunState, Settings, Source, Take,
 } from './types'
 
 function detailText(detail: unknown): string {
@@ -82,4 +82,4 @@ export const calibDelete = (cam: number, body: { kind: string; name: string; ind
 export const calibSetFrame = (cam: number, frame: number, take?: string) =>
   request<CalibView>('POST', `/api/calibration/${cam}/frame${q({ take })}`, { frame })
 export const calibFit = (cam: number, take?: string) =>
-  request<CalibView>('POST', `/api/calibration/${cam}/fit${q({ take })}`)
+  request<CalibFit>('POST', `/api/calibration/${cam}/fit${q({ take })}`)

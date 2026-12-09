@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import TopBar, { type Tab } from './components/TopBar'
 import { connect, mergeCalls } from './ws'
+import Calibrate from './screens/Calibrate'
 import Cameras, { createPreviewStore } from './screens/Cameras'
 import type { Call, RunState, Settings } from './types'
 
@@ -14,6 +15,7 @@ export default function App() {
   const [run, setRun] = useState<RunState>(IDLE)
   const [calls, setCalls] = useState<Call[]>([])
   const [take, setTake] = useState<string | null>(null)
+  const running = run.state === 'running' || run.state === 'stopping'
   const previews = useMemo(createPreviewStore, [])
   const onSettings = useCallback((s: Settings) => setTake(s.take), [])
 
@@ -43,7 +45,9 @@ export default function App() {
       <TopBar tab={tab} onTab={setTab} run={run} onSettings={onSettings} />
       <main>
         {tab === 'cameras' ? (
-          <Cameras take={take} running={run.state === 'running' || run.state === 'stopping'} previews={previews} />
+          <Cameras take={take} running={running} previews={previews} />
+        ) : tab === 'calibrate' ? (
+          <Calibrate take={take} running={running} />
         ) : (
           <section className="panel">
             {tab} screen (placeholder){tab === 'live' ? `: ${calls.length} calls` : ''}

@@ -16,3 +16,19 @@ button, select { font: inherit; }
 .cam-meta, .cam-body { font-size: .8rem; opacity: .8; }
 .cam-large { position: fixed; inset: 2rem; background: #000e; z-index: 10; padding: .5rem; overflow: auto; cursor: zoom-out; }
 .cam-actions { display: flex; gap: 1rem; align-items: center; margin-bottom: .5rem; }
+.calib-top { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.calib-main { display: flex; gap: 1rem; align-items: flex-start; }
+.calib-left { width: 250px; flex: none; }
+.calib-lists { max-height: 42vh; overflow: auto; border: 1px solid #333; margin-bottom: .5rem; }
+.calib-lists h4 { margin: .4rem 0 .1rem; color: #fc6; }
+.calib-lists .item { display: flex; justify-content: space-between; padding: 1px 4px; cursor: pointer; }
+.calib-lists .item:hover { background: #333; }
+.calib-lists .item.sel { background: #124; outline: 1px solid #6af; }
+.calib-lists .item.done { color: #7e7; }
+.calib-lists .x { color: #f88; background: none; border: 0; cursor: pointer; }
+.calib-imgbox { position: relative; line-height: 0; cursor: crosshair; }
+.calib-imgbox img { max-width: calc(100vw - 320px); max-height: calc(100vh - 160px); display: block; }
+.calib-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.calib-fit { max-width: 100%; display: block; margin-top: .5rem; }
+.calib-loupe { position: fixed; right: 14px; bottom: 14px; border: 2px solid #fd0; background: #000; pointer-events: none; }
+.ok { color: #7f7; }

@@ -93,10 +93,15 @@ export interface ProgressMsg { type: 'progress'; frame: number; n_frames: number
 export type CallMsg = { type: 'call' } & Call
 export type WsMessage = RunStateMsg | ProgressMsg | CallMsg
 
-// Calibration view (CalibSession.view); detailed in the Calibrate screen task.
+// Calibration view (CalibSession.view)
+export interface CalibFit { rms_px: number; flags: string[]; k1: number; k2: number }
 export interface CalibView {
+  frame: number
+  points: { name: string; u: number; v: number }[]
+  lines: { line: string; u: number; v: number }[]
+  cal: CalibFit | null
+  has_overlay: boolean
   key_points: string[]
   key_pts_xz: Record<string, [number, number]>
   line_geom: Record<string, [[number, number], [number, number]]>
-  [k: string]: unknown
 }
