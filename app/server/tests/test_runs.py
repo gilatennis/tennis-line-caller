@@ -183,3 +183,40 @@ def test_detect_run_is_not_paced(paths, sf, make, monkeypatch):
         run = store.get_run(s, run_id)
         assert (run.status, run.source) == ("done", "detect")
         assert len(store.list_calls(s, run_id)) > 0
+
+
+def test_thread_start_failure_does_not_wedge_later_starts(sf, make, monkeypatch):
+    real_start = threading.Thread.start
+    failed = []
+
+    def start_once_fails(self):
+        if self.name.startswith("run-") and not failed:
+            failed.append(self.name)
+            raise RuntimeError("can't start new thread")
+        return real_start(self)
+    monkeypatch.setattr(threading.Thread, "start", start_once_fails)
+    rm, _ = make()
+    with pytest.raises(RuntimeError, match="can't start new thread"):
+        rm.start(TAKE_ID, "singles", "cache")
+    assert rm.state == "error" and rm.snapshot()["status"] == "error"
+    rm.stop()  # must not join the never-started thread either
+
+    run2 = rm.start(TAKE_ID, "singles", "cache")
+    rm.wait(5)
+    assert rm.state == "idle"
+    with sf() as s:
+        assert store.get_run(s, run2).status == "done"
+
+
+def test_thread_start_failure_with_finish_run_failure_still_sets_error(sf, make, monkeypatch):
+    def no_start(self):
+        raise RuntimeError("can't start new thread")
+
+    def bad_finish(*a, **kw):
+        raise OSError("db gone")
+    monkeypatch.setattr(threading.Thread, "start", no_start)
+    monkeypatch.setattr(store, "finish_run", bad_finish)
+    rm, _ = make()
+    with pytest.raises(RuntimeError, match="can't start new thread"):
+        rm.start(TAKE_ID, "singles", "cache")
+    assert rm.state == "error" and rm.error == "can't start new thread"

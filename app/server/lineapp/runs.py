@@ -124,8 +124,14 @@ class RunManager:
                 try:
                     thread.start()
                 except Exception as e:  # e.g. no threads left: close the row, report the error
-                    with self._sf() as s:
-                        store.finish_run(s, run_id, "error", str(e))
+                    with self._lock:
+                        if self._thread is thread:
+                            self._thread = None  # never started: a later start()/stop() must not join it
+                    try:
+                        with self._sf() as s:
+                            store.finish_run(s, run_id, "error", str(e))
+                    except Exception:  # as in the worker's finally: the state below must still be set
+                        log.exception("run %s: could not record the start failure", run_id)
                     with self._lock:
                         self._state, self._status, self._error = "error", "error", str(e)
                         self._publish_state_locked()
