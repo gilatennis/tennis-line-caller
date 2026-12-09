@@ -46,6 +46,7 @@ class RunManager:
         self._state = "idle"
         self._run_id: int | None = None
         self._error: str | None = None
+        self._status: str | None = None  # the run row's status: running|done|stopped|error
         self._info = {"take": None, "mode": None, "source": None, "n_frames": 0, "fps": None}
         self._frame = 0
         self._thread: threading.Thread | None = None
@@ -76,7 +77,7 @@ class RunManager:
 
     def _snapshot_locked(self) -> dict:
         return {"state": self._state, "run_id": self._run_id, **self._info, "frame": self._frame,
-                "error": self._error}
+                "status": self._status, "error": self._error}
 
     def _publish_state_locked(self) -> None:
         self._bc.publish_threadsafe({"type": "run_state", **self._snapshot_locked()})
@@ -99,10 +100,11 @@ class RunManager:
                     run_id = store.create_run(s, take, sess.mode, take_mode, sess.fps, source,
                                               engine_version()).id
                 stop = threading.Event()
-                thread = threading.Thread(target=self._work, args=(sess, preview, run_id, stop),
+                thread = threading.Thread(target=self._work, args=(sess, preview, run_id, stop, source),
                                           name=f"run-{run_id}", daemon=True)
                 with self._lock:
                     self._state, self._run_id, self._error, self._frame = "running", run_id, None, 0
+                    self._status = "running"
                     self._info = {"take": take, "mode": sess.mode, "source": source, "n_frames": sess.n_frames,
                                   "fps": sess.fps}
                     self._stop, self._thread = stop, thread
@@ -113,7 +115,7 @@ class RunManager:
                     with self._sf() as s:
                         store.finish_run(s, run_id, "error", str(e))
                     with self._lock:
-                        self._state, self._error = "error", str(e)
+                        self._state, self._status, self._error = "error", "error", str(e)
                         self._publish_state_locked()
                     raise
             except BaseException:
@@ -140,10 +142,11 @@ class RunManager:
         if thread is not None:
             thread.join(timeout)
 
-    def _work(self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event) -> None:
+    def _work(self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event,
+              source: str) -> None:
         status, err = "error", "worker exited unexpectedly"
         try:
-            status = self._steps(sess, preview, run_id, stop)
+            status = self._steps(sess, preview, run_id, stop, paced=source == "cache")
             err = None
         except Exception as e:
             log.exception("run %s failed", run_id)
@@ -159,11 +162,14 @@ class RunManager:
                     status, err = "error", str(e) or type(e).__name__
             with self._lock:
                 self._state = "error" if status == "error" else "idle"
-                self._error = err
+                self._status, self._error = status, err
                 self._publish_state_locked()
 
-    def _steps(self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event) -> str:
-        fps, n_frames, speed = sess.fps, sess.n_frames, self._speed
+    def _steps(self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event,
+               paced: bool) -> str:
+        """Paced to `speed` for cached detections only: source=detect runs as fast as the GPU allows."""
+        fps, n_frames = sess.fps, sess.n_frames
+        speed = self._speed if paced else None
         t0, last_progress = time.monotonic(), None
         with self._sf() as s:
             for f, anns in sess.steps():

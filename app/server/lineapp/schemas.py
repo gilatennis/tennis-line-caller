@@ -16,6 +16,7 @@ class RunStateMessage(BaseModel):
     frame: int
     n_frames: int
     fps: float | None
+    status: Literal["running", "done", "stopped", "error"] | None
     error: str | None
 
 

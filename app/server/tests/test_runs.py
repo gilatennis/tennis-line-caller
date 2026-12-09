@@ -82,7 +82,7 @@ def test_run_stores_and_publishes_same_calls_as_replay_take(paths, sf, loop, mak
     rm, client = make()
     run_id = rm.start(TAKE_ID, "singles", "cache")
     rm.wait(5)
-    assert rm.state == "idle"
+    assert rm.state == "idle" and rm.snapshot()["status"] == "done"
     with sf() as s:
         run = store.get_run(s, run_id)
         assert (run.status, run.mode, run.take_mode, run.fps, run.source) == ("done", "singles", "singles", 30.0,
@@ -104,7 +104,7 @@ def test_run_stores_and_publishes_same_calls_as_replay_take(paths, sf, loop, mak
     calls = [CallMessage(**m) for m in msgs if m["type"] == "call"]
     assert [(c.run_id, c.event, c.half, c.call) for c in calls] == [(run_id, e[0], e[2], e[3]) for e in stored]
     states = [RunStateMessage(**m) for m in msgs if m["type"] == "run_state"]
-    assert [s.state for s in states] == ["running", "idle"]
+    assert [(s.state, s.status) for s in states] == [("running", "running"), ("idle", "done")]
     assert states[-1].run_id == run_id and states[-1].take == TAKE_ID and states[-1].error is None
     for m in msgs:
         if m["type"] == "progress":
@@ -132,7 +132,7 @@ def test_stop_ends_run_as_stopped(sf, make):
     t0 = time.monotonic()
     rm.stop()
     assert time.monotonic() - t0 < 1.0
-    assert rm.state == "idle"
+    assert rm.state == "idle" and rm.snapshot()["status"] == "stopped"
     with sf() as s:
         run = store.get_run(s, run_id)
         assert run.status == "stopped" and run.ended_at is not None
@@ -143,7 +143,7 @@ def test_missing_detections_raises_before_thread(paths, sf, make):
     rm, _ = make()
     with pytest.raises(FileNotFoundError, match="detections.csv"):
         rm.start(TAKE_ID, "singles", "cache")
-    assert rm.state == "idle" and rm.current_run_id is None
+    assert rm.state == "idle" and rm.current_run_id is None and rm.snapshot()["status"] is None
     with sf() as s:
         assert store.list_runs(s) == []
 
@@ -160,12 +160,26 @@ def test_worker_exception_sets_error_and_allows_restart(sf, loop, make, monkeypa
         run = store.get_run(s, run_id)
         assert (run.status, run.error) == ("error", "boom")
     last = [m for m in messages(loop, client) if m["type"] == "run_state"][-1]
-    assert (last["state"], last["error"], last["run_id"]) == ("error", "boom", run_id)
+    assert (last["state"], last["status"], last["error"], last["run_id"]) == ("error", "error", "boom", run_id)
 
     monkeypatch.undo()
     run2 = rm.start(TAKE_ID, "singles", "cache")
-    assert run2 != run_id and rm.error is None
+    assert run2 != run_id and rm.error is None and rm.snapshot()["status"] == "running"
     rm.wait(5)
     assert rm.state == "idle"
     with sf() as s:
         assert store.get_run(s, run2).status == "done"
+
+
+def test_detect_run_is_not_paced(paths, sf, make, monkeypatch):
+    """source=detect runs as fast as the GPU allows, whatever the manager's speed. The detector
+    is stubbed with the cached detections; at speed 1e-6 a paced run would never finish."""
+    monkeypatch.setattr(replay_session, "detect_frames", replay_session.cache_frames)
+    rm, _ = make(speed=1e-6)
+    run_id = rm.start(TAKE_ID, "singles", "detect")
+    rm.wait(5)
+    assert rm.state == "idle" and rm.snapshot()["status"] == "done"
+    with sf() as s:
+        run = store.get_run(s, run_id)
+        assert (run.status, run.source) == ("done", "detect")
+        assert len(store.list_calls(s, run_id)) > 0
