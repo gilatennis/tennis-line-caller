@@ -15,7 +15,7 @@
 ```
 camera_*.mp4 ─ offline_detect ─▶ detections.csv ─ clean_rallies ─▶ moving / rallies / static_spots.csv
    (ball_detector + ball_tracker)                                          │
-calibration/<date>/cam*.json, match.json, camera_moves.json ──▶ call_lines (bounce_2d → line_judge) ─▶ calls.csv, court_map.png
+calibration/<date>/cam*.json, take.json ──▶ call_lines (bounce_2d → line_judge) ─▶ calls.csv, court_map.png
                                                                           │
                                    render_demo ─▶ demo.mp4    review_calls ─▶ eval/bounces.json ─ run_eval ─▶ eval/report.md
 process_take.py orchestrates detect → clean → calls → render, skipping stages whose outputs are already up to date
@@ -62,7 +62,7 @@ The scripts in `tools/` are thin wrappers around these. That's a sound shape: ea
 2. **The orchestrator rebuilds only what's stale**, by comparing file times against inputs and stage code. You can rerun at any stage, and each intermediate file can be inspected.
 3. **Settings record where they came from**, for example "Tuned on 2026-09-15/10-58-29, then frozen" and "Picked on … labels (14/18 false out, 0/58 real)". That's rare and valuable.
 4. **The evaluation discipline is built into the code.** Labels are matched by time, not event number. Blind first labels are kept. Rejected events are reported separately. Held-out takes are scored once.
-5. **Per-take overrides are files** (`match.json`, `camera_moves.json`), and they're validated when loaded.
+5. **Per-take overrides are one file** (`take.json`: `"mode"`, `"camera_moves"`), and they're validated when loaded.
 
 ## Problems, worst first
 

@@ -290,13 +290,13 @@ class CallsModeTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_column_wins(self):
-        (self.d / "match.json").write_text('{"mode": "singles"}')
+        (self.d / "take.json").write_text('{"mode": "singles"}')
         df = calls_df().assign(mode="doubles")
         self.assertEqual(rc.calls_mode(df, self.d), "doubles")
 
-    def test_legacy_calls_are_singles_even_if_match_json_says_doubles(self):
+    def test_legacy_calls_are_singles_even_if_take_json_says_doubles(self):
         self.assertEqual(rc.calls_mode(calls_df(), self.d), "singles")
-        (self.d / "match.json").write_text('{"mode": "doubles"}')
+        (self.d / "take.json").write_text('{"mode": "doubles"}')
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(rc.calls_mode(calls_df(), self.d), "singles")
         self.assertIn("re-run call_lines", out.getvalue())

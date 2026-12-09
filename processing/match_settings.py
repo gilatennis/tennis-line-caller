@@ -1,59 +1,38 @@
-"""Per-take match settings: recordings/<session>/<take>/match.json.
+"""Per-take settings: recordings/<session>/<take>/take.json.
 
-  {"mode": "singles"}   or   {"mode": "doubles"}
+  {"mode": "doubles", "camera_moves": {"0": 4508}, "excluded": true, "note": "why"}
 
-No file means singles. A command-line override wins over the file.
+Every key is optional; no file means singles, no moves, not excluded.
+  mode          "singles" or "doubles". A command-line override wins over the file.
+  camera_moves  {"<camera>": <first frame after the move>}. A camera listed here was
+                bumped mid-take; its court calibration is not valid from that frame
+                on, so its detections are ignored and no court lines are drawn.
+  excluded      true hides the take from lists and scoring.
+  note          free text.
 """
 import json
+import os
+import tempfile
 from pathlib import Path
 
 import court
 import pandas as pd
 import rig
 
-FILENAME = "match.json"
+TAKE_FILE = "take.json"
+KEYS = ("mode", "camera_moves", "excluded", "note")
+OLD_FILES = ("match.json", "camera_moves.json")
 DEFAULT_MODE = "singles"
 
 
-def load_mode(take_dir, override=None):
-    """Match mode for a take: override if given, else match.json, else singles."""
-    if override is not None:
-        mode = override
-    else:
-        p = Path(take_dir) / FILENAME
-        if not p.exists():
-            return DEFAULT_MODE
-        try:
-            data = json.loads(p.read_text())
-        except json.JSONDecodeError as e:
-            raise ValueError(f"{p}: not valid JSON ({e})")
-        if not isinstance(data, dict) or "mode" not in data:
-            raise ValueError(f"{p}: expected an object with a \"mode\" key")
-        mode = data["mode"]
-    if mode not in court.MODES:
-        raise ValueError(f"bad mode {mode!r}, expected one of {court.MODES}")
-    return mode
-
-
-def save_mode(take_dir, mode):
-    if mode not in court.MODES:
-        raise ValueError(f"bad mode {mode!r}, expected one of {court.MODES}")
-    p = Path(take_dir) / FILENAME
-    p.write_text(json.dumps({"mode": mode}) + "\n")
-    return p
-
-
-# --- camera moves -----------------------------------------------------------
-# recordings/<session>/<take>/camera_moves.json: {"<camera>": <first frame after the move>}
-# A camera listed here was bumped mid-take; its court calibration is not valid
-# from that frame on, so its detections are ignored and no court lines are drawn.
-
-MOVES_FILENAME = "camera_moves.json"
-
-
-def load_camera_moves(take_dir):
-    """{camera_id: first invalid frame} for a take; {} without the file."""
-    p = Path(take_dir) / MOVES_FILENAME
+def load_take(take_dir) -> dict:
+    """The raw contents of a take's take.json; {} if there is none."""
+    take_dir = Path(take_dir)
+    for name in OLD_FILES:
+        if (take_dir / name).exists():
+            raise ValueError(f"{take_dir / name}: old settings file; run tools/migrate_take_json.py "
+                             f"to move it into {TAKE_FILE}")
+    p = take_dir / TAKE_FILE
     if not p.exists():
         return {}
     try:
@@ -61,7 +40,56 @@ def load_camera_moves(take_dir):
     except json.JSONDecodeError as e:
         raise ValueError(f"{p}: not valid JSON ({e})")
     if not isinstance(data, dict):
-        raise ValueError(f"{p}: expected an object like {{\"0\": 4508}}")
+        raise ValueError(f"{p}: expected an object like {{\"mode\": \"doubles\"}}")
+    unknown = sorted(set(data) - set(KEYS))
+    if unknown:
+        raise ValueError(f"{p}: unknown key {unknown[0]!r}, expected one of {KEYS}")
+    return data
+
+
+def update_take(take_dir, **changes) -> Path:
+    """Merge changes into take.json (written atomically); returns its path."""
+    unknown = sorted(set(changes) - set(KEYS))
+    if unknown:
+        raise ValueError(f"unknown key {unknown[0]!r}, expected one of {KEYS}")
+    if "mode" in changes and changes["mode"] not in court.MODES:
+        raise ValueError(f"bad mode {changes['mode']!r}, expected one of {court.MODES}")
+    take_dir = Path(take_dir)
+    data = {**load_take(take_dir), **changes}
+    p = take_dir / TAKE_FILE
+    fd, tmp = tempfile.mkstemp(dir=take_dir, prefix=".take-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(data, indent=2) + "\n")
+        os.replace(tmp, p)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return p
+
+
+def load_mode(take_dir, override=None) -> str:
+    """Match mode for a take: override if given, else take.json, else singles."""
+    mode = override if override is not None else load_take(take_dir).get("mode", DEFAULT_MODE)
+    if mode not in court.MODES:
+        raise ValueError(f"bad mode {mode!r}, expected one of {court.MODES}")
+    return mode
+
+
+def save_mode(take_dir, mode) -> Path:
+    return update_take(take_dir, mode=mode)
+
+
+def is_excluded(take_dir) -> bool:
+    return load_take(take_dir).get("excluded", False) is True
+
+
+def load_camera_moves(take_dir) -> dict:
+    """{camera_id: first invalid frame} for a take; {} if none."""
+    p = Path(take_dir) / TAKE_FILE
+    data = load_take(take_dir).get("camera_moves", {})
+    if not isinstance(data, dict):
+        raise ValueError(f"{p}: camera_moves: expected an object like {{\"0\": 4508}}")
     moves = {}
     for k, v in data.items():
         if not (isinstance(k, str) and k.isdigit() and int(k) in rig.load_rig().ids):

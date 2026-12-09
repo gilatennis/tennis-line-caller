@@ -42,7 +42,7 @@ def stages(take, cal, code_dir=CODE, take_arg="", fps=30.0, mode=None):
     tools = code_dir / "tools"
     model = code_dir.parent / "models/ball_detection/weights/best.pt"
     videos = sorted(take.glob("camera_*.mp4"))
-    match = [take / f for f in ("match.json", "camera_moves.json") if (take / f).exists()]
+    match = [take / "take.json"] if (take / "take.json").exists() else []
     py = [sys.executable]
     return [
         Stage("detect",
@@ -109,7 +109,7 @@ def main():
     ap.add_argument("take", help="<date>/<time> under recordings/")
     ap.add_argument("--from", dest="start", choices=ORDER, help="force this stage and all later ones")
     ap.add_argument("--no-render", action="store_true", help="skip the demo video")
-    ap.add_argument("--mode", choices=["singles", "doubles"], help="override <take>/match.json")
+    ap.add_argument("--mode", choices=["singles", "doubles"], help="override <take>/take.json")
     ap.add_argument("--dry-run", action="store_true", help="show what would run, run nothing")
     a = ap.parse_args()
 

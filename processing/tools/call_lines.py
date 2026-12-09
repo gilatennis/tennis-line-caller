@@ -2,7 +2,7 @@
 
   python call_lines.py <date>/<time> [--mode singles|doubles]
 
-The match mode (which sidelines count) comes from <take>/match.json, default
+The match mode (which sidelines count) comes from <take>/take.json, default
 singles; --mode overrides it.
 
 Reads <take>/analysis/moving.csv + rallies.csv, runs per-camera bounce detection
@@ -167,7 +167,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("take", help="<date>/<time> under recordings/")
     ap.add_argument("--mode", choices=court.MODES,
-                    help="override <take>/match.json (default: file, else singles)")
+                    help="override <take>/take.json (default: file, else singles)")
     ap.add_argument("--fps", type=float, help="the take's frame rate (default: read from its videos)")
     a = ap.parse_args()
     s = run(ROOT / "recordings" / a.take,

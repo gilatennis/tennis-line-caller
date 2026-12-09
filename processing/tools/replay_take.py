@@ -134,7 +134,7 @@ def main():
     ap.add_argument("take", help="<date>/<time> under recordings/")
     ap.add_argument("--source", choices=("cache", "detect"), default="cache")
     ap.add_argument("--seconds", type=float, help="replay only the first N seconds")
-    ap.add_argument("--mode", choices=court.MODES, help="override <take>/match.json")
+    ap.add_argument("--mode", choices=court.MODES, help="override <take>/take.json")
     ap.add_argument("--fps", type=float, help="the take's frame rate (default: read from its videos)")
     ap.add_argument("--quiet", action="store_true", help="don't print each call")
     a = ap.parse_args()

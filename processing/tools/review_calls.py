@@ -172,7 +172,7 @@ def events_payload(calls_df, take_labels, blind=True, tol=TOL):
 def calls_mode(calls_df, take_dir):
   """Match mode the calls were judged under: the calls.csv mode column.
 
-  A calls.csv without the column predates modes and was judged singles, whatever match.json says now.
+  A calls.csv without the column predates modes and was judged singles, whatever take.json says now.
   """
   if "mode" in calls_df.columns:
     modes = set(calls_df["mode"].dropna().astype(str))
@@ -185,7 +185,7 @@ def calls_mode(calls_df, take_dir):
       return mode
   if match_settings.load_mode(take_dir) != "singles":
     print("warning: calls.csv has no mode column (judged singles); "
-          "match.json says otherwise, re-run call_lines", flush=True)
+          "take.json says otherwise, re-run call_lines", flush=True)
   return "singles"
 
 

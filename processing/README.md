@@ -52,7 +52,7 @@ page: [`docs/pi-setup.md`](../docs/pi-setup.md).
 | Cameras | `camera_discovery.py`, `camera_status.py` (health table), `status_server.py` (status page), `camera_controller.py`, `bandwidth_monitor.py` |
 | Streams and sync | `stream_receiver.py` (GStreamer per camera), `sei_timestamp.py`, `synchronizer.py`, `ntp_server.py`, `recorder.py`, `simulation.py` |
 | Detection | `ball_detector.py` (YOLO), `ball_tracker.py` (per-camera Kalman), `detection_types.py` |
-| Line calling | `timebase.py` (frame-rate scaling), `match_settings.py` (`match.json`, `camera_moves.json`), `calibration.py`, `court.py`, `bounce_2d.py`, `line_judge.py`, `eval_labels.py` |
+| Line calling | `timebase.py` (frame-rate scaling), `match_settings.py` (`take.json`), `calibration.py`, `court.py`, `bounce_2d.py`, `line_judge.py`, `eval_labels.py` |
 | `tools/` | `process_take.py` runs `offline_detect.py` → `clean_rallies.py` → `call_lines.py` → `render_demo.py`; also `calibrate_court.py`, `review_calls.py`, `fps_probe.py`, and diagnostics (`timeline.py`, `find_bounces.py`, `label_bounces.py`, `ball_count_scan.py`) |
 
 Tests sit next to the code as `test_*.py`:

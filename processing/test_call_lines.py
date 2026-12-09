@@ -79,7 +79,7 @@ class TestCallLines(unittest.TestCase):
         """cam0 is the only calibrated camera; once it moved at frame 0 nothing is left to call."""
         before = call_lines.run(self.take, self.calib)["n_events"]
         self.assertGreater(before, 0)
-        (self.take / "camera_moves.json").write_text('{"0": 0}')
+        (self.take / "take.json").write_text('{"camera_moves": {"0": 0}}')
         s = call_lines.run(self.take, self.calib)
         self.assertEqual(s["n_events"], 0)
         self.assertEqual(s["camera_moves"], {0: 0})
@@ -94,8 +94,8 @@ class TestCallLines(unittest.TestCase):
         self.assertEqual(s["n_events"], 0)
         self.assertEqual(len(pd.read_csv(ana / "calls.csv")), 0)
 
-    def test_mode_from_match_json_and_override(self):
-        (self.take / "match.json").write_text('{"mode": "doubles"}')
+    def test_mode_from_take_json_and_override(self):
+        (self.take / "take.json").write_text('{"mode": "doubles"}')
         s = call_lines.run(self.take, self.calib)
         df = pd.read_csv(self.take / "analysis/calls.csv")
         self.assertEqual(s["mode"], "doubles")
@@ -103,8 +103,8 @@ class TestCallLines(unittest.TestCase):
         s = call_lines.run(self.take, self.calib, "singles")
         self.assertEqual(set(pd.read_csv(self.take / "analysis/calls.csv")["mode"]), {"singles"})
 
-    def test_bad_match_json_fails_before_writing(self):
-        (self.take / "match.json").write_text('{"mode": "mixed"}')
+    def test_bad_take_json_fails_before_writing(self):
+        (self.take / "take.json").write_text('{"mode": "mixed"}')
         with self.assertRaises(ValueError):
             call_lines.run(self.take, self.calib)
         self.assertFalse((self.take / "analysis/calls.csv").exists())

@@ -1,5 +1,4 @@
 """Synthetic takes for replay tests, and their reference through the full batch chain."""
-import json
 import os
 import sys
 from pathlib import Path
@@ -10,6 +9,7 @@ import pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
 import call_lines  # noqa: E402
 import clean_rallies  # noqa: E402
+import match_settings as ms  # noqa: E402
 import schema  # noqa: E402
 from calibration import CameraCalibration, save_calibration  # noqa: E402
 
@@ -78,7 +78,7 @@ def batch_reference(tmpdir, dets, cams_calibrated, camera_moves=None, fps=30.0, 
     clean_rallies.write_rallies(rallies, [(cams, seen[:, s:e].mean(1)) for s, e in rallies],
                                 take / "analysis/rallies.csv", fps)
     if camera_moves:
-        (take / "camera_moves.json").write_text(json.dumps({str(k): v for k, v in camera_moves.items()}))
+        ms.update_take(take, camera_moves={str(k): v for k, v in camera_moves.items()})
     for c in cams_calibrated:
         save_calibration(make_cal(c), calib / f"cam{c}.json")
     call_lines.run(take, calib, mode="singles", fps=fps)

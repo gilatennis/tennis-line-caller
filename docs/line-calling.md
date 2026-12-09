@@ -51,7 +51,7 @@ Single stages, when needed: `processing/tools/call_lines.py <take>` and
 `processing/tools/render_demo.py <take> [--start S --end S]`.
 
 **Singles or doubles.** Singles by default (sidelines ±4.115 m). For doubles, put
-`{"mode": "doubles"}` in `recordings/<take>/match.json` (±5.485 m) or pass `--mode`, which
+`"mode": "doubles"` in `recordings/<take>/take.json` (±5.485 m) or pass `--mode`, which
 overrides the file. `calls.csv`, the review page and each label record the mode; the eval report
 warns when labels and calls disagree.
 
@@ -68,10 +68,12 @@ near the ground) are kept in `calls.csv` but not announced.
 - **Missing cameras.** A take may have any subset of the six cameras. A half with no camera is
   reported as not called. With one camera on a half, every event there is single-camera, which is
   the weakest kind (84% precision vs 99% for multi-camera on 2026-09-15).
-- **Camera moved during a take.** Put `recordings/<take>/camera_moves.json` next to the videos,
-  mapping camera id to the first frame after the move, e.g. `{"0": 1100}`. The calls stage then
+- **Camera moved during a take.** Put a `"camera_moves"` key in `recordings/<take>/take.json` next to the videos,
+  mapping camera id to the first frame after the move, e.g. `{"camera_moves": {"0": 1100}}`. The calls stage then
   ignores that camera from that frame on, and the review page draws no court lines on it.
   `process_take.py` reruns the calls when this file changes.
+  Takes recorded before `take.json` have `match.json` / `camera_moves.json`; `tools/migrate_take_json.py`
+  merges them into `take.json` (`--dry-run` lists what it would change).
 
 ## 4. Review and label
 
