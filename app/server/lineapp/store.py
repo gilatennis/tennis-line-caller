@@ -62,5 +62,5 @@ def list_calls(s: Session, run_id: int) -> list[Call]:
 
 
 def mark_interrupted(s: Session) -> None:
-    s.execute(update(Run).where(Run.status == "running").values(status="stopped"))
+    s.execute(update(Run).where(Run.status == "running").values(status="stopped", ended_at=_now()))
     s.commit()

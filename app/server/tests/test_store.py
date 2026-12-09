@@ -58,4 +58,5 @@ def test_mark_interrupted(tmp_path):
         store.finish_run(s, done.id, "done")
         store.mark_interrupted(s)
         assert store.get_run(s, run.id).status == "stopped"
+        assert store.get_run(s, run.id).ended_at is not None
         assert store.get_run(s, done.id).status == "done"
