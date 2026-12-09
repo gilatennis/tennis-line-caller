@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import * as api from './api'
@@ -77,3 +77,21 @@ describe('App speech', () => {
     await act(async () => {})
   })
 })
+
+describe('App settings', () => {
+  it('a settings message from another tab updates the top bar', async () => {
+    render(<App />)
+    const NEW = '2026-12-02/09-00-00'
+    await screen.findByText('take: singles')
+    vi.mocked(api.takes).mockResolvedValue([
+      { id: TAKE, mode: 'singles', cameras: [0, 1], has_detections: true, duration_s: 10 },
+      { id: NEW, mode: 'doubles', cameras: [0], has_detections: true, duration_s: 5 },
+    ])
+    send({ type: 'settings', take: NEW, mode: 'doubles', take_mode: 'doubles' })
+    expect(await screen.findByText('take: doubles')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Take' })).toHaveValue(NEW))
+    expect(screen.getByRole('button', { name: 'Doubles' })).toHaveClass('active')
+    await waitFor(() => expect(api.cameras).toHaveBeenLastCalledWith(NEW)) // the screens follow the new take
+  })
+})
+

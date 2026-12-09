@@ -1,5 +1,5 @@
 import court
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -22,8 +22,8 @@ def get_settings(s: Session = Depends(get_session), paths: Paths = Depends(get_p
 
 
 @router.put("/settings")
-def put_settings(body: SettingsUpdate, s: Session = Depends(get_session), paths: Paths = Depends(get_paths),
-                 rm: RunManager = Depends(get_run_manager)):
+def put_settings(body: SettingsUpdate, request: Request, s: Session = Depends(get_session),
+                 paths: Paths = Depends(get_paths), rm: RunManager = Depends(get_run_manager)):
     if run_active(rm):
         raise HTTPException(409, "settings are locked during a run")
     if body.mode is not None and body.mode not in court.MODES:
@@ -39,4 +39,7 @@ def put_settings(body: SettingsUpdate, s: Session = Depends(get_session), paths:
         store.set_setting(s, "take", body.take)
     if mode is not None:
         store.set_setting(s, "mode", mode)
-    return settings.view(s, paths)
+    view = settings.view(s, paths)
+    # tell every open tab (sync route: runs off the event loop, so hand over thread-safely)
+    request.app.state.broadcaster.publish_threadsafe({"type": "settings", **view})
+    return view

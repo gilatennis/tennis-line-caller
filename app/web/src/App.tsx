@@ -19,6 +19,7 @@ export default function App() {
   const [calls, setCalls] = useState<Call[]>([])
   const [fresh, setFresh] = useState<Call | null>(null)
   const [take, setTake] = useState<string | null>(null)
+  const [pushed, setPushed] = useState<Settings | null>(null) // settings changed by any tab, via the WebSocket
   const running = run.state === 'running' || run.state === 'stopping'
   const previews = useMemo(createPreviewStore, [])
   const onSettings = useCallback((s: Settings) => setTake(s.take), [])
@@ -35,6 +36,11 @@ export default function App() {
             setRun(state)
           } else if (m.type === 'progress') {
             setRun((r) => ({ ...r, frame: m.frame, n_frames: m.n_frames }))
+          } else if (m.type === 'settings') {
+            const { type: _t, ...s } = m
+            void _t
+            setTake(s.take)
+            setPushed(s)
           } else {
             const { type: _t, ...call } = m
             void _t
@@ -53,7 +59,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <TopBar tab={tab} onTab={setTab} run={run} onSettings={onSettings} />
+      <TopBar tab={tab} onTab={setTab} run={run} onSettings={onSettings} pushed={pushed} />
       <main>
         {tab === 'cameras' ? (
           <Cameras take={take} running={running} previews={previews} />

@@ -15,9 +15,11 @@ interface Props {
   onTab: (t: Tab) => void
   run: RunState
   onSettings?: (s: Settings) => void
+  /** Settings broadcast over the WebSocket after a change in any tab; shown as they arrive. */
+  pushed?: Settings | null
 }
 
-export default function TopBar({ tab, onTab, run, onSettings }: Props) {
+export default function TopBar({ tab, onTab, run, onSettings, pushed }: Props) {
   const [takes, setTakes] = useState<Take[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -27,6 +29,12 @@ export default function TopBar({ tab, onTab, run, onSettings }: Props) {
     api.takes().then(setTakes, (e: Error) => setError(e.message))
     api.settings().then((s) => { setSettings(s); onSettings?.(s) }, (e: Error) => setError(e.message))
   }, [onSettings])
+
+  useEffect(() => {
+    if (!pushed) return
+    setSettings(pushed)
+    api.takes().then(setTakes, (e: Error) => setError(e.message)) // a newly selected take may be new to this tab
+  }, [pushed])
 
   const update = (body: { take?: string; mode?: string }) => {
     setError(null)
@@ -69,6 +77,11 @@ export default function TopBar({ tab, onTab, run, onSettings }: Props) {
       <span className={`run-state ${run.state}`}>
         {run.state}{running && run.n_frames > 0 ? ` ${run.frame}/${run.n_frames}` : ''}
       </span>
+      {running && run.take && (
+        <span className="run-info" data-testid="run-info" title="take and mode of the running run">
+          {run.take}{run.mode ? ` · ${run.mode}` : ''}
+        </span>
+      )}
       {run.state === 'error' && run.error && <span className="error">{run.error}</span>}
       {error && <span className="error" role="alert">{error}</span>}
     </header>

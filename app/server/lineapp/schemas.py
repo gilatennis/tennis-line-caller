@@ -41,3 +41,11 @@ class CallMessage(BaseModel):
     flags: list[str]
     rejected: str
     delay_s: float
+
+
+class SettingsMessage(BaseModel):
+    """Sent after PUT /api/settings so every open tab shows the same take and mode; same body as GET."""
+    type: Literal["settings"] = "settings"
+    take: str | None
+    mode: str | None
+    take_mode: str | None

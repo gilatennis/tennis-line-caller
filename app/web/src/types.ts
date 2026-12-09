@@ -92,7 +92,9 @@ export interface CurrentRun {
 export type RunStateMsg = { type: 'run_state' } & RunState
 export interface ProgressMsg { type: 'progress'; frame: number; n_frames: number }
 export type CallMsg = { type: 'call' } & Call
-export type WsMessage = RunStateMsg | ProgressMsg | CallMsg
+/** Sent after any PUT /api/settings (from any tab); same body as GET /api/settings. */
+export type SettingsMsg = { type: 'settings' } & Settings
+export type WsMessage = RunStateMsg | ProgressMsg | CallMsg | SettingsMsg
 
 // Calibration view (CalibSession.view)
 export interface CalibFit { rms_px: number; flags: string[]; k1: number; k2: number }

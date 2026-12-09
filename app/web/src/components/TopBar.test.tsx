@@ -35,4 +35,27 @@ describe('TopBar', () => {
     expect(screen.getByRole('button', { name: 'Doubles' })).toBeDisabled()
     expect(screen.getByText(/running/i)).toBeInTheDocument()
   })
+
+  it('applies settings pushed from another tab and reloads the take list', async () => {
+    const { rerender } = render(<TopBar {...props} />)
+    await screen.findByText('take: doubles')
+    expect(api.takes).toHaveBeenCalledTimes(1)
+    const NEW = '2026-12-02/09-00-00'
+    vi.mocked(api.takes).mockResolvedValue([
+      { id: '2026-12-01/10-00-00', mode: 'doubles', cameras: [0, 1], has_detections: true, duration_s: 10 },
+      { id: NEW, mode: 'singles', cameras: [0], has_detections: true, duration_s: 5 },
+    ])
+    rerender(<TopBar {...props} pushed={{ take: NEW, mode: 'singles', take_mode: 'singles' }} />)
+    expect(await screen.findByText('take: singles')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Take' })).toHaveValue(NEW))
+    expect(screen.getByRole('button', { name: 'Singles' })).toHaveClass('active')
+    expect(screen.getByRole('button', { name: 'Doubles' })).not.toHaveClass('active')
+    expect(api.takes).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the running take and mode', async () => {
+    render(<TopBar {...props} run={{ ...idle, state: 'running', status: 'running', take: '2026-11-30/08-00-00', mode: 'doubles' }} />)
+    await screen.findByText('take: doubles')
+    expect(screen.getByTestId('run-info')).toHaveTextContent('2026-11-30/08-00-00 · doubles')
+  })
 })

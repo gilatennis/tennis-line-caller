@@ -57,3 +57,17 @@ def test_ws_disconnect_unregisters_client(paths):
             read_json(ws)
             assert len(bc._clients) == 1
         wait_until(lambda: not bc._clients)
+
+
+def test_settings_change_is_broadcast(paths):
+    """A second tab learns about a take/mode change made in another tab."""
+    from lineapp.schemas import SettingsMessage
+
+    with TestClient(create_app(paths, speed=None)) as c:
+        with c.websocket_connect("/ws") as ws:
+            assert read_json(ws)["type"] == "run_state"
+            body = c.put("/api/settings", json={"take": TAKE_ID, "mode": "doubles"}).json()
+            m = read_json(ws)
+            assert m == {"type": "settings", **body} == {"type": "settings", **c.get("/api/settings").json()}
+            assert (m["take"], m["mode"]) == (TAKE_ID, "doubles")
+            SettingsMessage(**m)
