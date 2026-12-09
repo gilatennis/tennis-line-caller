@@ -40,6 +40,20 @@ class MigrateTest(unittest.TestCase):
         self.assertEqual(migrate_take_json.migrate(self.root), [])
         self.assertEqual((self.a / "take.json").read_text(), before)
 
+    def test_invalid_settings_raise_before_anything_is_renamed(self):
+        (self.a / "match.json").write_text('{"mode": "mixed"}')
+        with self.assertRaises(ValueError):
+            migrate_take_json.migrate(self.root)
+        self.assertTrue((self.a / "match.json").exists())
+        self.assertTrue((self.a / "camera_moves.json").exists())
+        self.assertFalse((self.a / "take.json").exists())
+
+    def test_existing_take_json_with_unknown_key_raises_before_rename(self):
+        (self.a / "take.json").write_text('{"mdoe": "doubles"}')
+        with self.assertRaises(ValueError):
+            migrate_take_json.migrate(self.root)
+        self.assertTrue((self.a / "match.json").exists())
+
     def test_marks_room_test_excluded(self):
         t = self.root / "2026-09-15/09-20-36"
         t.mkdir(parents=True)

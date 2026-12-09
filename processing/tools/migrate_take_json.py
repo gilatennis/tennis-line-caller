@@ -41,6 +41,7 @@ def migrate(recordings_root: Path, dry_run: bool = False) -> list:
         old = [take / n for n in ms.OLD_FILES if (take / n).exists()]
         if not old and all(existing.get(k) == v for k, v in changes.items()):
             continue
+        ms.check_take({**existing, **changes}, take / ms.TAKE_FILE)  # before touching any file
         changed.append(take)
         if dry_run:
             continue

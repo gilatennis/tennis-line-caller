@@ -47,16 +47,22 @@ def load_take(take_dir) -> dict:
     return data
 
 
+def check_take(data: dict, where) -> None:
+    """Raise ValueError unless data is a valid take.json body (keys, mode, camera_moves)."""
+    unknown = sorted(set(data) - set(KEYS))
+    if unknown:
+        raise ValueError(f"{where}: unknown key {unknown[0]!r}, expected one of {KEYS}")
+    if "mode" in data and data["mode"] not in court.MODES:
+        raise ValueError(f"{where}: bad mode {data['mode']!r}, expected one of {court.MODES}")
+    _parse_moves(data.get("camera_moves", {}), where)
+
+
 def update_take(take_dir, **changes) -> Path:
     """Merge changes into take.json (written atomically); returns its path."""
-    unknown = sorted(set(changes) - set(KEYS))
-    if unknown:
-        raise ValueError(f"unknown key {unknown[0]!r}, expected one of {KEYS}")
-    if "mode" in changes and changes["mode"] not in court.MODES:
-        raise ValueError(f"bad mode {changes['mode']!r}, expected one of {court.MODES}")
     take_dir = Path(take_dir)
-    data = {**load_take(take_dir), **changes}
     p = take_dir / TAKE_FILE
+    data = {**load_take(take_dir), **changes}
+    check_take(data, p)
     fd, tmp = tempfile.mkstemp(dir=take_dir, prefix=".take-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w") as f:
@@ -84,10 +90,7 @@ def is_excluded(take_dir) -> bool:
     return load_take(take_dir).get("excluded", False) is True
 
 
-def load_camera_moves(take_dir) -> dict:
-    """{camera_id: first invalid frame} for a take; {} if none."""
-    p = Path(take_dir) / TAKE_FILE
-    data = load_take(take_dir).get("camera_moves", {})
+def _parse_moves(data, p) -> dict:
     if not isinstance(data, dict):
         raise ValueError(f"{p}: camera_moves: expected an object like {{\"0\": 4508}}")
     moves = {}
@@ -98,6 +101,11 @@ def load_camera_moves(take_dir) -> dict:
             raise ValueError(f"{p}: bad frame {v!r} for camera {k}")
         moves[int(k)] = v
     return moves
+
+
+def load_camera_moves(take_dir) -> dict:
+    """{camera_id: first invalid frame} for a take; {} if none."""
+    return _parse_moves(load_take(take_dir).get("camera_moves", {}), Path(take_dir) / TAKE_FILE)
 
 
 def calibration_valid(moves, cam, frame):
