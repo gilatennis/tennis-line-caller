@@ -4,12 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).parent / "tools"))
 import calibrate_court
 from calibration import PointObs, LineObs
-from test_helpers_calibration import synthetic_cal
 
 
 class CalibrateCourtTest(unittest.TestCase):
@@ -30,12 +27,6 @@ class CalibrateCourtTest(unittest.TestCase):
 
     def test_load_clicks_missing_file(self):
         self.assertEqual(calibrate_court.load_clicks(Path("/nonexistent/x.json")), (0, [], []))
-
-    def test_draw_court_overlay_draws_lines(self):
-        img = np.zeros((720, 1280, 3), np.uint8)
-        out = calibrate_court.draw_court_overlay(img, synthetic_cal())
-        self.assertGreater((out[..., 1] > 0).sum(), 1000)
-        self.assertEqual(img.sum(), 0)
 
 
 class ServerErrorTest(unittest.TestCase):

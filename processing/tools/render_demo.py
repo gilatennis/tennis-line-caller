@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import court  # noqa: E402
 import rig  # noqa: E402
 from calibration import court_to_image, load_calibration  # noqa: E402
-from calibrate_court import draw_court_overlay  # noqa: E402
+from court_draw import draw_court_overlay  # noqa: E402
 from timebase import scale_count, take_fps  # noqa: E402
 
 TILE_W, TILE_H = 480, 270

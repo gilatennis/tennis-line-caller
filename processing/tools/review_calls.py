@@ -34,7 +34,7 @@ import rig  # noqa: E402
 import eval_labels  # noqa: E402
 import match_settings  # noqa: E402
 from calibration import court_to_image, load_calibration  # noqa: E402
-from calibrate_court import draw_court_overlay  # noqa: E402
+from court_draw import draw_court_overlay  # noqa: E402
 from timebase import scale_count, scale_window, take_fps  # noqa: E402
 
 HALF = 5          # frames either side of the bounce (at 30 fps; scaled per take)

@@ -17,17 +17,16 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import cv2
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "processing"))
 import court  # noqa: E402
 import rig  # noqa: E402
 from calibration import (PointObs, LineObs, fit_calibration, save_calibration,  # noqa: E402
-                         load_calibration, court_to_image)
+                         load_calibration)
+from court_draw import draw_court_overlay  # noqa: E402
 
 CAMERAS = rig.load_rig().ids
-GREEN, RED = (0, 255, 0), (0, 0, 255)
 
 
 def load_clicks(path):
@@ -46,28 +45,6 @@ def save_clicks(path, frame, points, lines):
   tmp = Path(path).with_suffix(".tmp")
   tmp.write_text(json.dumps(d, indent=2))
   tmp.replace(path)
-
-
-def draw_court_overlay(img, cal, show_clicks=True):
-  """Copy of img with all court lines projected in green; clicks (red) with residual px."""
-  out = img.copy()
-  h, w = out.shape[:2]
-  for name, ((x0, z0), (x1, z1)) in court.LINES.items():
-    t = np.linspace(0, 1, 200)[:, None]
-    xz = np.array([x0, z0]) * (1 - t) + np.array([x1, z1]) * t
-    uv = court_to_image(cal, xz)
-    ok = ~np.isnan(uv).any(axis=1) & (uv[:, 0] >= 0) & (uv[:, 0] < w) & (uv[:, 1] >= 0) & (uv[:, 1] < h)
-    idx = np.flatnonzero(ok)
-    for g in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1):
-      if len(g) >= 2:
-        cv2.polylines(out, [np.round(uv[g]).astype(np.int32).reshape(-1, 1, 2)], False, GREEN, 2, cv2.LINE_AA)
-  if show_clicks:
-    obs = list(cal.points) + list(cal.lines)
-    for o, r in zip(obs, cal.residuals):
-      p = (int(round(o.u)), int(round(o.v)))
-      cv2.circle(out, p, 5, RED, -1, cv2.LINE_AA)
-      cv2.putText(out, f"{r:.1f}", (p[0] + 7, p[1] - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, RED, 1, cv2.LINE_AA)
-  return out
 
 
 def read_frame(take, cam, n):
