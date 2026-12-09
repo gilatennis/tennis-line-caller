@@ -8,3 +8,11 @@ button, select { font: inherit; }
 .run-state.running { color: #6d6; }
 .run-state.error, .error { color: #f66; }
 .panel { padding: 1rem; }
+.cam-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; max-width: 900px; }
+.cam-tile { background: #222; color: inherit; border: 1px solid #444; padding: .25rem; text-align: left; cursor: pointer; }
+.cam-tile img, .cam-large img { width: 100%; display: block; }
+.cam-tile.offline { background: #444; color: #999; cursor: default; }
+.cam-title { font-size: .85rem; opacity: .85; }
+.cam-meta, .cam-body { font-size: .8rem; opacity: .8; }
+.cam-large { position: fixed; inset: 2rem; background: #000e; z-index: 10; padding: .5rem; overflow: auto; cursor: zoom-out; }
+.cam-actions { display: flex; gap: 1rem; align-items: center; margin-bottom: .5rem; }

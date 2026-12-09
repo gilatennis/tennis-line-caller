@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import TopBar, { type Tab } from './components/TopBar'
 import { connect, mergeCalls } from './ws'
-import type { Call, RunState } from './types'
+import Cameras, { createPreviewStore } from './screens/Cameras'
+import type { Call, RunState, Settings } from './types'
 
 const IDLE: RunState = {
   state: 'idle', run_id: null, take: null, mode: null, source: null,
@@ -12,6 +13,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('cameras')
   const [run, setRun] = useState<RunState>(IDLE)
   const [calls, setCalls] = useState<Call[]>([])
+  const [take, setTake] = useState<string | null>(null)
+  const previews = useMemo(createPreviewStore, [])
+  const onSettings = useCallback((s: Settings) => setTake(s.take), [])
 
   useEffect(
     () =>
@@ -29,18 +33,22 @@ export default function App() {
             setCalls((cs) => mergeCalls(cs, [call]))
           }
         },
-        () => { /* previews are consumed by the Cameras screen (later task) */ },
+        previews.publish,
       ),
-    [],
+    [previews],
   )
 
   return (
     <div className="app">
-      <TopBar tab={tab} onTab={setTab} run={run} />
+      <TopBar tab={tab} onTab={setTab} run={run} onSettings={onSettings} />
       <main>
-        <section className="panel">
-          {tab} screen (placeholder){tab === 'live' ? `: ${calls.length} calls` : ''}
-        </section>
+        {tab === 'cameras' ? (
+          <Cameras take={take} running={run.state === 'running' || run.state === 'stopping'} previews={previews} />
+        ) : (
+          <section className="panel">
+            {tab} screen (placeholder){tab === 'live' ? `: ${calls.length} calls` : ''}
+          </section>
+        )}
       </main>
     </div>
   )
