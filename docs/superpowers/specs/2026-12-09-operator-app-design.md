@@ -165,7 +165,7 @@ During a run, calibration and the singles / doubles switch are locked.
 
 - **Rig source:** camera positions always come from `cameras.json`. Take `2026-09-15/09-20-36`
   is excluded entirely (a room test with wrong file names, not a court recording); the app's take
-  list skips takes named in `recordings/excluded.txt`.
+  list skips takes whose `take.json` has `"excluded": true` (section 9).
 
 ## 7. Left to decide
 
@@ -211,3 +211,52 @@ offline pipeline only ever reads files. Only the app reads and writes the databa
 records its mode, and comparing the app with the offline output uses
 `replay_take.py --mode <the run's mode>`.
 
+
+## 9. Review of the files / SQLite split (2026-12-09)
+
+**Verdict: keep the split** (confirmed by the user 2026-12-09). The test is "if `app.db` were
+deleted, would anything about the recordings be lost?" — it must not be. Files hold facts about a
+recording; SQLite holds what the app did with it. This protects two things: the command-line tools
+and tests run without the app or its database, and the scores stay reproducible because the app
+never writes a take's file. (Portability to the MacBook was dropped as a reason: the app and the
+processing run on the GPU machine, the MacBook only opens the browser, and `recordings/` is not in
+git. Nor is refactor cost the reason: all reads go through `match_settings.py`, so moving to SQLite
+would be about a day; the cost would be the database and the folders drifting out of sync — orphan
+rows for deleted takes, new takes with no row — and every tool and test needing a database.)
+
+**Weak spots found, and what to do about each**
+
+| Weak spot | Risk | Fix |
+|---|---|---|
+| Two values for "mode": the take's file and the app's switch | You look at a doubles run and forget the take was played as singles | The Live screen shows the take's mode beside the switch ("take: singles"), and runs that differ from it are marked in History |
+| Per-take facts are spread over several small files (`match.json`, `camera_moves.json`, and the planned `recordings/excluded.txt`) | Harder to see everything known about a take; each new fact needs a new file and a new loader | **One `take.json` per take** (below) |
+| `excluded.txt` is a list kept outside the takes | Breaks the rule (it describes a take but doesn't travel with it) | Becomes `"excluded"` inside `take.json` |
+| `app.db` exists on this machine only | Losing it loses run history (not calls you can't regenerate: any run can be replayed from its take) | Acceptable; back it up with the repo's other data if wanted |
+| Calibration written by the app | Two writers (app and `calibrate_court.py`) | Acceptable: both go through `save_calibration`, which replaces the file in one step; one is used at a time |
+
+**Rejected alternative: everything in SQLite, files exported on demand.** One store, easy
+queries, but every command-line tool and test would need the database, rows and folders can drift
+apart, and an export step could be forgotten, leaving the scores computed from a stale file.
+
+**Proposed: one `take.json` per take**, replacing `match.json` and `camera_moves.json`:
+
+```json
+{
+  "mode": "singles",
+  "camera_moves": {"0": 1100},
+  "excluded": false,
+  "note": ""
+}
+```
+
+- Every key is optional; a missing key means today's default (singles, no moves, not excluded).
+- Calibration (`calibration/<date>/`) and `cameras.json` stay separate: they are shared by every
+  take of a session or by the whole rig, not facts about one take.
+- All reading already goes through `match_settings.py` (`load_mode`, `load_camera_moves`), so the
+  change is one loader, a one-time migration of the existing files, and `process_take`'s staleness
+  check. The existing files are converted once (`tools/migrate_take_json.py`); afterwards only
+  `take.json` is read, and a take still holding an old `match.json` / `camera_moves.json` is an
+  error naming the migration tool (never silently ignored, which would mean a wrong mode).
+- Implemented as Task 5 of `docs/superpowers/plans/2026-12-09-app-cleanup.md`.
+- Writes replace the whole file in one step (write a temp file, then rename) and keep keys they
+  didn't change.
