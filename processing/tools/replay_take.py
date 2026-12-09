@@ -21,52 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "processing"))
 sys.path.insert(0, str(ROOT / "processing" / "tools"))
 import court  # noqa: E402
-import schema  # noqa: E402
-import match_settings  # noqa: E402
-from calibration import load_calibration  # noqa: E402
 from call_lines import _rows  # noqa: E402
-from replay import Replay  # noqa: E402
-from timebase import take_fps  # noqa: E402
-
-
-def cache_frames(take_dir):
-    """(n_frames, cameras, iterator of (frame, {cam: [(cx, cy, conf)]})) from detections.csv.
-    n_frames is the last frame + 1 over all row kinds, as clean_rallies counts it."""
-    df = schema.read_detections(Path(take_dir) / "analysis" / "detections.csv")
-    n_frames = int(df.frame.max()) + 1 if len(df) else 0
-    det = df[df.kind == "det"]
-    cams = sorted(int(c) for c in det.camera_id.unique())
-    by = {}
-    for c, f, x, y, p in det[["camera_id", "frame", "cx", "cy", "conf"]].itertuples(index=False):
-        by.setdefault(int(f), {}).setdefault(int(c), []).append((float(x), float(y), float(p)))
-
-    def frames():
-        for f in range(n_frames):
-            yield f, by.get(f, {})
-    return n_frames, cams, frames()
-
-
-def detect_frames(take_dir):
-    """(n_frames, cameras, iterator) running the ball detector on all camera videos in lockstep."""
-    import cv2
-    from ball_detector import BallDetector
-    from offline_detect import MODEL, detect_rows
-    videos = sorted(Path(take_dir).glob("camera_*.mp4"))
-    caps = {int(v.name.split("_")[1]): cv2.VideoCapture(str(v)) for v in videos}
-    n_frames = min(int(c.get(cv2.CAP_PROP_FRAME_COUNT)) for c in caps.values())
-    det = BallDetector(model_path=str(MODEL), tracker=None)
-
-    def frames():
-        for f in range(n_frames):
-            out = {}
-            for cam, cap in caps.items():
-                ok, img = cap.read()
-                if not ok:
-                    return
-                for r in detect_rows(det, img, cam, f):
-                    out.setdefault(cam, []).append((float(r[3]), float(r[4]), float(r[5])))
-            yield f, out
-    return n_frames, sorted(caps), frames()
+from replay_session import ReplaySession, cache_frames, detect_frames  # noqa: E402,F401
 
 
 def format_line(call, delay_s, fps):
@@ -77,16 +33,10 @@ def format_line(call, delay_s, fps):
 
 
 def run(take_dir, calib_dir, mode=None, fps=None, source="cache", seconds=None, quiet=False):
-    take_dir, calib_dir = Path(take_dir), Path(calib_dir)
-    fps = float(take_fps(take_dir) if fps is None else fps)
-    mode = match_settings.load_mode(take_dir, mode)
-    moves = match_settings.load_camera_moves(take_dir)
-    n_frames, cams, frames = (cache_frames if source == "cache" else detect_frames)(take_dir)
-    if seconds is not None:
-        n_frames = min(n_frames, int(round(seconds * fps)))
-    cals = {c: load_calibration(calib_dir / f"cam{c}.json") for c in cams
-            if (calib_dir / f"cam{c}.json").exists()}
-    rp = Replay(cals, cams, mode, fps, moves)
+    take_dir = Path(take_dir)
+    sess = ReplaySession(take_dir, calib_dir, mode, fps, source, seconds)
+    fps, mode, moves, n_frames = sess.fps, sess.mode, sess.moves, sess.n_frames
+    cams, cals = sess.cameras, sess.cals
     out, t0 = [], time.perf_counter()
 
     def emit(anns):
@@ -95,11 +45,8 @@ def run(take_dir, calib_dir, mode=None, fps=None, source="cache", seconds=None, 
             if not quiet:
                 print(format_line(a.call, a.delay_s, fps), flush=True)
 
-    for f, dets in frames:
-        if f >= n_frames:
-            break
-        emit(rp.push(f, dets))
-    emit(rp.finish(n_frames))
+    for _, anns in sess.steps():
+        emit(anns)
     wall = time.perf_counter() - t0
 
     ana = take_dir / "analysis" / "replay"
