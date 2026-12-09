@@ -7,6 +7,7 @@ run_state. State is guarded by self._lock; self._start_lock serialises start() c
 holding the state lock while the session loads.
 """
 import logging
+import math
 import threading
 import time
 
@@ -28,10 +29,16 @@ class RunBusy(Exception):
     pass
 
 
+def _finite(v: float | None) -> float | None:
+    """NaN/inf are not valid JSON: send null."""
+    return v if v is not None and math.isfinite(v) else None
+
+
 def call_message(row) -> dict:
     """The `call` WebSocket message for a stored db.Call row."""
     return {"type": "call", "run_id": row.run_id, "event": row.event, "rally": row.rally, "t_s": row.t_s,
-            "half": row.half, "call": row.call, "signed_distance": row.signed_distance, "x": row.x, "z": row.z,
+            "half": row.half, "call": row.call, "signed_distance": _finite(row.signed_distance),
+            "x": _finite(row.x), "z": _finite(row.z),
             "cams": [int(c) for c in row.cams.split()], "flags": row.flags.split(), "rejected": row.rejected,
             "delay_s": row.delay_s}
 
@@ -133,6 +140,8 @@ class RunManager:
                 self._state = "stopping"
                 self._publish_state_locked()
             self._stop.set()
+        if self._gate is not None:
+            self._gate[1].set()  # tests: a worker held at the gate must see the stop
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
 

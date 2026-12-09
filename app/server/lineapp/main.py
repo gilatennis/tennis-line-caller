@@ -1,6 +1,9 @@
+import asyncio
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -8,28 +11,43 @@ from fastapi.staticfiles import StaticFiles
 from . import store
 from .config import Paths
 from .db import make_engine, migrate, session_factory
-from .routers import health
+from .broadcaster import Broadcaster
+from .deps import get_paths, get_run_manager, get_session  # noqa: F401  (re-exported providers)
+from .routers import health, runs, ws
+from .runs import RunManager
 
 
-def create_app(paths: Paths, speed: float | None = 1.0) -> FastAPI:
-    """speed goes to the RunManager (later task); None means unpaced."""
+def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threading.Event] | None = None) -> FastAPI:
+    """speed goes to the RunManager; None means unpaced. `gate` is for tests only: the worker
+    waits on the event after frame gate[0] (stop() releases it)."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         migrate(paths.db)
         app.state.engine = make_engine(paths.db)
         app.state.session_factory = session_factory(app.state.engine)
+        app.state.run_manager = RunManager(paths, app.state.session_factory, app.state.broadcaster, speed,
+                                           gate=gate)
         with app.state.session_factory() as s:
             store.mark_interrupted(s)
-        yield
-        app.state.engine.dispose()
+        app.state.run_manager.bind_loop(asyncio.get_running_loop())
+        try:
+            yield
+        finally:
+            try:
+                await run_in_threadpool(app.state.run_manager.stop)
+            finally:
+                app.state.engine.dispose()
 
     app = FastAPI(title="Line caller operator app", lifespan=lifespan)
     app.state.paths = paths
     app.state.speed = speed
+    app.state.broadcaster = Broadcaster()
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"],
                        allow_headers=["*"])
     app.include_router(health.router, prefix="/api")
+    app.include_router(runs.router, prefix="/api")
+    app.include_router(ws.router)
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
     def api_not_found(rest: str):
