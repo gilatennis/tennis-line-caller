@@ -26,6 +26,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
 import court  # noqa: E402
+import rig  # noqa: E402
 import line_judge  # noqa: E402
 from bounce_2d import TrackLinker, _params, detect_bounces, final_bounces, link_tracks  # noqa: E402
 from match_settings import calibration_valid  # noqa: E402
@@ -195,17 +196,17 @@ class Replay:
         h = math.inf
         if self.linkers:
             for c, v in self.horizon.items():
-                if court.half_of_camera(c) == half:
+                if rig.half_of_camera(c) == half:
                     h = min(h, v)
-            if any(court.half_of_camera(c) == half and c not in self.horizon for c in self.linkers):
+            if any(rig.half_of_camera(c) == half and c not in self.horizon for c in self.linkers):
                 h = -math.inf  # not searched yet
         for b in self.pending:
-            if court.half_of_camera(b.camera_id) == half:
+            if rig.half_of_camera(b.camera_id) == half:
                 h = min(h, b.t)
         return h
 
     def _close_groups(self, half, final):
-        cs = sorted((x for x in self.cands if court.half_of_camera(x[0].camera_id) == half),
+        cs = sorted((x for x in self.cands if rig.half_of_camera(x[0].camera_id) == half),
                     key=lambda x: x[0].t)
         if not cs:
             return []

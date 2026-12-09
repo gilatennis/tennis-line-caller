@@ -23,6 +23,7 @@ import pandas as pd  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "processing"))
 import court  # noqa: E402
+import rig  # noqa: E402
 from bounce_2d import detect_camera_bounces  # noqa: E402
 from calibration import load_calibration, weight_of  # noqa: E402
 from line_judge import judge  # noqa: E402
@@ -113,7 +114,7 @@ def draw_map(calls, path, summary):
 
 def halves_without_cameras(cams):
     """Court halves no calibrated camera covers: bounces there cannot be called."""
-    covered = {court.half_of_camera(c) for c in cams}
+    covered = {rig.half_of_camera(c) for c in cams}
     return [h for h in ("near", "far") if h not in covered]
 
 

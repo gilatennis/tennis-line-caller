@@ -49,9 +49,6 @@ class TestCourt(unittest.TestCase):
         far = [n for n in court.KEY_POINTS if n.startswith("baseline_far/")]
         self.assertEqual(len(far), 4)
 
-    def test_half_of_camera(self):
-        self.assertEqual([court.half_of_camera(c) for c in range(6)], ["near"] * 3 + ["far"] * 3)
-
 
 if __name__ == "__main__":
     unittest.main()

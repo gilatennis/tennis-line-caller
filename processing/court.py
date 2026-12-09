@@ -77,7 +77,3 @@ def signed_distance(x, z, mode="singles"):
     if dx <= 0 and dz <= 0:
         return max(dx, dz)
     return math.hypot(max(dx, 0.0), max(dz, 0.0))
-
-
-def half_of_camera(camera_id):
-    return "near" if camera_id < 3 else "far"

@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "processing"))
 sys.path.insert(0, str(ROOT / "processing" / "tools"))
 import court  # noqa: E402
+import rig  # noqa: E402
 import eval_labels  # noqa: E402
 import match_settings  # noqa: E402
 from calibration import court_to_image, load_calibration  # noqa: E402
@@ -45,7 +46,7 @@ REVEAL = ("call", "x", "z", "signed_distance", "spread", "agree_min_spread", "fl
 
 
 def half_cams(half):
-  return tuple(c for c in range(6) if court.half_of_camera(c) == half)
+  return tuple(c for c in range(6) if rig.half_of_camera(c) == half)
 
 
 def _num(v):

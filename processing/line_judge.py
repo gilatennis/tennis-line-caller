@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 import court
+import rig
 from timebase import scale_window
 from calibration import image_to_court, weight_of
 
@@ -58,7 +59,7 @@ def group_bounces(bounces, window=4.0):
     groups = []
     for half in ("near", "far"):
         bs = sorted((b for b in bounces
-                     if court.half_of_camera(b.camera_id) == half),
+                     if rig.half_of_camera(b.camera_id) == half),
                     key=lambda b: b.t)
         cur = []
         for b in bs:
@@ -148,10 +149,10 @@ def ground_check(mov, cam, cals, t, window=GROUND_WINDOW):
     same-half camera over frames t +- window (NaN if none shares a frame with cam), and how many
     such cameras there were.
     """
-    half = court.half_of_camera(cam)
+    half = rig.half_of_camera(cam)
     gaps = []
     for o in sorted(cals):
-        if o == cam or court.half_of_camera(o) != half:
+        if o == cam or rig.half_of_camera(o) != half:
             continue
         s, _ = agreement(mov, [cam, o], cals, t, window)
         if not math.isnan(s):
@@ -162,11 +163,11 @@ def ground_check(mov, cam, cals, t, window=GROUND_WINDOW):
 def air_votes(mov, cam, cals, t, window=AIR_WINDOW):
     """Other calibrated same-half cameras whose detections within t +- window all lie above their
     horizon (no ground point there), so the ball they see is in the air."""
-    half = court.half_of_camera(cam)
+    half = rig.half_of_camera(cam)
     near = mov[(mov["frame"] >= t - window) & (mov["frame"] <= t + window)]
     votes = 0
     for o in sorted(cals):
-        if o == cam or court.half_of_camera(o) != half:
+        if o == cam or rig.half_of_camera(o) != half:
             continue
         uv = near.loc[near["camera_id"] == o, ["cx", "cy"]].to_numpy(float)
         if len(uv) and np.all(np.isnan(image_to_court(cals[o], uv)[:, 0])):
@@ -214,7 +215,7 @@ def judge_event(n, t, g, x, z, spread, per, mov, rally, rally_start, cals, mode=
                          or (air_votes_min is not None and air >= air_votes_min)):
         rejected = "air_ball"
     return BounceCall(
-        event=n, rally=rally, t=float(t), half=court.half_of_camera(cams[0]),
+        event=n, rally=rally, t=float(t), half=rig.half_of_camera(cams[0]),
         cams=cams, per_cam_xz=per, x=x, z=z, spread=spread,
         agree_min_spread=ms, agree_offset=off, signed_distance=sd,
         call="IN" if court.is_in(x, z, mode) else "OUT", flags=flags, mode=mode,
