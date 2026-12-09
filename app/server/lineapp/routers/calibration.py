@@ -95,6 +95,9 @@ def set_frame(cam: int, body: SetFrame, request: Request, take: str | None = Non
 def fit(cam: int, request: Request, take: str | None = None, s: Session = Depends(get_session),
         paths: Paths = Depends(get_paths), rm: RunManager = Depends(get_run_manager)):
     sess, d = _ctx(request, take, s, paths, rm)
+    _call(sess.check_cam, cam)
+    if takes.video_of(d, cam) is None:  # the picker lists every rig camera, not only those with video
+        raise HTTPException(422, f"camera {cam} has no video in {d.relative_to(paths.recordings).as_posix()}")
     return _call(sess.fit, cam, take_dir=d)
 
 

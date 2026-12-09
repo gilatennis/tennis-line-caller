@@ -80,3 +80,10 @@ def test_calibration_api_locked_during_run_409(paths):
             assert c.post("/api/calibration/0/fit", params={"take": TAKE_ID}).status_code == 409
         finally:
             c.post("/api/runs/current/stop")
+
+
+def test_calibration_fit_camera_without_video_422(client):
+    # camera 2 is in the rig but the take has no video for it
+    r = client.post("/api/calibration/2/fit", params={"take": TAKE_ID})
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"] == f"camera 2 has no video in {TAKE_ID}"
