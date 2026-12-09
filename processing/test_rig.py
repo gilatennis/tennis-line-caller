@@ -32,6 +32,18 @@ class TestRig(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "camera 2"):
             rig.load_rig(p)
 
+    def test_duplicate_id_fails_naming_file_and_id(self):
+        p = self._write([{"id": 3, "position": "BASELINE_FAR"}, {"id": 3, "position": "NET_NEAR_LEFT"}])
+        with self.assertRaisesRegex(ValueError, r"cameras\.json.*duplicate.*3"):
+            rig.load_rig(p)
+
+    def test_missing_key_fails_naming_file_and_key(self):
+        for entry, key in (({"id": 1}, "position"), ({"position": "BASELINE_FAR"}, "id")):
+            with self.subTest(key=key):
+                p = self._write([entry])
+                with self.assertRaisesRegex(ValueError, rf"cameras\.json.*{key}"):
+                    rig.load_rig(p)
+
     def test_unknown_camera_id(self):
         with self.assertRaisesRegex(KeyError, "9"):
             rig.load_rig().half_of(9)

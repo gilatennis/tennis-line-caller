@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -137,3 +139,34 @@ class TestTakeFile(unittest.TestCase):
     def test_update_leaves_no_temp_file(self):
         ms.update_take(self.take, mode="doubles")
         self.assertEqual(sorted(p.name for p in self.take.iterdir()), ["take.json"])
+
+    def test_empty_object_gives_defaults(self):
+        (self.take / "take.json").write_text("{}")
+        self.assertEqual(ms.load_take(self.take), {})
+        self.assertEqual(ms.load_mode(self.take), "singles")
+        self.assertEqual(ms.load_camera_moves(self.take), {})
+        self.assertFalse(ms.is_excluded(self.take))
+
+    def test_bad_excluded_rejected_on_load_and_update(self):
+        for bad in ("true", 1):
+            with self.subTest(bad=bad):
+                (self.take / "take.json").write_text(json.dumps({"excluded": bad}))
+                with self.assertRaisesRegex(ValueError, "excluded"):
+                    ms.load_take(self.take)
+                with self.assertRaisesRegex(ValueError, "excluded"):
+                    ms.is_excluded(self.take)
+        (self.take / "take.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "excluded"):
+            ms.update_take(self.take, excluded="true")
+
+    def test_bad_note_rejected_on_load_and_update(self):
+        (self.take / "take.json").write_text(json.dumps({"note": 5}))
+        with self.assertRaisesRegex(ValueError, "note"):
+            ms.load_take(self.take)
+        (self.take / "take.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "note"):
+            ms.update_take(self.take, note=["x"])
+
+    def test_update_writes_world_readable_file(self):
+        p = ms.update_take(self.take, mode="doubles")
+        self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o644)

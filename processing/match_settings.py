@@ -41,9 +41,7 @@ def load_take(take_dir) -> dict:
         raise ValueError(f"{p}: not valid JSON ({e})")
     if not isinstance(data, dict):
         raise ValueError(f"{p}: expected an object like {{\"mode\": \"doubles\"}}")
-    unknown = sorted(set(data) - set(KEYS))
-    if unknown:
-        raise ValueError(f"{p}: unknown key {unknown[0]!r}, expected one of {KEYS}")
+    check_take(data, p)
     return data
 
 
@@ -54,6 +52,10 @@ def check_take(data: dict, where) -> None:
         raise ValueError(f"{where}: unknown key {unknown[0]!r}, expected one of {KEYS}")
     if "mode" in data and data["mode"] not in court.MODES:
         raise ValueError(f"{where}: bad mode {data['mode']!r}, expected one of {court.MODES}")
+    if "excluded" in data and not isinstance(data["excluded"], bool):
+        raise ValueError(f"{where}: bad excluded {data['excluded']!r}, expected true or false")
+    if "note" in data and not isinstance(data["note"], str):
+        raise ValueError(f"{where}: bad note {data['note']!r}, expected a string")
     _parse_moves(data.get("camera_moves", {}), where)
 
 
@@ -67,6 +69,7 @@ def update_take(take_dir, **changes) -> Path:
     try:
         with os.fdopen(fd, "w") as f:
             f.write(json.dumps(data, indent=2) + "\n")
+        os.chmod(tmp, 0o644)
         os.replace(tmp, p)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)

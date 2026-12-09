@@ -5,6 +5,7 @@ order from here; readers fail with a SchemaError naming the file and the missing
 columns instead of a KeyError deep in the pipeline.
 """
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Iterable
 
 import pandas as pd
@@ -69,6 +70,7 @@ _CALLS_REQUIRED = ["event", "rally", "t", "half", "cams", "x", "z", "signed_dist
 
 
 def names(cols: Iterable[Column]) -> list[str]:
+    """The column names, in order."""
     return [c.name for c in cols]
 
 
@@ -77,7 +79,7 @@ def calls_columns(camera_ids: Iterable[int]) -> list[str]:
     return names(CALLS_BASE) + [f"{a}_cam{n}" for n in camera_ids for a in "xz"]
 
 
-def _read(path, required: list[str]) -> pd.DataFrame:
+def _read(path: str | Path, required: list[str]) -> pd.DataFrame:
     try:
         df = pd.read_csv(path)
     except pd.errors.EmptyDataError:
@@ -88,17 +90,17 @@ def _read(path, required: list[str]) -> pd.DataFrame:
     return df
 
 
-def read_detections(path) -> pd.DataFrame:
+def read_detections(path: str | Path) -> pd.DataFrame:
     return _read(path, names(DETECTIONS))
 
 
-def read_moving(path) -> pd.DataFrame:
+def read_moving(path: str | Path) -> pd.DataFrame:
     return _read(path, names(MOVING))
 
 
-def read_rallies(path) -> pd.DataFrame:
+def read_rallies(path: str | Path) -> pd.DataFrame:
     return _read(path, names(RALLIES))
 
 
-def read_calls(path) -> pd.DataFrame:
+def read_calls(path: str | Path) -> pd.DataFrame:
     return _read(path, _CALLS_REQUIRED)

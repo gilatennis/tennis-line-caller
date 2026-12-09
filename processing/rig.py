@@ -43,9 +43,17 @@ def _half_of_position(camera_id: int, position: str) -> str:
 @lru_cache(maxsize=None)
 def _load(path: str) -> Rig:
     entries = json.loads(Path(path).read_text())["cameras"]
-    cams = tuple(Camera(int(e["id"]), e["position"], _half_of_position(e["id"], e["position"]))
-                 for e in entries)
-    return Rig(cams)
+    cams, seen = [], set()
+    for e in entries:
+        for key in ("id", "position"):
+            if key not in e:
+                raise ValueError(f"{path}: camera entry {e!r} has no {key!r}")
+        cam_id = int(e["id"])
+        if cam_id in seen:
+            raise ValueError(f"{path}: duplicate camera id {cam_id}")
+        seen.add(cam_id)
+        cams.append(Camera(cam_id, e["position"], _half_of_position(cam_id, e["position"])))
+    return Rig(tuple(cams))
 
 
 def load_rig(path: str | Path | None = None) -> Rig:
