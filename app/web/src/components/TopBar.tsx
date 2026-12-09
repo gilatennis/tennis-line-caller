@@ -69,6 +69,7 @@ export default function TopBar({ tab, onTab, run, onSettings }: Props) {
       <span className={`run-state ${run.state}`}>
         {run.state}{running && run.n_frames > 0 ? ` ${run.frame}/${run.n_frames}` : ''}
       </span>
+      {run.state === 'error' && run.error && <span className="error">{run.error}</span>}
       {error && <span className="error" role="alert">{error}</span>}
     </header>
   )

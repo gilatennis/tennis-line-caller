@@ -35,14 +35,23 @@ export function connect(
     ws.binaryType = 'arraybuffer'
     ws.onopen = () => {
       delay = 500
-      api.currentRun().then(
-        (cur) => {
-          if (stopped || sock !== ws) return
-          onMessage({ type: 'run_state', ...cur.state })
-          for (const c of cur.calls) onMessage({ type: 'call', ...c })
-        },
-        () => { /* the next reconnect retries */ },
-      )
+      let retry = 500
+      const refill = () => {
+        api.currentRun().then(
+          (cur) => {
+            if (stopped || sock !== ws) return
+            onMessage({ type: 'run_state', ...cur.state })
+            for (const c of cur.calls) onMessage({ type: 'call', ...c })
+          },
+          () => {
+            // the socket stays open, so no reconnect would refill: retry while it is still current
+            if (stopped || sock !== ws) return
+            setTimeout(refill, retry)
+            retry = Math.min(retry * 2, 5000)
+          },
+        )
+      }
+      refill()
     }
     ws.onmessage = (e) => {
       if (typeof e.data === 'string') {
@@ -54,6 +63,7 @@ export function connect(
     }
     ws.onclose = () => {
       if (stopped || sock !== ws) return
+      sock = null
       timer = setTimeout(open, delay)
       delay = Math.min(delay * 2, 5000)
     }

@@ -25,7 +25,7 @@ export interface Call {
   t_s: number
   half: string
   call: 'IN' | 'OUT'
-  signed_distance: number
+  signed_distance: number | null
   x: number | null
   z: number | null
   cams: number[]
