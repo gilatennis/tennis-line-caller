@@ -11,6 +11,7 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "processing"))
 import eval_labels as el  # noqa: E402
+import schema  # noqa: E402
 from timebase import scale_window, take_fps  # noqa: E402
 
 TARGET = 0.70
@@ -269,8 +270,10 @@ def main(argv=None):
             per_take[take] = {"skipped": "calls.csv missing, take skipped", "n_labels": len(tl)}
             continue
         try:
-            df = pd.read_csv(path)
-        except pd.errors.EmptyDataError:
+            df = schema.read_calls(path)
+        except schema.SchemaError as e:
+            if "empty file" not in str(e):
+                raise
             per_take[take] = {"skipped": "calls.csv empty, take skipped", "n_labels": len(tl)}
             continue
         # labels match within 2 frames at 30 fps: the same time window at the take's fps

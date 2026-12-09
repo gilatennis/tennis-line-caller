@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "processing"))
 sys.path.insert(0, str(ROOT / "processing" / "tools"))
 import court  # noqa: E402
 import rig  # noqa: E402
+import schema  # noqa: E402
 import eval_labels  # noqa: E402
 import match_settings  # noqa: E402
 from calibration import court_to_image, load_calibration  # noqa: E402
@@ -204,7 +205,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="
   take_dir = Path(take_dir)
   session, take = take_dir.parent.name, take_dir.name
   cache = (take_dir / "analysis" / "review_cache").resolve()
-  calls = pd.read_csv(take_dir / "analysis" / "calls.csv")
+  calls = schema.read_calls(take_dir / "analysis" / "calls.csv")
   calls["cams"] = calls["cams"].astype("object")
   mode = calls_mode(calls, take_dir)
   calls = filter_flag(calls, only)
@@ -383,14 +384,14 @@ def main():
   take_dir = ROOT / "recordings" / a.take
   calib = Path(a.calib) if a.calib else ROOT / "calibration" / take_dir.parent.name
   if a.extract_only:
-    calls = pd.read_csv(take_dir / "analysis" / "calls.csv")
+    calls = schema.read_calls(take_dir / "analysis" / "calls.csv")
     cals = {c: load_calibration(calib / f"cam{c}.json") for c in rig.load_rig().ids if (calib / f"cam{c}.json").exists()}
     extract(take_dir, calls, cals, take_dir / "analysis" / "review_cache", verbose=True,
             moves=match_settings.load_camera_moves(take_dir), half=scale_count(HALF, take_fps(take_dir)))
     return
   srv = make_server(take_dir, calib, a.labels, a.port, blind=not a.show_call, only=a.only, host=a.host)
   host = "localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host
-  only = f", only={a.only}: {len(filter_flag(pd.read_csv(take_dir / 'analysis' / 'calls.csv'), a.only))} events" if a.only else ""
+  only = f", only={a.only}: {len(filter_flag(schema.read_calls(take_dir / 'analysis' / 'calls.csv'), a.only))} events" if a.only else ""
   print(f"open http://{host}:{srv.server_address[1]}/ (blind={not a.show_call}{only})", flush=True)
   srv.serve_forever()
 

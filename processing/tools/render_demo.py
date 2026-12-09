@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import court  # noqa: E402
 import rig  # noqa: E402
+import schema  # noqa: E402
 from calibration import court_to_image, load_calibration  # noqa: E402
 from court_draw import draw_court_overlay  # noqa: E402
 from timebase import scale_count, take_fps  # noqa: E402
@@ -91,7 +92,7 @@ def _events(take, cals):
     if not p.exists():
         return []
     out = []
-    for r in pd.read_csv(p).itertuples(index=False):
+    for r in schema.read_calls(p).itertuples(index=False):
         d = r._asdict()
         t = d["t"]
         if t != t:
@@ -125,7 +126,7 @@ def render(take_dir, calib_dir, out, start=0, end=None, fps=None):
     take_dir, calib_dir, out = Path(take_dir), Path(calib_dir), Path(out)
     fps = float(take_fps(take_dir) if fps is None else fps)
     marker_frames = scale_count(MARKER_FRAMES, fps)
-    mov = pd.read_csv(take_dir / "analysis/moving.csv")
+    mov = schema.read_moving(take_dir / "analysis/moving.csv")
     cals, overlays = {}, {}
     for cam in rig.load_rig().ids:
         p = calib_dir / f"cam{cam}.json"

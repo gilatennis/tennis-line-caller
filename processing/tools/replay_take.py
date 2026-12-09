@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "processing"))
 sys.path.insert(0, str(ROOT / "processing" / "tools"))
 import court  # noqa: E402
+import schema  # noqa: E402
 import match_settings  # noqa: E402
 from calibration import load_calibration  # noqa: E402
 from call_lines import _rows  # noqa: E402
@@ -31,7 +32,7 @@ from timebase import take_fps  # noqa: E402
 def cache_frames(take_dir):
     """(n_frames, cameras, iterator of (frame, {cam: [(cx, cy, conf)]})) from detections.csv.
     n_frames is the last frame + 1 over all row kinds, as clean_rallies counts it."""
-    df = pd.read_csv(Path(take_dir) / "analysis" / "detections.csv")
+    df = schema.read_detections(Path(take_dir) / "analysis" / "detections.csv")
     n_frames = int(df.frame.max()) + 1 if len(df) else 0
     det = df[df.kind == "det"]
     cams = sorted(int(c) for c in det.camera_id.unique())

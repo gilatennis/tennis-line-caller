@@ -16,7 +16,8 @@ def calls(rows):
     out = []
     for i, r in enumerate(rows):
         flags = r[3] if len(r) > 3 else ""
-        out.append(dict(event=i + 1, rally=1, t=r[0], half=r[1], call=r[2], flags=flags))
+        out.append(dict(event=i + 1, rally=1, t=r[0], half=r[1], call=r[2], flags=flags,
+                        cams="0", x=0.0, z=0.0, signed_distance=0.0))
     return pd.DataFrame(out)
 
 

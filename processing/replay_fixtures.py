@@ -10,9 +10,8 @@ import pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
 import call_lines  # noqa: E402
 import clean_rallies  # noqa: E402
+import schema  # noqa: E402
 from calibration import CameraCalibration, save_calibration  # noqa: E402
-
-DET_COLS = ["camera_id", "frame", "kind", "cx", "cy", "conf", "track_id"]
 
 
 def make_cal(cam):
@@ -46,7 +45,7 @@ def fast_rally_dets(cams=(0, 1), frames=range(0, 120), bounces_at=(40.4, 85.6),
                 continue
             rows.append((c, int(fi), "det", round(u0 + du * fi + rng.normal(0, 0.3), 1),
                          round(vi + rng.normal(0, 0.3), 1), 0.9, ""))
-    return pd.DataFrame(rows, columns=DET_COLS)
+    return pd.DataFrame(rows, columns=schema.names(schema.DETECTIONS))
 
 
 def frames_of(dets):
@@ -83,4 +82,4 @@ def batch_reference(tmpdir, dets, cams_calibrated, camera_moves=None, fps=30.0, 
     for c in cams_calibrated:
         save_calibration(make_cal(c), calib / f"cam{c}.json")
     call_lines.run(take, calib, mode="singles", fps=fps)
-    return pd.read_csv(take / "analysis/calls.csv"), rallies
+    return schema.read_calls(take / "analysis/calls.csv"), rallies

@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "processing"))
 import court  # noqa: E402
 import rig  # noqa: E402
+import schema  # noqa: E402
 from bounce_2d import detect_camera_bounces  # noqa: E402
 from calibration import load_calibration, weight_of  # noqa: E402
 from line_judge import judge  # noqa: E402
@@ -31,9 +32,6 @@ import match_settings  # noqa: E402
 from timebase import take_fps  # noqa: E402
 
 CAMERAS = rig.load_rig().ids
-BASE_COLS = ["event", "rally", "t", "half", "cams", "x", "z", "spread",
-             "agree_min_spread", "agree_offset", "signed_distance", "call", "flags", "mode", "rejected",
-             "ground_gap", "ground_n", "ground_air"]
 
 
 def _rows(calls):
@@ -51,8 +49,7 @@ def _rows(calls):
             r[f"x_cam{n}"] = xz[0] if xz else np.nan
             r[f"z_cam{n}"] = xz[1] if xz else np.nan
         rows.append(r)
-    cols = BASE_COLS + [f"{a}_cam{n}" for n in CAMERAS for a in "xz"]
-    return pd.DataFrame(rows, columns=cols)
+    return pd.DataFrame(rows, columns=schema.calls_columns(CAMERAS))
 
 
 def _median(vals):
@@ -125,8 +122,8 @@ def run(take_dir, calib_dir, mode=None, fps=None):
     mode = match_settings.load_mode(take_dir, mode)
     ana = take_dir / "analysis"
     moves = match_settings.load_camera_moves(take_dir)
-    mov = match_settings.drop_moved(pd.read_csv(ana / "moving.csv"), moves)
-    rallies = pd.read_csv(ana / "rallies.csv")
+    mov = match_settings.drop_moved(schema.read_moving(ana / "moving.csv"), moves)
+    rallies = schema.read_rallies(ana / "rallies.csv")
 
     cals, missing, bounces = {}, [], []
     for cam in sorted(int(c) for c in mov["camera_id"].unique()):

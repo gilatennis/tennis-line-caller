@@ -15,6 +15,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "processing"))
+import schema  # noqa: E402
 from timebase import scale_window, take_fps  # noqa: E402
 
 ACCEPT_MATCHED = 0.98      # matched / offline events
@@ -68,8 +69,8 @@ def main():
     ok_all = True
     for take in a.takes:
         td = ROOT / "recordings" / take
-        r = compare(pd.read_csv(td / "analysis/calls.csv"),
-                    pd.read_csv(td / "analysis/replay/calls.csv"), take_fps(td))
+        r = compare(schema.read_calls(td / "analysis/calls.csv"),
+                    schema.read_calls(td / "analysis/replay/calls.csv"), take_fps(td))
         ok = accepted(r)
         ok_all &= ok
         n = max(r["n_offline"], 1)

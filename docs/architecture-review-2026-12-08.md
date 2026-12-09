@@ -67,18 +67,21 @@ The scripts in `tools/` are thin wrappers around these. That's a sound shape: ea
 ## Problems, worst first
 
 1. **The data contracts between stages are implicit.**
+   Fixed 2026-12-09: `schema.py` / `rig.py` / `court_draw.py`.
    - `calls.csv` has 30 columns that nobody defines in one place. `t` is in frames, not seconds; it tripped me up this session.
    - `rallies.csv` lost its header once, crashing the next stage; that's fixed.
    - Every consumer (`review_calls`, `run_eval`, `render_demo`) re-learns the columns.
 
    **Fix:** a single `schema.py` with the column lists, their units, and `read_calls()`/`read_rallies()` that validate. Rename `t` to `frame_t`, or document it there.
 2. **The camera rig is hard-coded.**
+   Fixed 2026-12-09: `schema.py` / `rig.py` / `court_draw.py`.
    - `range(6)` appears 10 times across 4 tools, and `N_CAMERAS = 6` is in `match_settings`.
    - "Which half does this camera cover" is decided by `id < 3` in `court.half_of_camera`.
    - The rally thresholds assumed at least 3 cameras until today; a two-camera take produced no output and no error.
 
    **Fix:** a rig description, for example `cameras.json` (one already exists at the repo root for the live side) mapping each id to a half and a position. Read cameras from it, or from the videos present, instead of `range(6)`.
 3. **Tools import other tools.**
+   Fixed 2026-12-09: `schema.py` / `rig.py` / `court_draw.py`.
    - `render_demo` and `review_calls` import `draw_court_overlay` from `calibrate_court`, an interactive web tool.
    - `timeline` imports `clean_rallies`.
 

@@ -61,7 +61,7 @@ class ScriptTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             f = np.arange(0, 120)
             rows = pd.DataFrame({"frame": np.tile(f, 3), "camera_id": np.repeat([0, 1, 2], len(f)),
-                                 "cx": np.tile(100 + 5.0 * f, 3), "cy": 300.0, "kind": "det"})
+                                 "cx": np.tile(100 + 5.0 * f, 3), "cy": 300.0, "kind": "det", "conf": 0.9, "track_id": 1})
             rows.to_csv(Path(d) / "detections.csv", index=False)
             r = subprocess.run([sys.executable, "processing/tools/clean_rallies.py", d, "60"],
                                cwd=root, capture_output=True, text=True)

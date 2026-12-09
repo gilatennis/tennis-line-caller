@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import schema  # noqa: E402
 from timebase import scale_count, scale_rate  # noqa: E402
 
 # Frame counts and px/frame speeds are tuned at 30 fps; timebase converts them.
@@ -99,9 +100,6 @@ def segments(active):
   return list(zip(idx[::2], idx[1::2]))  # [start, end)
 
 
-RALLY_COLS = ["rally", "start", "end", "start_s", "dur_s", "cams"]
-
-
 def write_rallies(rallies, coverage, path, fps):
   """rallies: [(start, end)]; coverage: [(cams, per-camera fraction seen)] per rally.
   Always writes the header, so a take without rallies still reads back."""
@@ -111,14 +109,14 @@ def write_rallies(rallies, coverage, path, fps):
                      cams=" ".join(str(c) for c, v in zip(cams, cov) if v >= 0.10),
                      **{f"cov_cam{c}": round(v, 2) for c, v in zip(cams, cov)}))
   df = pd.DataFrame(rows)
-  df = df.reindex(columns=RALLY_COLS + [c for c in df.columns if c not in RALLY_COLS])
+  df = df.reindex(columns=schema.names(schema.RALLIES) + [c for c in df.columns if c not in schema.names(schema.RALLIES)])
   df.to_csv(path, index=False)
 
 
 def main():
   sim = Path(sys.argv[1])
   fps = float(sys.argv[2]) if len(sys.argv) > 2 else 30.0
-  df = pd.read_csv(sim / "detections.csv")
+  df = schema.read_detections(sim / "detections.csv")
   det = df[df.kind == "det"].copy()
   n_frames = int(df.frame.max()) + 1
   cams = sorted(det.camera_id.unique())

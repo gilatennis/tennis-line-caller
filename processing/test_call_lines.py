@@ -35,7 +35,7 @@ def make_synthetic_take(tmpdir):
         frames.append(df)
     pd.concat(frames)[["camera_id", "frame", "kind", "cx", "cy", "conf",
                        "track_id"]].to_csv(take / "analysis/moving.csv", index=False)
-    pd.DataFrame({"rally": [1], "start": [0], "end": [1000]}).to_csv(
+    pd.DataFrame({"rally": [1], "start": [0], "end": [1000], "start_s": [0.0], "dur_s": [33.3], "cams": ["0"]}).to_csv(
         take / "analysis/rallies.csv", index=False)
     save_calibration(make_cal(0), calib / "cam0.json")
     return take, calib

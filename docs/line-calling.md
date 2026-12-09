@@ -42,6 +42,7 @@ Outputs, in `recordings/<take>/analysis/` (gitignored):
 - `detections.csv`, `moving.csv`, `rallies.csv`, `static_spots.csv`: detector and cleaning output.
 - `calls.csv`: one row per event: half, time, cameras, per-camera and combined court position,
   spread, signed distance to the line, call, flags, and `rejected` with the reason.
+  Columns, units and readers: `processing/schema.py` (`t` is in frames).
 - `court_map.png`: top-down map (X+ on the left, seen from behind the near baseline). Hollow
   markers are rejected events, squares are single-camera events.
 - `demo.mp4`: six camera tiles plus a live map.

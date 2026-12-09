@@ -9,8 +9,9 @@ import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "tools"))
 import replay_take  # noqa: E402
+import schema  # noqa: E402
 from calibration import save_calibration  # noqa: E402
-from replay_fixtures import DET_COLS, fast_rally_dets, make_cal  # noqa: E402
+from replay_fixtures import fast_rally_dets, make_cal  # noqa: E402
 
 
 class TestReplayTake(unittest.TestCase):
@@ -20,7 +21,7 @@ class TestReplayTake(unittest.TestCase):
             (take / "analysis").mkdir()
             pd.DataFrame([(0, 0, "det", 1.0, 2.0, 0.9, ""), (1, 3, "det", 5.0, 6.0, 0.8, ""),
                           (1, 3, "confirmed", 5.0, 6.0, 0.8, 7), (0, 5, "tentative", 1, 1, 0.1, 2)],
-                         columns=DET_COLS).to_csv(take / "analysis/detections.csv", index=False)
+                         columns=schema.names(schema.DETECTIONS)).to_csv(take / "analysis/detections.csv", index=False)
             n_frames, cams, frames = replay_take.cache_frames(take)
             got = list(frames)
         self.assertEqual(n_frames, 6)       # last frame + 1 over all row kinds
