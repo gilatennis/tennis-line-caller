@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react'
+import * as api from '../api'
+import type { RunState, Settings, Take } from '../types'
+
+export type Tab = 'cameras' | 'calibrate' | 'live' | 'history'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'cameras', label: 'Cameras' },
+  { id: 'calibrate', label: 'Calibrate' },
+  { id: 'live', label: 'Live' },
+  { id: 'history', label: 'History' },
+]
+
+interface Props {
+  tab: Tab
+  onTab: (t: Tab) => void
+  run: RunState
+  onSettings?: (s: Settings) => void
+}
+
+export default function TopBar({ tab, onTab, run, onSettings }: Props) {
+  const [takes, setTakes] = useState<Take[]>([])
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const running = run.state === 'running' || run.state === 'stopping'
+
+  useEffect(() => {
+    api.takes().then(setTakes, (e: Error) => setError(e.message))
+    api.settings().then((s) => { setSettings(s); onSettings?.(s) }, (e: Error) => setError(e.message))
+  }, [onSettings])
+
+  const update = (body: { take?: string; mode?: string }) => {
+    setError(null)
+    api.putSettings(body).then((s) => { setSettings(s); onSettings?.(s) }, (e: Error) => setError(e.message))
+  }
+
+  return (
+    <header className="topbar">
+      <nav>
+        {TABS.map((t) => (
+          <button key={t.id} className={t.id === tab ? 'active' : ''} onClick={() => onTab(t.id)}>{t.label}</button>
+        ))}
+      </nav>
+      <select
+        aria-label="Take"
+        value={settings?.take ?? ''}
+        disabled={running}
+        onChange={(e) => update({ take: e.target.value })}
+      >
+        {!settings?.take && <option value="">(no take)</option>}
+        {takes.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.id}{t.error ? ` (error: ${t.error})` : t.mode ? ` [${t.mode}]` : ''}
+          </option>
+        ))}
+      </select>
+      <span className="modes">
+        {(['singles', 'doubles'] as const).map((m) => (
+          <button
+            key={m}
+            className={settings?.mode === m ? 'active' : ''}
+            disabled={running}
+            onClick={() => update({ mode: m })}
+          >
+            {m === 'singles' ? 'Singles' : 'Doubles'}
+          </button>
+        ))}
+        {settings?.take_mode && <span className="take-mode">take: {settings.take_mode}</span>}
+      </span>
+      <span className={`run-state ${run.state}`}>
+        {run.state}{running && run.n_frames > 0 ? ` ${run.frame}/${run.n_frames}` : ''}
+      </span>
+      {error && <span className="error" role="alert">{error}</span>}
+    </header>
+  )
+}

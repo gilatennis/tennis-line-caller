@@ -1,0 +1,38 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import TopBar from './TopBar'
+import * as api from '../api'
+import type { RunState } from '../types'
+
+const idle: RunState = { state: 'idle', run_id: null, take: null, mode: null, source: null, frame: 0, n_frames: 0, fps: null, error: null, status: null }
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+  vi.spyOn(api, 'takes').mockResolvedValue([
+    { id: '2026-12-01/10-00-00', mode: 'doubles', cameras: [0, 1], has_detections: true, duration_s: 10 },
+    { id: '2026-12-01/11-00-00', error: 'bad take.json', cameras: [], has_detections: false, duration_s: null },
+  ])
+  vi.spyOn(api, 'settings').mockResolvedValue({ take: '2026-12-01/10-00-00', mode: 'singles', take_mode: 'doubles' })
+  vi.spyOn(api, 'putSettings').mockResolvedValue({ take: '2026-12-01/10-00-00', mode: 'doubles', take_mode: 'doubles' })
+})
+
+const props = { tab: 'cameras' as const, onTab: () => {}, run: idle }
+
+describe('TopBar', () => {
+  it("shows the take's own mode", async () => {
+    render(<TopBar {...props} />)
+    expect(await screen.findByText('take: doubles')).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /bad take\.json/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Doubles' }))
+    await waitFor(() => expect(api.putSettings).toHaveBeenCalledWith({ mode: 'doubles' }))
+  })
+
+  it('disables mode switch while running', async () => {
+    render(<TopBar {...props} run={{ ...idle, state: 'running', status: 'running' }} />)
+    await screen.findByText('take: doubles')
+    expect(screen.getByRole('button', { name: 'Singles' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Doubles' })).toBeDisabled()
+    expect(screen.getByText(/running/i)).toBeInTheDocument()
+  })
+})

@@ -1,0 +1,102 @@
+// Mirrors app/server/lineapp (schemas.py, runs.py, routers/*) field for field.
+
+export type RunStatus = 'running' | 'done' | 'stopped' | 'error'
+export type RunPhase = 'idle' | 'running' | 'stopping' | 'error'
+export type Mode = 'singles' | 'doubles'
+export type Source = 'cache' | 'detect'
+
+export interface RunState {
+  state: RunPhase
+  run_id: number | null
+  take: string | null
+  mode: string | null
+  source: string | null
+  frame: number
+  n_frames: number
+  fps: number | null
+  error: string | null
+  status: RunStatus | null
+}
+
+export interface Call {
+  run_id: number
+  event: number
+  rally: number
+  t_s: number
+  half: string
+  call: 'IN' | 'OUT'
+  signed_distance: number
+  x: number | null
+  z: number | null
+  cams: number[]
+  flags: string[]
+  rejected: string
+  delay_s: number
+}
+
+export interface Take {
+  id: string
+  mode?: string // absent when take.json is invalid (then `error` is set)
+  error?: string
+  cameras: number[]
+  has_detections: boolean
+  duration_s: number | null
+}
+
+export interface CameraTile {
+  id: number
+  position: string
+  half: string
+  has_video: boolean
+  fps: number | null
+  calibrated: boolean
+  rms_px: number | null
+}
+
+export interface Settings {
+  take: string | null
+  mode: string | null
+  take_mode: string | null
+}
+
+export interface DiscoveredCamera {
+  id: number
+  position: string
+  available: boolean
+  ip: string | null
+  state: string
+}
+
+export interface RunRow {
+  id: number
+  take: string
+  started_at: string | null
+  ended_at: string | null
+  mode: string
+  source: string
+  status: RunStatus
+  n_events: number
+}
+
+export interface RunDetail extends RunRow {
+  calls: Call[]
+}
+
+export interface CurrentRun {
+  state: RunState
+  calls: Call[]
+}
+
+// WebSocket messages (server -> browser)
+export type RunStateMsg = { type: 'run_state' } & RunState
+export interface ProgressMsg { type: 'progress'; frame: number; n_frames: number }
+export type CallMsg = { type: 'call' } & Call
+export type WsMessage = RunStateMsg | ProgressMsg | CallMsg
+
+// Calibration view (CalibSession.view); detailed in the Calibrate screen task.
+export interface CalibView {
+  key_points: string[]
+  key_pts_xz: Record<string, [number, number]>
+  line_geom: Record<string, [[number, number], [number, number]]>
+  [k: string]: unknown
+}

@@ -1,0 +1,68 @@
+import * as api from './api'
+import type { Call, WsMessage } from './types'
+
+/** Keep one call per (run_id, event); a later copy replaces the earlier one. Sorted by run, then event. */
+export function mergeCalls(existing: Call[], incoming: Call[]): Call[] {
+  const byKey = new Map<string, Call>()
+  for (const c of [...existing, ...incoming]) byKey.set(`${c.run_id}:${c.event}`, c)
+  return [...byKey.values()].sort((a, b) => a.run_id - b.run_id || a.event - b.event)
+}
+
+export function parsePreview(buf: ArrayBuffer): { cam: number; jpeg: Blob } {
+  const cam = new Uint8Array(buf, 0, 1)[0]
+  return { cam, jpeg: new Blob([buf.slice(1)], { type: 'image/jpeg' }) }
+}
+
+/**
+ * Open /ws and keep it open (backoff 0.5 s doubling to 5 s). After each (re)connect the current run is
+ * fetched and replayed as run_state + call messages so calls missed while disconnected are filled in.
+ * Returns a function that closes the connection for good.
+ */
+export function connect(
+  onMessage: (m: WsMessage) => void,
+  onPreview: (cam: number, jpeg: Blob) => void,
+): () => void {
+  let sock: WebSocket | null = null
+  let stopped = false
+  let delay = 500
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const open = () => {
+    if (stopped) return
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws'
+    const ws = new WebSocket(`${proto}://${location.host}/ws`)
+    sock = ws
+    ws.binaryType = 'arraybuffer'
+    ws.onopen = () => {
+      delay = 500
+      api.currentRun().then(
+        (cur) => {
+          if (stopped || sock !== ws) return
+          onMessage({ type: 'run_state', ...cur.state })
+          for (const c of cur.calls) onMessage({ type: 'call', ...c })
+        },
+        () => { /* the next reconnect retries */ },
+      )
+    }
+    ws.onmessage = (e) => {
+      if (typeof e.data === 'string') {
+        try { onMessage(JSON.parse(e.data) as WsMessage) } catch { /* ignore malformed frame */ }
+      } else if (e.data instanceof ArrayBuffer && e.data.byteLength > 1) {
+        const { cam, jpeg } = parsePreview(e.data)
+        onPreview(cam, jpeg)
+      }
+    }
+    ws.onclose = () => {
+      if (stopped || sock !== ws) return
+      timer = setTimeout(open, delay)
+      delay = Math.min(delay * 2, 5000)
+    }
+  }
+  open()
+
+  return () => {
+    stopped = true
+    if (timer) clearTimeout(timer)
+    sock?.close()
+  }
+}

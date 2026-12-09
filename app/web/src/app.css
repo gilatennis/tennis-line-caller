@@ -1,0 +1,10 @@
+body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
+button, select { font: inherit; }
+.topbar { display: flex; gap: 1rem; align-items: center; padding: .5rem 1rem; background: #222; flex-wrap: wrap; }
+.topbar nav, .topbar .modes { display: flex; gap: .25rem; align-items: center; }
+.topbar button.active { background: #2a6; color: #fff; }
+.take-mode { margin-left: .5rem; opacity: .8; }
+.run-state { margin-left: auto; text-transform: uppercase; font-size: .85rem; }
+.run-state.running { color: #6d6; }
+.run-state.error, .error { color: #f66; }
+.panel { padding: 1rem; }
