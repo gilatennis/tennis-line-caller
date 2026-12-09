@@ -20,6 +20,9 @@ recorded take with calls shown and spoken, and a history of runs. Design:
 Options: `--host`, `--port`, `--db <file>`, `--speed <x>` (replay speed, default 1; `0` = as
 fast as possible), `--debug` (logs the time each call is emitted).
 
+The server has no authentication and listens on all interfaces (home network + Tailscale), so
+only run it on trusted networks.
+
 ## Open it from the MacBook
 
 `http://<tailscale-ip>:8100` (or the machine's LAN IP). Pick a take, choose Singles or
