@@ -1,6 +1,5 @@
 import json
 import shutil
-import sys
 from pathlib import Path
 
 import cv2
@@ -8,11 +7,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-SERVER = Path(__file__).resolve().parents[1]
-REPO = SERVER.parents[1]
-for p in (SERVER, REPO / "processing", REPO / "processing" / "tools"):
-    if str(p) not in sys.path:
-        sys.path.insert(0, str(p))
+REPO = Path(__file__).resolve().parents[3]
 
 from calibration import save_calibration  # noqa: E402
 from replay_fixtures import fast_rally_dets, make_cal  # noqa: E402

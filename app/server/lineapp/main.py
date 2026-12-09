@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -11,6 +12,8 @@ def create_app(paths: Paths, speed: float | None = 1.0) -> FastAPI:
     app = FastAPI(title="Line caller operator app")
     app.state.paths = paths
     app.state.speed = speed
+    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"],
+                       allow_headers=["*"])
     app.include_router(health.router, prefix="/api")
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
