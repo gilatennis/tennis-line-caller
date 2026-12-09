@@ -39,3 +39,21 @@ def test_ws_receives_state_and_calls(paths):
                 stored = store.list_calls(s, run_id)
             assert [m["event"] for m in calls] == [r.event for r in stored]
             assert calls == c.get(f"/api/runs/{run_id}").json()["calls"]
+
+
+def wait_until(cond):
+    ev = threading.Event()
+    for _ in range(1000):
+        if cond():
+            return
+        ev.wait(0.005)
+    raise AssertionError("condition not reached")
+
+
+def test_ws_disconnect_unregisters_client(paths):
+    with TestClient(create_app(paths, speed=None)) as c:
+        bc = c.app.state.broadcaster
+        with c.websocket_connect("/ws") as ws:
+            read_json(ws)
+            assert len(bc._clients) == 1
+        wait_until(lambda: not bc._clients)
