@@ -173,3 +173,37 @@ def test_call_message_nan_is_null():
     m = call_message(Row)
     assert m["signed_distance"] is None and m["x"] is None and m["z"] == 1.0
     json.dumps(m, allow_nan=False)
+
+
+def _run_with_calls(c):
+    select(c)
+    run_id = c.post("/api/runs", json={"source": "cache"}).json()["run_id"]
+    wait_idle(c)
+    return run_id, c.get(f"/api/runs/{run_id}").json()["calls"]
+
+
+def test_call_still_returns_jpeg_with_marker(unpaced):
+    import cv2
+    import numpy as np
+    import calibration
+    run_id, calls = _run_with_calls(unpaced)
+    call = next(x for x in calls if x["cams"])
+    r = unpaced.get(f"/api/runs/{run_id}/calls/{call['event']}/still")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    img = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
+    assert img.shape[:2] == (720, 1280)
+    cam = call["cams"][0] if isinstance(call["cams"], list) else int(str(call["cams"]).split()[0])
+    cal = calibration.load_calibration(
+        unpaced.app.state.paths.calibration / "2026-01-01" / f"cam{cam}.json")
+    u, v = calibration.court_to_image(cal, [(call["x"], call["z"])])[0]
+    assert 0 <= u < 1280 and 0 <= v < 720
+    u, v = int(u), int(v)
+    patch = img[max(v - 30, 0):v + 30, max(u - 30, 0):u + 30]
+    magenta = (patch[..., 0] > 150) & (patch[..., 1] < 100) & (patch[..., 2] > 150)
+    assert magenta.sum() > 5
+
+
+def test_call_still_unknown_event_404(unpaced):
+    run_id, _ = _run_with_calls(unpaced)
+    assert unpaced.get(f"/api/runs/{run_id}/calls/9999/still").status_code == 404
+    assert unpaced.get("/api/runs/9999/calls/0/still").status_code == 404

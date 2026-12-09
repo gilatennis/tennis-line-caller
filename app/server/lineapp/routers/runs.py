@@ -1,8 +1,14 @@
 from datetime import datetime
 from typing import Literal
 
+import calibration
+import cv2
+from calib_session import read_frame
+from calibration import load_calibration
+from court_draw import draw_court_overlay
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -90,3 +96,36 @@ def get_run(run_id: int, s: Session = Depends(get_session)):
     if run is None:
         raise HTTPException(404, "run not found")
     return {**_row(run), "calls": _calls(s, run_id)}
+
+
+@router.get("/runs/{run_id}/calls/{event}/still")
+def call_still(run_id: int, event: int, s: Session = Depends(get_session), paths: Paths = Depends(get_paths)):
+    run = store.get_run(s, run_id)
+    if run is None:
+        raise HTTPException(404, "run not found")
+    call = next((c for c in store.list_calls(s, run_id) if c.event == event), None)
+    if call is None:
+        raise HTTPException(404, "call not found")
+    try:
+        d = takes.resolve(paths, run.take)
+    except takes.TakeNotFound:
+        raise HTTPException(404, f"{run.take}: take not found")
+    cal_dir = takes.calib_dir(paths, run.take)
+    cams = [int(c) for c in call.cams.split()]
+    cam = next((c for c in cams if (cal_dir / f"cam{c}.json").is_file() and takes.video_of(d, c)), None)
+    if cam is None:
+        raise HTTPException(404, "no calibrated camera video for this call")
+    try:
+        img, _ = read_frame(d, cam, round(call.t))
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    cal = load_calibration(cal_dir / f"cam{cam}.json")
+    img = draw_court_overlay(img, cal)
+    u, v = calibration.court_to_image(cal, [(call.x, call.z)])[0]
+    h, w = img.shape[:2]
+    if 0 <= u < w and 0 <= v < h:
+        cv2.circle(img, (int(round(u)), int(round(v))), 14, (255, 0, 255), 2, cv2.LINE_AA)
+    ok, buf = cv2.imencode(".jpg", img)
+    if not ok:
+        raise HTTPException(500, "jpeg encoding failed")
+    return Response(buf.tobytes(), media_type="image/jpeg")
