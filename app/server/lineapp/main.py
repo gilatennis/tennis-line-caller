@@ -12,8 +12,8 @@ from . import store
 from .config import Paths
 from .db import make_engine, migrate, session_factory
 from .broadcaster import Broadcaster
-from .deps import get_paths, get_run_manager, get_session  # noqa: F401  (re-exported providers)
-from .routers import health, runs, settings, takes, ws
+from .deps import get_discovery, get_paths, get_run_manager, get_session  # noqa: F401  (re-exported providers)
+from .routers import cameras, health, runs, settings, takes, ws
 from .runs import RunManager
 
 
@@ -49,6 +49,7 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
     app.include_router(runs.router, prefix="/api")
     app.include_router(takes.router, prefix="/api")
     app.include_router(settings.router, prefix="/api")
+    app.include_router(cameras.router, prefix="/api")
     app.include_router(ws.router)
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)

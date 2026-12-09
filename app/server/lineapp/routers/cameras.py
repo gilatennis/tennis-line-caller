@@ -1,0 +1,74 @@
+import cv2
+import rig as rig_mod
+from calibrate_court import read_frame
+from calibration import load_calibration
+from court_draw import draw_court_overlay
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
+from sqlalchemy.orm import Session
+
+from .. import store, takes
+from ..config import Paths
+from ..deps import get_discovery, get_paths, get_session
+
+router = APIRouter()
+
+
+def _take_dir(paths: Paths, s: Session, take: str | None):
+    take = take or store.get_setting(s, "take")
+    if not take:
+        raise HTTPException(422, "take is required (query parameter or the take setting)")
+    try:
+        return take, takes.resolve(paths, take)
+    except takes.TakeNotFound:
+        raise HTTPException(404, f"{take}: take not found")
+
+
+def _calibration_file(paths: Paths, take: str, cam: int):
+    return takes.calib_dir(paths, take) / f"cam{cam}.json"
+
+
+@router.get("/cameras")
+def list_cameras(take: str | None = None, s: Session = Depends(get_session), paths: Paths = Depends(get_paths)):
+    take, d = _take_dir(paths, s, take)
+    out = []
+    for c in sorted(rig_mod.load_rig(paths.rig_file).cameras, key=lambda c: c.id):
+        video = takes.video_of(d, c.id)
+        cal_file = _calibration_file(paths, take, c.id)
+        rms = None
+        if cal_file.is_file():
+            try:
+                rms = load_calibration(cal_file).rms_px
+            except (ValueError, KeyError, OSError):
+                pass
+        out.append({"id": c.id, "position": c.position, "half": c.half, "has_video": video is not None,
+                    "fps": takes.video_fps(video) if video else None,
+                    "calibrated": cal_file.is_file(), "rms_px": rms})
+    return out
+
+
+@router.get("/cameras/{cam}/frame")
+def camera_frame(cam: int, take: str | None = None, n: int = 0, overlay: int = Query(0, ge=0, le=1),
+                 s: Session = Depends(get_session), paths: Paths = Depends(get_paths)):
+    take, d = _take_dir(paths, s, take)
+    if takes.video_of(d, cam) is None:
+        raise HTTPException(404, f"camera {cam} has no video in {take}")
+    try:
+        img, _ = read_frame(d, cam, n)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    cal_file = _calibration_file(paths, take, cam)
+    if overlay and cal_file.is_file():
+        img = draw_court_overlay(img, load_calibration(cal_file))
+    ok, buf = cv2.imencode(".jpg", img)
+    if not ok:
+        raise HTTPException(500, "jpeg encoding failed")
+    return Response(buf.tobytes(), media_type="image/jpeg")
+
+
+@router.post("/cameras/discover")
+async def discover(disc=Depends(get_discovery)):
+    await run_in_threadpool(disc.discover)
+    return [{"id": c.id, "position": c.position, "available": c.available, "ip": c.ip,
+             "state": c.health.state if c.health else "offline"} for c in disc.all_cameras]

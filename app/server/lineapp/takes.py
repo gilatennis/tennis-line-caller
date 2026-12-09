@@ -46,6 +46,19 @@ def _videos(take_dir: Path) -> dict[int, Path]:
     return out
 
 
+def video_of(take_dir: Path, cam: int) -> Path | None:
+    return _videos(take_dir).get(cam)
+
+
+def video_fps(video: Path) -> float | None:
+    cap = cv2.VideoCapture(str(video))
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS)
+    finally:
+        cap.release()
+    return round(fps, 3) if fps > 0 else None
+
+
 def _duration(video: Path) -> float | None:
     cap = cv2.VideoCapture(str(video))
     try:
