@@ -22,10 +22,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "processing"))
 import court  # noqa: E402
+import rig  # noqa: E402
 from calibration import (PointObs, LineObs, fit_calibration, save_calibration,  # noqa: E402
                          load_calibration, court_to_image)
 
-CAMERAS = range(6)
+CAMERAS = rig.load_rig().ids
 GREEN, RED = (0, 255, 0), (0, 0, 255)
 
 

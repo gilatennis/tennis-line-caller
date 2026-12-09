@@ -30,7 +30,7 @@ from line_judge import judge  # noqa: E402
 import match_settings  # noqa: E402
 from timebase import take_fps  # noqa: E402
 
-CAMERAS = range(6)
+CAMERAS = rig.load_rig().ids
 BASE_COLS = ["event", "rally", "t", "half", "cams", "x", "z", "spread",
              "agree_min_spread", "agree_offset", "signed_distance", "call", "flags", "mode", "rejected",
              "ground_gap", "ground_n", "ground_air"]

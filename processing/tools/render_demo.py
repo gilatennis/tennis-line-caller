@@ -13,6 +13,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import court  # noqa: E402
+import rig  # noqa: E402
 from calibration import court_to_image, load_calibration  # noqa: E402
 from calibrate_court import draw_court_overlay  # noqa: E402
 from timebase import scale_count, take_fps  # noqa: E402
@@ -97,7 +98,7 @@ def _events(take, cals):
             continue
         cams = [int(c) for c in str(d["cams"]).split()] if isinstance(d["cams"], str) else []
         pts, cam_xz = {}, {}
-        for cam in range(6):
+        for cam in rig.load_rig().ids:
             x, z = d.get(f"x_cam{cam}", np.nan), d.get(f"z_cam{cam}", np.nan)
             if x != x or z != z:
                 continue  # camera did not contribute: no spoke, no marker
@@ -126,12 +127,12 @@ def render(take_dir, calib_dir, out, start=0, end=None, fps=None):
     marker_frames = scale_count(MARKER_FRAMES, fps)
     mov = pd.read_csv(take_dir / "analysis/moving.csv")
     cals, overlays = {}, {}
-    for cam in range(6):
+    for cam in rig.load_rig().ids:
         p = calib_dir / f"cam{cam}.json"
         if p.exists():
             cals[cam] = load_calibration(p)
             overlays[cam] = _line_overlay(cals[cam])
-    caps = {c: cap for c in range(6) if (cap := _open(take_dir, c, start)) is not None}
+    caps = {c: cap for c in rig.load_rig().ids if (cap := _open(take_dir, c, start)) is not None}
     if end is None:
         end = _end_default(caps, mov)
     dets = {k: g[["cx", "cy"]].to_numpy() * SCALE
@@ -153,7 +154,7 @@ def render(take_dir, calib_dir, out, start=0, end=None, fps=None):
                 e = pending.pop(0)
                 mp.add(canvas, e["x"], e["z"], e["call"], e["suspect"], e["spokes"], e["single"])
             frame = np.zeros((OUT_H, OUT_W, 3), np.uint8)
-            for cam in range(6):
+            for cam in rig.load_rig().ids:
                 tile = np.zeros((TILE_H, TILE_W, 3), np.uint8)
                 ok, img = (False, None)
                 if cam in caps:

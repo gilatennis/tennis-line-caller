@@ -9,6 +9,7 @@ from pathlib import Path
 
 import court
 import pandas as pd
+import rig
 
 FILENAME = "match.json"
 DEFAULT_MODE = "singles"
@@ -48,7 +49,6 @@ def save_mode(take_dir, mode):
 # from that frame on, so its detections are ignored and no court lines are drawn.
 
 MOVES_FILENAME = "camera_moves.json"
-N_CAMERAS = 6
 
 
 def load_camera_moves(take_dir):
@@ -64,7 +64,7 @@ def load_camera_moves(take_dir):
         raise ValueError(f"{p}: expected an object like {{\"0\": 4508}}")
     moves = {}
     for k, v in data.items():
-        if not (isinstance(k, str) and k.isdigit() and int(k) < N_CAMERAS):
+        if not (isinstance(k, str) and k.isdigit() and int(k) in rig.load_rig().ids):
             raise ValueError(f"{p}: bad camera {k!r}")
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
             raise ValueError(f"{p}: bad frame {v!r} for camera {k}")

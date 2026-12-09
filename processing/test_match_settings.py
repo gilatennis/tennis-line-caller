@@ -2,8 +2,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import match_settings as ms
+import rig
+
+
+def _rig(*ids):
+    return rig.Rig(tuple(rig.Camera(i, "BASELINE_NEAR", "near") for i in ids))
 
 
 class TestMatchSettings(unittest.TestCase):
@@ -63,6 +69,17 @@ class TestCameraMoves(unittest.TestCase):
             (self.take / "camera_moves.json").write_text(bad)
             with self.assertRaises(ValueError, msg=bad):
                 ms.load_camera_moves(self.take)
+
+    def test_rejects_camera_not_in_rig(self):
+        # rig has ids 0-5; 6 is not a camera
+        (self.take / "camera_moves.json").write_text('{"6": 100}')
+        with self.assertRaisesRegex(ValueError, "bad camera '6'"):
+            ms.load_camera_moves(self.take)
+
+    def test_accepts_rig_ids(self):
+        with mock.patch.object(ms.rig, "load_rig", return_value=_rig(1, 7)):
+            (self.take / "camera_moves.json").write_text('{"7": 100}')
+            self.assertEqual(ms.load_camera_moves(self.take), {7: 100})
 
     def test_calibration_valid(self):
         moves = {0: 100}

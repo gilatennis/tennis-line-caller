@@ -46,7 +46,7 @@ REVEAL = ("call", "x", "z", "signed_distance", "spread", "agree_min_spread", "fl
 
 
 def half_cams(half):
-  return tuple(c for c in range(6) if rig.half_of_camera(c) == half)
+  return tuple(c for c in rig.load_rig().ids if rig.half_of_camera(c) == half)
 
 
 def _num(v):
@@ -90,7 +90,7 @@ def extract(take_dir, calls_df, cals, cache_dir, verbose=False, moves=None, half
   """One sequential pass per camera; writes strip_<event>_<round(t)>_<cam>.jpg and ctx_<event>_<round(t)>_<cam>.jpg."""
   take_dir, cache_dir = Path(take_dir), Path(cache_dir)
   cache_dir.mkdir(parents=True, exist_ok=True)
-  for cam in range(6):
+  for cam in rig.load_rig().ids:
     jobs = defaultdict(list)  # frame -> [(event, point, centre_frame)]
     for _, r in calls_df.iterrows():
       fc = int(round(float(r["t"])))
@@ -209,7 +209,7 @@ def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="
   mode = calls_mode(calls, take_dir)
   calls = filter_flag(calls, only)
   cals = {}
-  for c in range(6):
+  for c in rig.load_rig().ids:
     p = Path(calib_dir) / f"cam{c}.json"
     if p.exists():
       cals[c] = load_calibration(p)
@@ -384,7 +384,7 @@ def main():
   calib = Path(a.calib) if a.calib else ROOT / "calibration" / take_dir.parent.name
   if a.extract_only:
     calls = pd.read_csv(take_dir / "analysis" / "calls.csv")
-    cals = {c: load_calibration(calib / f"cam{c}.json") for c in range(6) if (calib / f"cam{c}.json").exists()}
+    cals = {c: load_calibration(calib / f"cam{c}.json") for c in rig.load_rig().ids if (calib / f"cam{c}.json").exists()}
     extract(take_dir, calls, cals, take_dir / "analysis" / "review_cache", verbose=True,
             moves=match_settings.load_camera_moves(take_dir), half=scale_count(HALF, take_fps(take_dir)))
     return
