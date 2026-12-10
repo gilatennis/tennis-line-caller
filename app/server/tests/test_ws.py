@@ -1,8 +1,7 @@
 import threading
 
-from fastapi.testclient import TestClient
-
 from conftest import TAKE_ID
+from fastapi.testclient import TestClient
 from lineapp import store
 from lineapp.main import create_app
 

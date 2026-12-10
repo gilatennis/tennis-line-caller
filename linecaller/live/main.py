@@ -6,30 +6,28 @@ Thin orchestrator coordinating discovery, streaming, display, and recording.
 """
 
 import argparse
-import sys
 import signal
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from linecaller.live.camera_discovery import CameraDiscovery, CameraInfo
-from linecaller.live import status_server
-from linecaller.live.camera_controller import CameraController
-from linecaller.live.stream_receiver import MultiStreamReceiver
-from linecaller.live.display_manager import PygameDisplayManager
-from linecaller.live.recorder import RecordingManager
-from linecaller.live.app_state import AppState
-from linecaller.live.command_handler import Command, handle_display_key, print_help
-from linecaller.live.stream_pipeline import StreamPipeline
-from linecaller.live.synchronizer import make_sync_strategy
 from linecaller.detect.ball_detector import BallDetector
 from linecaller.detect.ball_tracker import BallTracker
+from linecaller.live import simulation, status_server
+from linecaller.live.app_state import AppState
+from linecaller.live.camera_controller import CameraController
+from linecaller.live.camera_discovery import CameraDiscovery, CameraInfo
+from linecaller.live.command_handler import Command, handle_display_key, print_help
+from linecaller.live.display_manager import PygameDisplayManager
 from linecaller.live.ntp_server import SntpServer
-from linecaller.live import simulation
+from linecaller.live.recorder import RecordingManager
+from linecaller.live.stream_pipeline import StreamPipeline
+from linecaller.live.stream_receiver import MultiStreamReceiver
+from linecaller.live.synchronizer import make_sync_strategy
+from linecaller.paths import MODEL_WEIGHTS
 
-
-from linecaller.paths import MODEL_WEIGHTS  # noqa: E402
 DEFAULT_MODEL_PATH = str(MODEL_WEIGHTS)
 
 

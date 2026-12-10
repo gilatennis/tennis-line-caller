@@ -5,10 +5,9 @@ through the frames, so the terminal tool and the app make identical calls.
 """
 from pathlib import Path
 
-from linecaller.core import match_settings
-from linecaller.core import schema
-from linecaller.core.calibration import load_calibration
 from linecaller.calls.replay import Replay
+from linecaller.core import match_settings, schema
+from linecaller.core.calibration import load_calibration
 from linecaller.core.timebase import take_fps
 
 
@@ -32,6 +31,7 @@ def cache_frames(take_dir):
 def detect_frames(take_dir):
     """(n_frames, cameras, iterator) running the ball detector on all camera videos in lockstep."""
     import cv2
+
     from linecaller.detect.ball_detector import BallDetector
     from linecaller.detect.offline_detect import MODEL, detect_rows
     videos = sorted(Path(take_dir).glob("camera_*.mp4"))

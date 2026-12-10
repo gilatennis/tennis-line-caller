@@ -6,7 +6,7 @@ import unittest
 
 import pandas as pd
 
-from linecaller.tools import run_eval as re_  # noqa: E402
+from linecaller.tools import run_eval as re_
 
 
 def calls(rows):
@@ -241,6 +241,7 @@ class MainTest(unittest.TestCase):
         """A label 3.5 frames from its event matches in a 60 fps take (tol 4), not at 30 fps (tol 2)."""
         import cv2
         import numpy as np
+
         from linecaller.core import eval_labels as el
         with tempfile.TemporaryDirectory() as d:
             for take, fps in (("t30", None), ("t60", 60)):

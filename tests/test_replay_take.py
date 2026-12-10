@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from linecaller.tools import replay_take  # noqa: E402
-from linecaller.core import schema  # noqa: E402
-from linecaller.core.calibration import save_calibration  # noqa: E402
-from linecaller.testing import fast_rally_dets, make_cal  # noqa: E402
+from linecaller.core import schema
+from linecaller.core.calibration import save_calibration
+from linecaller.testing import fast_rally_dets, make_cal
+from linecaller.tools import replay_take
 
 
 class TestReplayTake(unittest.TestCase):

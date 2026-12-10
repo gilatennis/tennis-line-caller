@@ -2,7 +2,11 @@
 
 Usage: python fps_probe.py 201 202 203 ...
 """
-import json, socket, subprocess, sys, time
+import json
+import socket
+import subprocess
+import sys
+import time
 
 CTRL = 6000
 

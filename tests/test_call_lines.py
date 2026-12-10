@@ -8,12 +8,11 @@ from unittest import mock
 
 import pandas as pd
 
-from linecaller.calls import call_lines  # noqa: E402
-from linecaller.calls import clean_rallies  # noqa: E402
-from linecaller.calls.line_judge import BounceCall  # noqa: E402
-from linecaller.core.calibration import save_calibration  # noqa: E402
-from tests.test_bounce_2d import bouncing_track  # noqa: E402
-from tests.test_line_judge import make_cal  # noqa: E402
+from linecaller.calls import call_lines, clean_rallies
+from linecaller.calls.line_judge import BounceCall
+from linecaller.core.calibration import save_calibration
+from tests.test_bounce_2d import bouncing_track
+from tests.test_line_judge import make_cal
 
 
 def make_synthetic_take(tmpdir):

@@ -8,12 +8,12 @@ import sys
 
 import pandas as pd
 
+from linecaller.core import eval_labels as el
+from linecaller.core import schema
+from linecaller.core.timebase import scale_window, take_fps
 from linecaller.paths import REPO_ROOT
 
 ROOT = str(REPO_ROOT)
-from linecaller.core import eval_labels as el  # noqa: E402
-from linecaller.core import schema  # noqa: E402
-from linecaller.core.timebase import scale_window, take_fps  # noqa: E402
 
 TARGET = 0.70
 

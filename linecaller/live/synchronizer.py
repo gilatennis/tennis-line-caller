@@ -28,10 +28,10 @@ produce one group per call, but the grid strategy may finalize several slots
 between calls (e.g. after the tick loop lags) and returns all of them.
 """
 
-from abc import ABC, abstractmethod
-from collections import deque
 import threading
 import time
+from abc import ABC, abstractmethod
+from collections import deque
 from typing import Any, Deque, Dict, List, Optional
 
 # Frames whose capture_ns is more than this from the target moment are

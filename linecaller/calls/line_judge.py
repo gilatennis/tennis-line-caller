@@ -10,10 +10,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from linecaller.core import court
-from linecaller.core import rig
-from linecaller.core.timebase import TUNED_FPS, scale_window
+from linecaller.core import court, rig
 from linecaller.core.calibration import image_to_court, weight_of
+from linecaller.core.timebase import TUNED_FPS, scale_window
 
 NEAR_NET_Z = 2.0
 SUSPECT_OUTSIDE = 3.0

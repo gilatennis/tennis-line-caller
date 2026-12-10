@@ -13,10 +13,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from linecaller.detect.ball_detector import BallDetector
+from linecaller.detect.ball_tracker import BallTracker
 from linecaller.paths import REPO_ROOT as ROOT
-
-from linecaller.detect.ball_detector import BallDetector  # noqa: E402
-from linecaller.detect.ball_tracker import BallTracker  # noqa: E402
 
 MODEL = ROOT / "models" / "ball_detection" / "weights" / "best.pt"
 

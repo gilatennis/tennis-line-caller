@@ -16,10 +16,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from linecaller.calls.call_lines import _rows
+from linecaller.calls.replay_session import (  # noqa: F401
+    ReplaySession,
+    cache_frames,
+    detect_frames,
+)
+from linecaller.core import court
 from linecaller.paths import REPO_ROOT as ROOT
-from linecaller.core import court  # noqa: E402
-from linecaller.calls.call_lines import _rows  # noqa: E402
-from linecaller.calls.replay_session import ReplaySession, cache_frames, detect_frames  # noqa: E402,F401
 
 
 def format_line(call, delay_s, fps):

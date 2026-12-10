@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from linecaller.core import schema
+from linecaller.core.timebase import scale_window, take_fps
 from linecaller.paths import REPO_ROOT as ROOT
-from linecaller.core import schema  # noqa: E402
-from linecaller.core.timebase import scale_window, take_fps  # noqa: E402
 
 ACCEPT_MATCHED = 0.98      # matched / offline events
 ACCEPT_EXTRA = 0.02        # replay-only events / offline events

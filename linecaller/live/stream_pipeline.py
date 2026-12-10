@@ -19,10 +19,10 @@ import threading
 import time
 from typing import Optional
 
-from linecaller.live.stream_receiver import MultiStreamReceiver
-from linecaller.live.recorder import RecordingManager
-from linecaller.live.display_manager import DisplayManager
 from linecaller.detect.ball_detector import BallDetector
+from linecaller.live.display_manager import DisplayManager
+from linecaller.live.recorder import RecordingManager
+from linecaller.live.stream_receiver import MultiStreamReceiver
 from linecaller.live.synchronizer import SyncStrategy
 
 

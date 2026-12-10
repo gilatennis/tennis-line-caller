@@ -4,11 +4,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from linecaller.calls import call_lines  # noqa: E402
-from linecaller.calls import clean_rallies  # noqa: E402
-from linecaller.core import match_settings as ms  # noqa: E402
-from linecaller.core import schema  # noqa: E402
-from linecaller.core.calibration import CameraCalibration, save_calibration  # noqa: E402
+from linecaller.calls import call_lines, clean_rallies
+from linecaller.core import match_settings as ms
+from linecaller.core import schema
+from linecaller.core.calibration import CameraCalibration, save_calibration
 from linecaller.core.timebase import TUNED_FPS
 
 

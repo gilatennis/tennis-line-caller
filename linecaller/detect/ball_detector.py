@@ -1,11 +1,12 @@
 from pathlib import Path
 from typing import Optional
+
 import numpy as np
 import torch
 from ultralytics import YOLO
 
-from linecaller.detect.detection_types import Detection
 from linecaller.detect.ball_tracker import BallTracker
+from linecaller.detect.detection_types import Detection
 
 
 def _resolve_device(device: str) -> str:

@@ -1,12 +1,11 @@
 import shutil
 
 import pytest
+from conftest import TAKE_ID
 from fastapi.testclient import TestClient
-
-from linecaller.core import court
 from lineapp.main import create_app
 
-from conftest import TAKE_ID
+from linecaller.core import court
 
 PT = "baseline_far/doubles_left"
 

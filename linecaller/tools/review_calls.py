@@ -25,15 +25,11 @@ import cv2
 import numpy as np
 import pandas as pd
 
+from linecaller.core import court, eval_labels, match_settings, rig, schema
+from linecaller.core.calibration import court_to_image, load_calibration
+from linecaller.core.court_draw import draw_court_overlay
+from linecaller.core.timebase import scale_count, scale_window, take_fps
 from linecaller.paths import REPO_ROOT as ROOT
-from linecaller.core import court  # noqa: E402
-from linecaller.core import rig  # noqa: E402
-from linecaller.core import schema  # noqa: E402
-from linecaller.core import eval_labels  # noqa: E402
-from linecaller.core import match_settings  # noqa: E402
-from linecaller.core.calibration import court_to_image, load_calibration  # noqa: E402
-from linecaller.core.court_draw import draw_court_overlay  # noqa: E402
-from linecaller.core.timebase import scale_count, scale_window, take_fps  # noqa: E402
 
 HALF = 5          # frames either side of the bounce (at 30 fps; scaled per take)
 CROP = 110        # half-size of the crop around the bounce point

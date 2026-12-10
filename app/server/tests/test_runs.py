@@ -4,15 +4,15 @@ import time
 
 import pandas as pd
 import pytest
-
-from linecaller.calls import replay_session
-from linecaller.tools import replay_take
 from conftest import TAKE_ID
 from lineapp import store
 from lineapp.broadcaster import Broadcaster
 from lineapp.db import make_engine, migrate, session_factory
 from lineapp.runs import RunBusy, RunManager
 from lineapp.schemas import CallMessage, ProgressMessage, RunStateMessage
+
+from linecaller.calls import replay_session
+from linecaller.tools import replay_take
 
 
 @pytest.fixture

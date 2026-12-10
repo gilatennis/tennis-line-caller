@@ -11,7 +11,10 @@ from unittest import mock
 
 from linecaller.live import synchronizer as sync_mod
 from linecaller.live.sei_timestamp import SEI_UUID, de_emulate, parse_sei_capture_ns
-from linecaller.live.synchronizer import MedianTargetSynchronizer, TimestampGridSynchronizer
+from linecaller.live.synchronizer import (
+    MedianTargetSynchronizer,
+    TimestampGridSynchronizer,
+)
 
 
 def _apply_emulation_prevention(data: bytes) -> bytes:

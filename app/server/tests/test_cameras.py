@@ -3,12 +3,10 @@ from types import SimpleNamespace as NS
 
 import cv2
 import numpy as np
-
+from conftest import TAKE_ID
+from fastapi.testclient import TestClient
 from lineapp.deps import get_discovery
 from lineapp.main import create_app
-from fastapi.testclient import TestClient
-
-from conftest import TAKE_ID
 
 POSITIONS = ["BASELINE_NEAR", "NET_NEAR_LEFT", "NET_NEAR_RIGHT", "BASELINE_FAR", "NET_FAR_LEFT", "NET_FAR_RIGHT"]
 

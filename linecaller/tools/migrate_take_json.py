@@ -9,9 +9,9 @@ import argparse
 import json
 from pathlib import Path
 
-from linecaller.core import match_settings as ms  # noqa: E402
-
+from linecaller.core import match_settings as ms
 from linecaller.paths import REPO_ROOT as ROOT
+
 EXCLUDED = {"2026-09-15/09-20-36": "room test, wrong camera names; not a tennis court"}
 
 

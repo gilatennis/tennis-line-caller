@@ -27,14 +27,15 @@ All disk I/O happens on a background writer thread fed by a bounded queue, so
 the live pipeline is never blocked.
 """
 
-import cv2
-import numpy as np
 import os
 import queue
 import threading
 import time
 from datetime import datetime
 from typing import Dict, Optional
+
+import cv2
+import numpy as np
 
 from linecaller.live.camera_discovery import CameraInfo
 

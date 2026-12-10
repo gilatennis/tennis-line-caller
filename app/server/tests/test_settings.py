@@ -1,9 +1,8 @@
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-
 from conftest import TAKE_ID
+from fastapi.testclient import TestClient
 from lineapp.main import create_app
 from test_runs_api import select
 

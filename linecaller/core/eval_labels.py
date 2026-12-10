@@ -3,10 +3,11 @@ import json
 import os
 import tempfile
 
+from linecaller.core.court import MODES
+from linecaller.paths import EVAL_DIR
+
 LABELS = ("IN", "OUT", "NOT_BOUNCE", "UNSURE")
 HALVES = ("near", "far")
-from linecaller.core.court import MODES  # noqa: E402
-from linecaller.paths import EVAL_DIR  # noqa: E402
 DEFAULT_PATH = str(EVAL_DIR / "bounces.json")
 
 

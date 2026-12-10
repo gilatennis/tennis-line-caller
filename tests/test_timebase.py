@@ -7,7 +7,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from linecaller.core.timebase import ratio, scale_accel, scale_count, scale_rate, scale_window, take_fps
+from linecaller.core.timebase import (
+    ratio,
+    scale_accel,
+    scale_count,
+    scale_rate,
+    scale_window,
+    take_fps,
+)
 
 
 def write_video(path, fps, n=5):

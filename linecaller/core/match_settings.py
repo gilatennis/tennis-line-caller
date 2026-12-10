@@ -15,9 +15,9 @@ import os
 import tempfile
 from pathlib import Path
 
-from linecaller.core import court
 import pandas as pd
-from linecaller.core import rig
+
+from linecaller.core import court, rig
 
 TAKE_FILE = "take.json"
 KEYS = ("mode", "camera_moves", "excluded", "note")

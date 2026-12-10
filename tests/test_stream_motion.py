@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from linecaller.calls import clean_rallies  # noqa: E402
-from linecaller.calls.stream_motion import MotionFilter  # noqa: E402
+from linecaller.calls import clean_rallies
+from linecaller.calls.stream_motion import MotionFilter
 
 
 def random_dets(n_frames=300, cams=(0, 1), seed=0):

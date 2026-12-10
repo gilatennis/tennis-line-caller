@@ -1,7 +1,6 @@
 import json
 
 import pytest
-
 from conftest import TAKE_ID
 from lineapp import takes
 

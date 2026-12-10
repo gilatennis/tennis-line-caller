@@ -1,17 +1,18 @@
 import threading
 
-from linecaller.core import calib_session
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+
+from linecaller.core import calib_session
+from linecaller.core import rig as rig_mod
 
 from .. import takes
 from ..config import Paths
 from ..deps import get_paths, get_run_manager, get_session
 from ..runs import RunManager, run_active
 from .cameras import _take_dir
-from linecaller.core import rig as rig_mod
 
 router = APIRouter()
 _lock = threading.Lock()

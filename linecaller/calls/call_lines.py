@@ -13,21 +13,19 @@ import argparse
 from pathlib import Path
 
 import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.lines import Line2D  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
 
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.lines import Line2D
+
+from linecaller.calls.bounce_2d import detect_camera_bounces
+from linecaller.calls.line_judge import judge
+from linecaller.core import court, match_settings, rig, schema
+from linecaller.core.calibration import load_calibration, weight_of
+from linecaller.core.timebase import take_fps
 from linecaller.paths import REPO_ROOT as ROOT
-from linecaller.core import court  # noqa: E402
-from linecaller.core import rig  # noqa: E402
-from linecaller.core import schema  # noqa: E402
-from linecaller.calls.bounce_2d import detect_camera_bounces  # noqa: E402
-from linecaller.core.calibration import load_calibration, weight_of  # noqa: E402
-from linecaller.calls.line_judge import judge  # noqa: E402
-from linecaller.core import match_settings  # noqa: E402
-from linecaller.core.timebase import take_fps  # noqa: E402
 
 CAMERAS = rig.load_rig().ids
 

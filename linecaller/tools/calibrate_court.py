@@ -16,12 +16,16 @@ from urllib.parse import parse_qs, urlparse
 
 import cv2
 
+from linecaller.core import calib_session, rig
+from linecaller.core.calib_session import (  # noqa: F401
+  CalibSession,
+  load_clicks,
+  read_frame,
+  save_clicks,
+)
+from linecaller.core.calibration import load_calibration
+from linecaller.core.court_draw import draw_court_overlay
 from linecaller.paths import REPO_ROOT as ROOT
-from linecaller.core import calib_session  # noqa: E402
-from linecaller.core import rig  # noqa: E402
-from linecaller.core.calib_session import CalibSession, load_clicks, save_clicks, read_frame  # noqa: E402,F401
-from linecaller.core.calibration import load_calibration  # noqa: E402
-from linecaller.core.court_draw import draw_court_overlay  # noqa: E402
 
 CAMERAS = rig.load_rig().ids
 

@@ -1,5 +1,4 @@
 from fastapi.testclient import TestClient
-
 from lineapp.main import create_app
 
 

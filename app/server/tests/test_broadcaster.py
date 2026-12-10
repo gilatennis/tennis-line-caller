@@ -2,7 +2,6 @@ import asyncio
 
 import cv2
 import numpy as np
-
 from conftest import TAKE_ID
 from lineapp.broadcaster import Broadcaster
 from lineapp.previews import PreviewReader, preview_every

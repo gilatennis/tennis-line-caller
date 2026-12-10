@@ -2,7 +2,7 @@
 import numpy as np
 
 from linecaller.core import court
-from linecaller.core.calibration import PointObs, LineObs, CameraCalibration
+from linecaller.core.calibration import CameraCalibration, LineObs, PointObs
 
 W, HT = 1280, 720
 CENTER = (W / 2, HT / 2)

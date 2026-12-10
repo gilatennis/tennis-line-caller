@@ -11,7 +11,13 @@ from pathlib import Path
 import cv2
 
 from linecaller.core import court
-from linecaller.core.calibration import PointObs, LineObs, fit_calibration, save_calibration, load_calibration
+from linecaller.core.calibration import (
+  LineObs,
+  PointObs,
+  fit_calibration,
+  load_calibration,
+  save_calibration,
+)
 from linecaller.core.court_draw import draw_court_overlay
 
 

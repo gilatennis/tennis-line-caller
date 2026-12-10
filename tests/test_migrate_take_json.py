@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from linecaller.core import match_settings as ms  # noqa: E402
-from linecaller.tools import migrate_take_json  # noqa: E402
+from linecaller.core import match_settings as ms
+from linecaller.tools import migrate_take_json
 
 
 class MigrateTest(unittest.TestCase):

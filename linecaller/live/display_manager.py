@@ -1,12 +1,14 @@
 """Display manager module - OpenCV or pygame grid layout for multiple streams."""
 
-from abc import ABC, abstractmethod
 import time
+from abc import ABC, abstractmethod
+from typing import Dict, List, Optional, Tuple
+
 import cv2
 import numpy as np
-from typing import Dict, List, Optional, Tuple
-from linecaller.live.camera_discovery import CameraInfo
+
 from linecaller.detect.detection_types import Detection
+from linecaller.live.camera_discovery import CameraInfo
 
 
 class DisplayManager(ABC):

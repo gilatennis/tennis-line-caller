@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from linecaller.core.calibration import LineObs, PointObs
 from linecaller.tools import calibrate_court
-from linecaller.core.calibration import PointObs, LineObs
 
 
 class CalibrateCourtTest(unittest.TestCase):

@@ -21,7 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from linecaller.core.timebase import TUNED_FPS, take_fps
-from linecaller.paths import MODEL_WEIGHTS, REPO_ROOT as ROOT
+from linecaller.paths import MODEL_WEIGHTS
+from linecaller.paths import REPO_ROOT as ROOT
 
 CODE = ROOT / "linecaller"
 

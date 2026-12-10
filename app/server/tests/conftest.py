@@ -6,14 +6,13 @@ import cv2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from lineapp.config import Paths
+from lineapp.main import create_app
+
+from linecaller.core.calibration import save_calibration
+from linecaller.testing import fast_rally_dets, make_cal
 
 REPO = Path(__file__).resolve().parents[3]
-
-from linecaller.core.calibration import save_calibration  # noqa: E402
-from linecaller.testing import fast_rally_dets, make_cal  # noqa: E402
-
-from lineapp.config import Paths  # noqa: E402
-from lineapp.main import create_app  # noqa: E402
 
 TAKE_ID = "2026-01-01/10-00-00"
 VIDEOS = {0: "camera_0_BASELINE_NEAR.mp4", 1: "camera_1_NET_NEAR_LEFT.mp4"}

@@ -2,9 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from linecaller.core.calibration import save_calibration  # noqa: E402
-from linecaller.testing import fast_rally_dets, make_cal  # noqa: E402
-from linecaller.calls.replay_session import ReplaySession  # noqa: E402
+from linecaller.calls.replay_session import ReplaySession
+from linecaller.core.calibration import save_calibration
+from linecaller.testing import fast_rally_dets, make_cal
 
 
 def make_take(d, with_dets=True):

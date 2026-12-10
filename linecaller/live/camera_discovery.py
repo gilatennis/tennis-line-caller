@@ -9,10 +9,10 @@ import json
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Optional
 
 from linecaller.live import camera_status as cs
-from pathlib import Path
 
 
 @dataclass

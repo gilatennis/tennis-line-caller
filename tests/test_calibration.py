@@ -4,10 +4,17 @@ from pathlib import Path
 
 import numpy as np
 
-from linecaller.core import calibration
-from linecaller.core import court
+from linecaller.core import calibration, court
 from tests.test_helpers_calibration import (
-    SyntheticCamera, synthetic_camera, net_camera, project_truth, make_obs, W, HT, CENTER)
+    CENTER,
+    HT,
+    SyntheticCamera,
+    W,
+    make_obs,
+    net_camera,
+    project_truth,
+    synthetic_camera,
+)
 
 SIZE = (W, HT)
 

@@ -21,7 +21,6 @@ from pathlib import Path
 import torch
 from ultralytics import YOLO
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL = PROJECT_ROOT / "models" / "ball_detection" / "weights" / "best.pt"
 DEFAULT_IMAGE = (

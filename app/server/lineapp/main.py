@@ -8,10 +8,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from . import store
+from .broadcaster import Broadcaster
 from .config import Paths
 from .db import make_engine, migrate, session_factory
-from .broadcaster import Broadcaster
-from .deps import get_discovery, get_paths, get_run_manager, get_session  # noqa: F401  (re-exported providers)
+from .deps import (  # noqa: F401  (re-exported providers)
+    get_discovery,
+    get_paths,
+    get_run_manager,
+    get_session,
+)
 from .routers import calibration, cameras, health, runs, settings, takes, ws
 from .runs import RunBusy, RunManager
 from .takes import TakeNotFound

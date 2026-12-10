@@ -25,7 +25,7 @@ from typing import Optional
 import gi
 
 gi.require_version("Gst", "1.0")
-from gi.repository import Gst
+from gi.repository import Gst  # noqa: E402  (after gi.require_version)
 
 SEI_UUID = bytes([
     0x47, 0x49, 0x4C, 0x41, 0x54, 0x45, 0x4E, 0x4E,

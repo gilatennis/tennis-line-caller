@@ -14,8 +14,8 @@ from collections import deque
 
 import numpy as np
 
-from linecaller.calls.clean_rallies import FAST_MAX, FAST_MIN, STILL_N, STILL_PX, WIN  # noqa: E402
-from linecaller.core.timebase import TUNED_FPS, scale_count, scale_rate  # noqa: E402
+from linecaller.calls.clean_rallies import FAST_MAX, FAST_MIN, STILL_N, STILL_PX, WIN
+from linecaller.core.timebase import TUNED_FPS, scale_count, scale_rate
 
 
 class MotionFilter:

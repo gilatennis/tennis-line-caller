@@ -1,11 +1,10 @@
-from datetime import datetime, timedelta
 import json
 import threading
+from datetime import datetime, timedelta
 
 import pytest
-from fastapi.testclient import TestClient
-
 from conftest import TAKE_ID
+from fastapi.testclient import TestClient
 from lineapp import store
 from lineapp.main import create_app
 from lineapp.runs import call_message
@@ -191,6 +190,7 @@ def _run_with_calls(c):
 def test_call_still_returns_jpeg_with_marker(unpaced):
     import cv2
     import numpy as np
+
     from linecaller.core import calibration
     run_id, calls = _run_with_calls(unpaced)
     call = next(x for x in calls if x["cams"])

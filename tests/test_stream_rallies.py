@@ -2,8 +2,8 @@ import unittest
 
 import numpy as np
 
-from linecaller.calls.clean_rallies import find_rallies  # noqa: E402
-from linecaller.calls.stream_rallies import RallyTracker  # noqa: E402
+from linecaller.calls.clean_rallies import find_rallies
+from linecaller.calls.stream_rallies import RallyTracker
 
 
 def run(seen, fps=30.0):

@@ -5,9 +5,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from linecaller.calls import call_lines  # noqa: E402
-from linecaller.tools import render_demo  # noqa: E402
-from tests.test_call_lines import make_synthetic_take  # noqa: E402
+from linecaller.calls import call_lines
+from linecaller.tools import render_demo
+from tests.test_call_lines import make_synthetic_take
 
 
 def write_black(path, n=60):
@@ -48,6 +48,7 @@ class TestRenderDemo(unittest.TestCase):
 
     def test_spokes_stored_and_markers_only_for_contributing_cameras(self):
         import pandas as pd
+
         from linecaller.core.calibration import load_calibration
         cals = {0: load_calibration(self.calib / "cam0.json")}
         ev = render_demo._events(self.take, cals)

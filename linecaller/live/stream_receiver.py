@@ -1,23 +1,24 @@
 """Stream receiver module - GStreamer pipeline per camera."""
 
+import queue
+import threading
+import time
 from abc import ABC, abstractmethod
-import gi
+from collections import deque
+from dataclasses import dataclass
+from typing import Optional, cast
 
+import cv2
+import gi
+import numpy as np
+
+from linecaller.live.camera_discovery import CameraInfo
+from linecaller.live.sei_timestamp import CaptureTimestampExtractor
 from linecaller.live.synchronizer import SyncStrategy
 
 gi.require_version("Gst", "1.0")
 gi.require_version("GstApp", "1.0")
-from gi.repository import Gst, GstApp
-import cv2
-import numpy as np
-import threading
-import queue
-import time
-from collections import deque
-from typing import Optional, cast
-from dataclasses import dataclass
-from linecaller.live.camera_discovery import CameraInfo
-from linecaller.live.sei_timestamp import CaptureTimestampExtractor
+from gi.repository import Gst, GstApp  # noqa: E402  (after gi.require_version)
 
 # Must match the fps cameras_cpp streams at (cameras_cpp/src/main.cpp).
 DEFAULT_LIVE_FPS = 60.0
@@ -502,9 +503,10 @@ class MultiStreamReceiver:
 
 if __name__ == "__main__":
   # Test stream receiver
+  import time
+
   from linecaller.live.camera_discovery import CameraDiscovery
   from linecaller.live.synchronizer import MedianTargetSynchronizer
-  import time
 
   discovery = CameraDiscovery()
   available = discovery.discover()

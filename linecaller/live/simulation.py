@@ -1,9 +1,10 @@
 """Simulate mode: video file discovery and receiver setup."""
 
-from pathlib import Path
 import sys
+from pathlib import Path
+
 from linecaller.live.camera_discovery import CameraInfo
-from linecaller.live.stream_receiver import VideoFileStreamReceiver, MultiStreamReceiver
+from linecaller.live.stream_receiver import MultiStreamReceiver, VideoFileStreamReceiver
 
 
 def discover_video_files(session: str) -> list[CameraInfo]:

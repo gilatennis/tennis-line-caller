@@ -18,8 +18,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from linecaller.calls.clean_rallies import MAX_GAP, MIN_LEN, SMOOTH, rally_thresholds  # noqa: E402
-from linecaller.core.timebase import TUNED_FPS, scale_count  # noqa: E402
+from linecaller.calls.clean_rallies import MAX_GAP, MIN_LEN, SMOOTH, rally_thresholds
+from linecaller.core.timebase import TUNED_FPS, scale_count
 
 
 @dataclass

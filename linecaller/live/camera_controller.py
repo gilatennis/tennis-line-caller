@@ -2,7 +2,9 @@
 
 import socket
 from typing import List, Optional
+
 from linecaller.live.camera_discovery import CameraInfo
+
 
 class CameraController:
   """Sends UDP control commands to cameras."""

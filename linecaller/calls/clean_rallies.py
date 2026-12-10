@@ -19,8 +19,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from linecaller.core import schema  # noqa: E402
-from linecaller.core.timebase import TUNED_FPS, scale_count, scale_rate, take_fps  # noqa: E402
+from linecaller.core import schema
+from linecaller.core.timebase import TUNED_FPS, scale_count, scale_rate, take_fps
 
 # Frame counts and px/frame speeds are tuned at 30 fps; timebase converts them.
 WIN = 15          # +-0.5 s at 30 fps

@@ -9,13 +9,11 @@ import cv2
 import numpy as np
 import pandas as pd
 
+from linecaller.core import court, rig, schema
+from linecaller.core.calibration import court_to_image, load_calibration
+from linecaller.core.court_draw import draw_court_overlay
+from linecaller.core.timebase import scale_count, take_fps
 from linecaller.paths import REPO_ROOT as ROOT
-from linecaller.core import court  # noqa: E402
-from linecaller.core import rig  # noqa: E402
-from linecaller.core import schema  # noqa: E402
-from linecaller.core.calibration import court_to_image, load_calibration  # noqa: E402
-from linecaller.core.court_draw import draw_court_overlay  # noqa: E402
-from linecaller.core.timebase import scale_count, take_fps  # noqa: E402
 
 TILE_W, TILE_H = 480, 270
 MAP_W, MAP_H = 300, 540

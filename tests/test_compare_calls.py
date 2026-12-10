@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from linecaller.tools.compare_calls import compare  # noqa: E402
+from linecaller.tools.compare_calls import compare
 
 
 def df(rows):
