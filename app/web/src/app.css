@@ -40,6 +40,7 @@ button, select { font: inherit; }
 .live-cams .cam-grid { max-width: none; }
 /* four rows of tiles fit the window height; full-width baseline tiles keep their shape (centred) */
 .live-cams .cam-tile img { width: auto; max-width: 100%; max-height: max(60px, calc((100vh - 300px) / 4)); margin: 0 auto; }
+.live-cams .cam-tile.wide img { width: 100%; max-height: none; } /* baseline cameras fill the full width */
 .live-right { flex: 1 1 520px; display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; min-width: 0; }
 .live-right .court-map { max-height: calc(100vh - 170px); }
 .live-side { flex: 1 1 280px; min-width: 0; }

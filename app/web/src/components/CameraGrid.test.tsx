@@ -77,4 +77,11 @@ describe('CameraGrid', () => {
     await waitFor(() => expect(within(tiles[0]).getByRole('img')).toHaveAttribute('src', 'blob:u1'))
     expect(revoke).toHaveBeenCalledWith('blob:u0')
   })
+
+  it('marks the full-width baseline tiles as wide', async () => {
+    render(<CameraGrid {...props} />)
+    const tiles = await screen.findAllByTestId('cam-tile')
+    const wide = tiles.filter((t) => t.classList.contains('wide')).map((t) => t.getAttribute('data-position'))
+    expect(wide).toEqual(['BASELINE_FAR', 'BASELINE_NEAR'])
+  })
 })

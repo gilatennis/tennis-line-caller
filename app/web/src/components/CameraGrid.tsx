@@ -56,9 +56,10 @@ function Tile({ cam, slot, take, running, previews, onOpen }: {
 }) {
   const live = usePreviewUrl(previews, cam?.id ?? -1, running && !!cam?.has_video)
   const style = { gridRow: slot.row, gridColumn: `${slot.col} / span ${slot.colSpan}` }
+  const wide = slot.colSpan > 1 ? ' wide' : '' // the baseline cameras span both columns
   if (!cam || !cam.has_video) {
     return (
-      <div className="cam-tile offline" data-testid="cam-tile" data-position={cam?.position ?? ''} style={style}>
+      <div className={`cam-tile offline${wide}`} data-testid="cam-tile" data-position={cam?.position ?? ''} style={style}>
         <div className="cam-title">{cam ? `${cam.position} (cam ${cam.id})` : 'no camera'}</div>
         <div className="cam-body">offline: no video</div>
       </div>
@@ -66,7 +67,7 @@ function Tile({ cam, slot, take, running, previews, onOpen }: {
   }
   const src = running ? live : frameSrc(cam.id, take)
   return (
-    <button className="cam-tile" data-testid="cam-tile" data-position={cam.position} style={style} onClick={() => onOpen(cam.id)}>
+    <button className={`cam-tile${wide}`} data-testid="cam-tile" data-position={cam.position} style={style} onClick={() => onOpen(cam.id)}>
       <div className="cam-title">{cam.position} (cam {cam.id})</div>
       {src ? <img src={src} alt={`camera ${cam.id}`} /> : <div className="cam-body">waiting for preview</div>}
       <div className="cam-meta">
