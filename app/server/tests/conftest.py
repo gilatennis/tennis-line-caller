@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 
 REPO = Path(__file__).resolve().parents[3]
 
-from calibration import save_calibration  # noqa: E402
-from replay_fixtures import fast_rally_dets, make_cal  # noqa: E402
+from linecaller.core.calibration import save_calibration  # noqa: E402
+from linecaller.testing import fast_rally_dets, make_cal  # noqa: E402
 
 from lineapp.config import Paths  # noqa: E402
 from lineapp.main import create_app  # noqa: E402

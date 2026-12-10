@@ -2,7 +2,7 @@ import subprocess
 
 from fastapi import APIRouter
 
-from .. import REPO_ROOT
+from linecaller.paths import REPO_ROOT
 
 router = APIRouter()
 

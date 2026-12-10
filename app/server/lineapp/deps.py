@@ -24,6 +24,6 @@ def get_session(request: Request) -> Iterator[Session]:
 
 def get_discovery(conn: HTTPConnection):
     """A CameraDiscovery for the rig file, built per request (construction does IO); tests override this."""
-    from camera_discovery import CameraDiscovery
+    from linecaller.live.camera_discovery import CameraDiscovery
 
     return CameraDiscovery(str(conn.app.state.paths.rig_file), claim_clock=False)

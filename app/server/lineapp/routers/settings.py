@@ -1,4 +1,4 @@
-import court
+from linecaller.core import court
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session

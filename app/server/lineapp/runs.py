@@ -11,8 +11,8 @@ import math
 import threading
 import time
 
-import match_settings
-from replay_session import ReplaySession
+from linecaller.core import match_settings
+from linecaller.calls.replay_session import ReplaySession
 
 from . import store, takes
 from .broadcaster import Broadcaster

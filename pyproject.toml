@@ -6,21 +6,31 @@ build-backend = "setuptools.build_meta"
 name = "tennis-line-caller"
 version = "0.1.0"
 description = "Tennis line calling system with ball detection"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
     "opencv-python>=4.8.0",
+    "numpy>=1.24.0",
+    "pandas",
+    "scipy",
+    "matplotlib",
+    "filterpy==1.4.5",
     "requests>=2.28.0",
-    "ultralytics>=8.0.0",
+    "ultralytics>=8.3.126",
     "torch>=2.0.0",
 ]
+
+[project.optional-dependencies]
+live = ["PyGObject>=3.44.0", "PyGObject-stubs==2.16.0", "pygame==2.6.1"]
 
 [project.scripts]
 check-progress = "models.ball_detection.scripts.check_progress:main"
 start-file-server = "models.ball_detection.scripts.start_file_server:main"
 
-[tool.setuptools]
-# Explicitly list packages to avoid auto-discovery of other directories
-packages = ["models", "models.ball_detection", "models.ball_detection.scripts"]
+[tool.setuptools.packages.find]
+include = ["linecaller*", "models*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.pyright]
 venvPath = "/home/kevin/.pyenv/versions/"

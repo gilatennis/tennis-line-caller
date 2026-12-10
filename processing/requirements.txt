@@ -1,7 +1,0 @@
-opencv-python>=4.8.0
-numpy>=1.24.0
-PyGObject>=3.44.0
-PyGObject-stubs==2.16.0
-ultralytics>=8.3.126
-filterpy==1.4.5
-pygame==2.6.1

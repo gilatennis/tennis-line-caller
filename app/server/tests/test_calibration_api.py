@@ -3,7 +3,7 @@ import shutil
 import pytest
 from fastapi.testclient import TestClient
 
-import court
+from linecaller.core import court
 from lineapp.main import create_app
 
 from conftest import TAKE_ID

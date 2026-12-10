@@ -191,7 +191,7 @@ def _run_with_calls(c):
 def test_call_still_returns_jpeg_with_marker(unpaced):
     import cv2
     import numpy as np
-    import calibration
+    from linecaller.core import calibration
     run_id, calls = _run_with_calls(unpaced)
     call = next(x for x in calls if x["cams"])
     r = unpaced.get(f"/api/runs/{run_id}/calls/{call['event']}/still")

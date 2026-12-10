@@ -5,8 +5,8 @@ import time
 import pandas as pd
 import pytest
 
-import replay_session
-import replay_take
+from linecaller.calls import replay_session
+from linecaller.tools import replay_take
 from conftest import TAKE_ID
 from lineapp import store
 from lineapp.broadcaster import Broadcaster

@@ -1,6 +1,6 @@
 import threading
 
-import calib_session
+from linecaller.core import calib_session
 import cv2
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
@@ -12,7 +12,7 @@ from ..config import Paths
 from ..deps import get_paths, get_run_manager, get_session
 from ..runs import RunManager, run_active
 from .cameras import _take_dir
-import rig as rig_mod
+from linecaller.core import rig as rig_mod
 
 router = APIRouter()
 _lock = threading.Lock()

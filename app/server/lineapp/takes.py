@@ -3,7 +3,7 @@ from pathlib import Path
 
 import cv2
 
-import match_settings
+from linecaller.core import match_settings
 
 from .config import Paths
 

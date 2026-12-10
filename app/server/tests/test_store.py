@@ -1,5 +1,5 @@
 import sqlalchemy as sa
-from line_judge import BounceCall
+from linecaller.calls.line_judge import BounceCall
 
 from lineapp import store
 from lineapp.db import make_engine, migrate, session_factory

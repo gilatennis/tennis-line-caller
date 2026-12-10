@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import REPO_ROOT
+from linecaller.paths import REPO_ROOT
 
 
 @dataclass(frozen=True)
