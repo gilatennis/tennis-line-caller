@@ -76,7 +76,7 @@ export default function App() {
         ) : tab === 'calibrate' ? (
           <Calibrate take={take} running={running} />
         ) : tab === 'live' ? (
-          <Live run={run} calls={calls} fresh={fresh} />
+          <Live run={run} calls={calls} fresh={fresh} take={take} running={running} previews={previews} />
         ) : tab === 'history' ? (
           <History refreshKey={run.state === 'idle' || run.state === 'error' ? run.run_id : -1} />
         ) : (

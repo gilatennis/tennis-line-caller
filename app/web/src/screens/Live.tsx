@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import * as api from '../api'
 import CallList from '../components/CallList'
+import CameraGrid, { type PreviewStore } from '../components/CameraGrid'
 import CourtMap from '../components/CourtMap'
 import StillPanel from '../components/StillPanel'
 import { speak } from '../speech'
@@ -12,9 +13,13 @@ interface Props {
   calls: Call[]
   /** The latest call that arrived live over the WebSocket (not a refill); flashed here (App speaks it). */
   fresh: Call | null
+  take: string | null
+  /** True while any tab's run is going; switches the tiles to live previews. */
+  running: boolean
+  previews: PreviewStore
 }
 
-export default function Live({ run, calls, fresh }: Props) {
+export default function Live({ run, calls, fresh, take, running, previews }: Props) {
   const [source, setSource] = useState<Source>('cache')
   const [showRejected, setShowRejected] = useState(false)
   const [selected, setSelected] = useState<Call | null>(null)
@@ -66,12 +71,17 @@ export default function Live({ run, calls, fresh }: Props) {
         </div>
       )}
       <div className="live-main">
+        <div className="live-cams">
+          <CameraGrid take={take} running={running} previews={previews} />
+        </div>
+        <div className="live-right">
         <CourtMap calls={mine} showRejected={showRejected} onSelect={setSelected} selected={selected} />
         <div className="live-side">
           <CallList calls={mine} showRejected={showRejected} onSelect={setSelected} selected={selected} />
           {selected && (
             <StillPanel call={selected} />
           )}
+        </div>
         </div>
       </div>
     </section>
