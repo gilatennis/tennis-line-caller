@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TopBar, { type Tab } from './components/TopBar'
 import { connect, mergeCalls } from './ws'
 import { speak } from './speech'
+import { createVoice, type Voice } from './voice'
 import Calibrate from './screens/Calibrate'
 import Live from './screens/Live'
 import History from './screens/History'
@@ -24,6 +25,13 @@ export default function App() {
   const previews = useMemo(createPreviewStore, [])
   const onSettings = useCallback((s: Settings) => setTake(s.take), [])
   const runId = useRef<number | null>(null) // the current run, read synchronously by the message handler
+  const voice = useRef<Voice | null>(null) // only one of this browser's app tabs speaks the calls
+
+  useEffect(() => {
+    const v = createVoice()
+    voice.current = v
+    return () => { v.close(); if (voice.current === v) voice.current = null }
+  }, [])
 
   useEffect(
     () =>
@@ -47,8 +55,10 @@ export default function App() {
             setCalls((cs) => mergeCalls(cs, [call]))
             if (!replay) {
               setFresh(call)
-              // Spoken here, once per live message, whichever tab is showing (replayed refills never are).
-              if (call.run_id === runId.current && !call.rejected) speak(call.call === 'OUT' ? 'Out' : 'In')
+              // Spoken here, once per live message, whichever screen is showing, by the one tab of this
+              // browser that holds the voice (replayed refills never are).
+              const speaker = voice.current?.isSpeaker() ?? true
+              if (speaker && call.run_id === runId.current && !call.rejected) speak(call.call === 'OUT' ? 'Out' : 'In')
             }
           }
         },

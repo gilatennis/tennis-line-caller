@@ -12,6 +12,11 @@ vi.mock('./ws', async (orig) => ({
   connect: (onMessage: OnMessage) => { ws.onMessage = onMessage; return () => {} },
 }))
 
+const voice = vi.hoisted(() => ({ speaker: true, closed: 0 }))
+vi.mock('./voice', () => ({
+  createVoice: () => ({ isSpeaker: () => voice.speaker, close: () => { voice.closed += 1 } }),
+}))
+
 const TAKE = '2026-12-01/10-00-00'
 const RUN: RunState = {
   state: 'running', run_id: 7, take: TAKE, mode: 'singles', source: 'cache',
@@ -29,6 +34,8 @@ beforeEach(() => {
   vi.restoreAllMocks()
   speak.mockClear()
   ws.onMessage = null
+  voice.speaker = true
+  voice.closed = 0
   Object.assign(window, { speechSynthesis: { speak } })
   Object.assign(window, { SpeechSynthesisUtterance: class { text: string; constructor(t: string) { this.text = t } } })
   vi.spyOn(api, 'takes').mockResolvedValue([{ id: TAKE, mode: 'singles', cameras: [0, 1], has_detections: true, duration_s: 10 }])
@@ -67,6 +74,25 @@ describe('App speech', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
     await userEvent.click(screen.getByRole('button', { name: 'Live' }))
     expect(spoken()).toEqual(['Out'])
+  })
+
+  it('a tab that does not hold the voice stays silent', async () => {
+    voice.speaker = false
+    render(<App />)
+    send({ type: 'run_state', ...RUN })
+    send({ type: 'call', ...mk(1) })
+    expect(speak).not.toHaveBeenCalled()
+    voice.speaker = true // this tab is shown again and takes the voice
+    send({ type: 'call', ...mk(2, { call: 'IN' }) })
+    expect(spoken()).toEqual(['In'])
+    await act(async () => {})
+  })
+
+  it('gives up the voice when the app unmounts', async () => {
+    const { unmount } = render(<App />)
+    await act(async () => {})
+    unmount()
+    expect(voice.closed).toBe(1)
   })
 
   it('works without speechSynthesis', async () => {
