@@ -36,7 +36,7 @@ class Stage:
     cmd: list = field(default_factory=list)
 
 
-def stages(take, cal, code_dir=CODE, take_arg="", fps=30.0, mode=None):
+def stages(take, cal, code_dir=CODE, take_arg="", fps=TUNED_FPS, mode=None):
     """The pipeline's stages. code_dir is the linecaller package folder; its files count as inputs."""
     take, cal, code_dir = Path(take), Path(cal), Path(code_dir)
     ana = take / "analysis"

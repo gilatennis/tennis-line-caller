@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from linecaller.calls.clean_rallies import MAX_GAP, MIN_LEN, SMOOTH, rally_thresholds  # noqa: E402
-from linecaller.core.timebase import scale_count  # noqa: E402
+from linecaller.core.timebase import TUNED_FPS, scale_count  # noqa: E402
 
 
 @dataclass
@@ -31,7 +31,7 @@ class RallyEvent:
 
 
 class RallyTracker:
-    def __init__(self, n_cams, fps=30.0):
+    def __init__(self, n_cams, fps=TUNED_FPS):
         self.n_cams = n_cams
         self.delay = scale_count(SMOOTH, fps)
         self.max_gap = scale_count(MAX_GAP, fps)

@@ -125,7 +125,7 @@ class TrackLinker:
     junction-joined tracks so far; close() gives link_tracks' result.
     """
 
-    def __init__(self, fps: float = 30.0):
+    def __init__(self, fps: float = TUNED_FPS):
         self.prm = _params(fps)
         self.active: list[_Track] = []
         self.done: list[_Track] = []
@@ -195,7 +195,7 @@ class TrackLinker:
         return out
 
 
-def link_tracks(dets: pd.DataFrame, fps: float = 30.0) -> list[np.ndarray]:
+def link_tracks(dets: pd.DataFrame, fps: float = TUNED_FPS) -> list[np.ndarray]:
     """Link one camera's detections (columns frame, cx, cy) into tracks.
 
     Returns (N,4) arrays of (frame, u, v, nis), sorted by frame.
@@ -280,12 +280,12 @@ def _intersect(cb, ca, lo, hi):
     return min(real, key=lambda r: abs(r - mid))
 
 
-def detect_bounces(track: np.ndarray, camera_id: int, fps: float = 30.0) -> list[Bounce2D]:
+def detect_bounces(track: np.ndarray, camera_id: int, fps: float = TUNED_FPS) -> list[Bounce2D]:
     """Find down->up flips of image y along one track (N,4: frame, u, v, nis)."""
     return [b for _, b in _detect_bounces_at(track, camera_id, fps)]
 
 
-def _detect_bounces_at(track, camera_id, fps=30.0):
+def _detect_bounces_at(track, camera_id, fps=TUNED_FPS):
     """detect_bounces, each bounce paired with its flip index in the track."""
     prm = _params(fps)
     d, fp = prm.d, prm.fit_points
@@ -329,7 +329,7 @@ def _detect_bounces_at(track, camera_id, fps=30.0):
 
 
 def final_bounces(tracks: list[np.ndarray], camera_id: int, now: float,
-                  fps: float = 30.0) -> list[Bounce2D]:
+                  fps: float = TUNED_FPS) -> list[Bounce2D]:
     """Bounces of live tracks (TrackLinker.snapshot) that can no longer change.
 
     A bounce at flip index i is final once its track has fit_points points after i
@@ -351,7 +351,7 @@ def final_bounces(tracks: list[np.ndarray], camera_id: int, now: float,
 
 
 def detect_camera_bounces(mov: pd.DataFrame, rallies: pd.DataFrame,
-                          camera_id: int, fps: float = 30.0) -> list[Bounce2D]:
+                          camera_id: int, fps: float = TUNED_FPS) -> list[Bounce2D]:
     """Link and detect bounces for one camera within each rally [start, end)."""
     if mov is None or len(mov) == 0 or rallies is None or len(rallies) == 0:
         return []

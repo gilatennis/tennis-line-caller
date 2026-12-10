@@ -9,6 +9,7 @@ from linecaller.calls import clean_rallies  # noqa: E402
 from linecaller.core import match_settings as ms  # noqa: E402
 from linecaller.core import schema  # noqa: E402
 from linecaller.core.calibration import CameraCalibration, save_calibration  # noqa: E402
+from linecaller.core.timebase import TUNED_FPS
 
 
 def make_cal(cam):
@@ -53,7 +54,7 @@ def frames_of(dets):
     return out
 
 
-def batch_reference(tmpdir, dets, cams_calibrated, camera_moves=None, fps=30.0, n_frames=None):
+def batch_reference(tmpdir, dets, cams_calibrated, camera_moves=None, fps=TUNED_FPS, n_frames=None):
     """Run clean_rallies' functions and call_lines.run on dets; return calls.csv as a DataFrame."""
     take, calib = Path(tmpdir) / "take", Path(tmpdir) / "calib"
     (take / "analysis").mkdir(parents=True, exist_ok=True)

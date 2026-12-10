@@ -12,7 +12,7 @@ import numpy as np
 
 from linecaller.core import court
 from linecaller.core import rig
-from linecaller.core.timebase import scale_window
+from linecaller.core.timebase import TUNED_FPS, scale_window
 from linecaller.core.calibration import image_to_court, weight_of
 
 NEAR_NET_Z = 2.0
@@ -188,7 +188,7 @@ def event_entries(bounces, cals, w_group):
 
 
 def judge_event(n, t, g, x, z, spread, per, mov, rally, rally_start, cals, mode="singles",
-                ground_gap_max=GROUND_GAP_MAX, air_votes_min=AIR_VOTES_MIN, fps=30.0):
+                ground_gap_max=GROUND_GAP_MAX, air_votes_min=AIR_VOTES_MIN, fps=TUNED_FPS):
     """One event's call. rally: id (-1 if none); rally_start: first event of its rally."""
     w_agree = scale_window(5, fps)
     w_ground, w_air = scale_window(GROUND_WINDOW, fps), scale_window(AIR_WINDOW, fps)
@@ -223,7 +223,7 @@ def judge_event(n, t, g, x, z, spread, per, mov, rally, rally_start, cals, mode=
 
 
 def judge(bounces, mov, rallies, cals, mode="singles", ground_gap_max=GROUND_GAP_MAX,
-          air_votes_min=AIR_VOTES_MIN, fps=30.0):
+          air_votes_min=AIR_VOTES_MIN, fps=TUNED_FPS):
     """Frame windows below are tuned at 30 fps; timebase converts them to `fps`."""
     court.half_width(mode)  # validate mode up front
     calls, seen_rallies = [], set()

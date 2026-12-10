@@ -10,7 +10,7 @@ frames (lying ball, held ball, fixed false positive).
 Rally  = frames where >= MIN_CAMS cameras see a FAST ball (>= FAST_MIN px/frame) (smoothed over
 +-SMOOTH frames), gaps < MAX_GAP merged, segments < MIN_LEN dropped.
 
-Usage: python clean_rallies.py <sim_dir> [fps=30]
+Usage: python clean_rallies.py <analysis_dir> [fps, default: read from the take's videos]
 """
 import sys
 from collections import defaultdict
@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from linecaller.core import schema  # noqa: E402
-from linecaller.core.timebase import scale_count, scale_rate  # noqa: E402
+from linecaller.core.timebase import TUNED_FPS, scale_count, scale_rate, take_fps  # noqa: E402
 
 # Frame counts and px/frame speeds are tuned at 30 fps; timebase converts them.
 WIN = 15          # +-0.5 s at 30 fps
@@ -42,7 +42,7 @@ def by_frame(d):
   return out
 
 
-def static_mask(d, fps=30.0):
+def static_mask(d, fps=TUNED_FPS):
   """True per row if the ball sits within STILL_PX in >= STILL_N of the +-WIN frames."""
   win, still_n = scale_count(WIN, fps), scale_count(STILL_N, fps)
   bf = by_frame(d)
@@ -55,7 +55,7 @@ def static_mask(d, fps=30.0):
   return out
 
 
-def fast_frames(d, fps=30.0):
+def fast_frames(d, fps=TUNED_FPS):
   """Frames where a detection has a partner 1-3 frames later (at 30 fps) moving FAST_MIN..FAST_MAX px/frame."""
   lo, hi, look = scale_rate(FAST_MIN, fps), scale_rate(FAST_MAX, fps), scale_count(3, fps)
   bf = by_frame(d)
@@ -77,7 +77,7 @@ def rally_thresholds(n_cams):
   return min(MIN_CAMS, n_cams), min(MIN_RALLY_CAMS, n_cams)
 
 
-def find_rallies(seen, fps=30.0):
+def find_rallies(seen, fps=TUNED_FPS):
   """Rallies [(start, end)] from seen (cams x frames, bool: a fast ball seen by that camera)."""
   max_gap, min_len = scale_count(MAX_GAP, fps), scale_count(MIN_LEN, fps)
   k = np.ones(2 * scale_count(SMOOTH, fps) + 1)
@@ -114,7 +114,7 @@ def write_rallies(rallies, coverage, path, fps):
 
 def main():
   sim = Path(sys.argv[1])
-  fps = float(sys.argv[2]) if len(sys.argv) > 2 else 30.0
+  fps = float(sys.argv[2]) if len(sys.argv) > 2 else float(take_fps(sim.parent))
   df = schema.read_detections(sim / "detections.csv")
   det = df[df.kind == "det"].copy()
   n_frames = int(df.frame.max()) + 1

@@ -1,7 +1,10 @@
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -65,6 +68,25 @@ class ScriptTest(unittest.TestCase):
                                cwd=d, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue((Path(d) / "rallies.csv").exists())
+
+    def test_main_without_fps_uses_take_rate(self):
+        with tempfile.TemporaryDirectory() as d:
+            take = Path(d)
+            ana = take / "analysis"
+            ana.mkdir()
+            f = np.arange(0, 3600)
+            rows = pd.DataFrame({"frame": np.tile(f, 3), "camera_id": np.repeat([0, 1, 2], len(f)),
+                                 "cx": np.tile(100 + 5.0 * (f % 200), 3), "cy": 300.0, "kind": "det",
+                                 "conf": 0.9, "track_id": 1})
+            rows.to_csv(ana / "detections.csv", index=False)
+            asked = []
+            out = io.StringIO()
+            with mock.patch.object(clean_rallies, "take_fps", lambda p: asked.append(Path(p)) or 60.0, create=True), \
+                 mock.patch.object(sys, "argv", ["clean_rallies", str(ana)]), \
+                 contextlib.redirect_stdout(out):
+                clean_rallies.main()
+            self.assertEqual(asked, [take])
+            self.assertIn("3600 frames (1.0 min)", out.getvalue())
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ from linecaller.calls.bounce_2d import TrackLinker, _params, detect_bounces, fin
 from linecaller.core.match_settings import calibration_valid  # noqa: E402
 from linecaller.calls.stream_motion import MotionFilter  # noqa: E402
 from linecaller.calls.stream_rallies import RallyTracker  # noqa: E402
-from linecaller.core.timebase import scale_count, scale_window  # noqa: E402
+from linecaller.core.timebase import TUNED_FPS, scale_count, scale_window  # noqa: E402
 
 STEP = 4  # frames between bounce searches (tuned at 30 fps; converted by timebase)
 MOV_COLS = ["frame", "camera_id", "cx", "cy", "conf"]
@@ -39,7 +39,7 @@ MOV_COLS = ["frame", "camera_id", "cx", "cy", "conf"]
 class Announced:
     call: line_judge.BounceCall
     emit_frame: int
-    fps: float = 30.0
+    fps: float = TUNED_FPS
 
     @property
     def delay_s(self):
@@ -47,7 +47,7 @@ class Announced:
 
 
 class Replay:
-    def __init__(self, cals, cameras, mode="singles", fps=30.0, camera_moves=None):
+    def __init__(self, cals, cameras, mode="singles", fps=TUNED_FPS, camera_moves=None):
         court.half_width(mode)
         self.cals, self.mode, self.fps = dict(cals), mode, float(fps)
         self.cameras = sorted(int(c) for c in cameras)

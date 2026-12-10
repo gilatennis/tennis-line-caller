@@ -15,11 +15,11 @@ from collections import deque
 import numpy as np
 
 from linecaller.calls.clean_rallies import FAST_MAX, FAST_MIN, STILL_N, STILL_PX, WIN  # noqa: E402
-from linecaller.core.timebase import scale_count, scale_rate  # noqa: E402
+from linecaller.core.timebase import TUNED_FPS, scale_count, scale_rate  # noqa: E402
 
 
 class MotionFilter:
-    def __init__(self, cameras, fps=30.0):
+    def __init__(self, cameras, fps=TUNED_FPS):
         self.cameras = list(cameras)
         self._idx = {c: i for i, c in enumerate(self.cameras)}
         self.win = scale_count(WIN, fps)
