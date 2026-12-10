@@ -56,7 +56,7 @@ Decided 2026-12-08. This is the single source of truth; other docs point here.
   `--sync-strategy grid`). The OV9281 sensor can do 90 fps, but the Pi Zero 2 W
   encoder cannot stream it, and 60 → 90 fps gains less precision (0.5 → 0.33 m of
   ball travel per frame at 30 m/s) than it costs in detector work (1.5×).
-- **The pipeline does not assume a frame rate.** `processing/timebase.py` reads the
+- **The pipeline does not assume a frame rate.** `linecaller/core/timebase.py` reads the
   take's fps from its videos and converts every frame-based setting (tuned at 30 fps)
   to that rate. At 30 fps the conversion is exact: outputs are byte-identical to
   before. Every stage (`process_take.py`, detection → rallies → calls → review →
@@ -86,7 +86,7 @@ calls → demo video, 95–99% on the labelled takes).
 
 1. ~~Results view~~: deferred by the user on 2026-12-08, not needed for end to end.
 2. ✅ **Replay mode: calls as the video plays** (done 2026-12-09,
-   `processing/tools/replay_take.py`, guide in `line-calling.md` §6). Reads the take frame
+   `linecaller/tools/replay_take.py`, guide in `line-calling.md` §6). Reads the take frame
    by frame and announces each call after a fixed delay, with no look-ahead. On the three
    labelled takes:
    - 803 of 803 offline events reproduced, with the same IN/OUT on all of them;

@@ -14,9 +14,9 @@ All commands below use `PY=~/.pyenv/versions/tennis-analysis-env/bin/python` and
 ## 1. Calibrate the court (once per session)
 
 ```bash
-$PY processing/tools/calibrate_court.py <take>             # click court points, per camera
-$PY processing/tools/calibrate_court.py <take> --fit-only  # refit from saved clicks
-$PY processing/tools/calibrate_court.py <take> --check     # overlay court lines on another take
+$PY -m linecaller.tools.calibrate_court <take>             # click court points, per camera
+$PY -m linecaller.tools.calibrate_court <take> --fit-only  # refit from saved clicks
+$PY -m linecaller.tools.calibrate_court <take> --check     # overlay court lines on another take
 ```
 
 Writes `calibration/<date>/cam<N>.json` (homography plus lens terms; target under 5 px RMS).
@@ -27,11 +27,11 @@ camera's lines don't sit on the court, it moved (see "Camera moved during a take
 ## 2. Run the pipeline
 
 ```bash
-$PY processing/tools/process_take.py <take>               # all stages
-$PY processing/tools/process_take.py <take> --dry-run     # show what would run
-$PY processing/tools/process_take.py <take> --from calls  # force calls (and later stages)
-$PY processing/tools/process_take.py <take> --no-render   # skip the demo video
-$PY processing/tools/process_take.py <take> --mode doubles
+$PY -m linecaller.tools.process_take <take>               # all stages
+$PY -m linecaller.tools.process_take <take> --dry-run     # show what would run
+$PY -m linecaller.tools.process_take <take> --from calls  # force calls (and later stages)
+$PY -m linecaller.tools.process_take <take> --no-render   # skip the demo video
+$PY -m linecaller.tools.process_take <take> --mode doubles
 ```
 
 Stages: `detect` (about 2 min per take on the GPU box) → `clean` → `calls` → `render` (about 6 min).
@@ -42,13 +42,13 @@ Outputs, in `recordings/<take>/analysis/` (gitignored):
 - `detections.csv`, `moving.csv`, `rallies.csv`, `static_spots.csv`: detector and cleaning output.
 - `calls.csv`: one row per event: half, time, cameras, per-camera and combined court position,
   spread, signed distance to the line, call, flags, and `rejected` with the reason.
-  Columns, units and readers: `processing/schema.py` (`t` is in frames).
+  Columns, units and readers: `linecaller/core/schema.py` (`t` is in frames).
 - `court_map.png`: top-down map (X+ on the left, seen from behind the near baseline). Hollow
   markers are rejected events, squares are single-camera events.
 - `demo.mp4`: six camera tiles plus a live map.
 
-Single stages, when needed: `processing/tools/call_lines.py <take>` and
-`processing/tools/render_demo.py <take> [--start S --end S]`.
+Single stages, when needed: `linecaller/calls/call_lines.py <take>` and
+`linecaller/tools/render_demo.py <take> [--start S --end S]`.
 
 **Singles or doubles.** Singles by default (sidelines ±4.115 m). For doubles, put
 `"mode": "doubles"` in `recordings/<take>/take.json` (±5.485 m) or pass `--mode`, which
@@ -62,7 +62,7 @@ near the ground) are kept in `calls.csv` but not announced.
 ## 3. Frame rate, missing cameras, moved cameras
 
 - **Frame rate.** Every stage reads the take's fps from its videos and scales its settings (tuned
-  at 30 fps) with `processing/timebase.py`. A take whose videos have different frame rates is
+  at 30 fps) with `linecaller/core/timebase.py`. A take whose videos have different frame rates is
   refused. Accuracy has only been measured at 30 fps. The system targets 60 fps: see the roadmap,
   "Frame rate".
 - **Missing cameras.** A take may have any subset of the six cameras. A half with no camera is
@@ -78,10 +78,10 @@ near the ground) are kept in `calls.csv` but not announced.
 ## 4. Review and label
 
 ```bash
-$PY processing/tools/review_calls.py <take> --extract-only   # build the image cache (~2 min)
-$PY processing/tools/review_calls.py <take>                  # serve on http://localhost:8092
-$PY processing/tools/review_calls.py <take> --host <tailscale-ip> --port 8092   # reach it remotely
-$PY processing/tools/review_calls.py <take> --only single_camera              # one flag only
+$PY -m linecaller.tools.review_calls <take> --extract-only   # build the image cache (~2 min)
+$PY -m linecaller.tools.review_calls <take>                  # serve on http://localhost:8092
+$PY -m linecaller.tools.review_calls <take> --host <tailscale-ip> --port 8092   # reach it remotely
+$PY -m linecaller.tools.review_calls <take> --only single_camera              # one flag only
 ```
 
 Each event shows 11 frames around the bounce from every camera on that half, with court lines.
@@ -96,8 +96,8 @@ report can count labels changed after seeing the call. Labels are saved on every
 ## 5. Score
 
 ```bash
-$PY eval/run_eval.py --session 2026-09-15 --out eval/report.md
-$PY eval/run_eval.py --takes 11-18-43 --out /tmp/report.md
+$PY -m linecaller.tools.run_eval --session 2026-09-15 --out eval/report.md
+$PY -m linecaller.tools.run_eval --takes 11-18-43 --out /tmp/report.md
 ```
 
 The report gives precision (announced events that are real bounces), IN/OUT accuracy (all, close,
@@ -115,10 +115,10 @@ for tuning; 11-18-43 is the only untuned take.
 delay after its bounce. It never uses a frame later than the current one.
 
 ```bash
-$PY processing/tools/replay_take.py 2026-09-15/11-05-57               # saved detections
-$PY processing/tools/replay_take.py 2026-09-15/11-05-57 --source detect --seconds 70
-$PY processing/tools/compare_calls.py 2026-09-15/11-05-57             # replay vs offline
-$PY eval/run_eval.py --takes 11-05-57 --calls analysis/replay/calls.csv
+$PY -m linecaller.tools.replay_take 2026-09-15/11-05-57               # saved detections
+$PY -m linecaller.tools.replay_take 2026-09-15/11-05-57 --source detect --seconds 70
+$PY -m linecaller.tools.compare_calls 2026-09-15/11-05-57             # replay vs offline
+$PY -m linecaller.tools.run_eval --takes 11-05-57 --calls analysis/replay/calls.csv
 ```
 
 - **Sources:** `--source cache` (default) streams `analysis/detections.csv` and runs about
@@ -133,7 +133,7 @@ $PY eval/run_eval.py --takes 11-05-57 --calls analysis/replay/calls.csv
   offline result, just later. Tracks come from the same `TrackLinker` the offline path
   uses. A bounce is final once its track has the 6 points after it that the fit uses.
   When a rally closes, offline linking re-runs on exactly that rally
-  (`processing/replay.py`).
+  (`linecaller/calls/replay.py`).
 - **Differences from offline:**
   - events are numbered in announcement order;
   - `rally_start` marks the first event announced in a rally;

@@ -61,10 +61,10 @@ recorded sessions.
 
 ## Verification
 
-- `processing/test_capture_timestamp.py` — end-to-end wire test: listens on the
+- `tests/test_capture_timestamp.py` — end-to-end wire test: listens on the
   RTP port, parses the SEI, verifies monotonicity and that `capture_ns` agrees
   with the RTP timestamp and arrival wall-clock.
-- `processing/test_sei_sync.py` — unit tests for SEI parsing (against a byte
+- `tests/test_sei_sync.py` — unit tests for SEI parsing (against a byte
   layout mirrored from `cameras_cpp`) and `FrameSynchronizer` selection.
 
 ## Risks & mitigations

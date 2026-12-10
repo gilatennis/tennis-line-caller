@@ -17,26 +17,27 @@ is the next goal. Status and plan: [`docs/roadmap.md`](docs/roadmap.md).
 
 ```bash
 PY=~/.pyenv/versions/tennis-analysis-env/bin/python
+$PY -m pip install -e .   # once: installs the linecaller package and short commands (process-take, ...)
 
 # 1. Record: discover the Pis, stream, press `c` to start/stop recording
-$PY processing/main.py --sync-strategy grid
+$PY -m linecaller.live.main --sync-strategy grid
 #    → recordings/<date>/<time>/camera_<id>_<position>.mp4
 
 # 2. Calibrate the court once per session (click court points per camera)
-$PY processing/tools/calibrate_court.py <date>/<time>
+$PY -m linecaller.tools.calibrate_court <date>/<time>
 
 # 3. Detect, find bounces, call IN/OUT, render a demo video
-$PY processing/tools/process_take.py <date>/<time>
+$PY -m linecaller.tools.process_take <date>/<time>
 
 # 4. Check the calls by eye and label them (http://localhost:8092)
-$PY processing/tools/review_calls.py <date>/<time>
+$PY -m linecaller.tools.review_calls <date>/<time>
 
 # 5. Score against your labels
-$PY eval/run_eval.py --session <date> --out eval/report.md
+$PY -m linecaller.tools.run_eval --session <date> --out eval/report.md
 ```
 
 Details for steps 2–5: [`docs/line-calling.md`](docs/line-calling.md). Replay a recording
-through the live program: `$PY processing/main.py --simulate --session-date <date>
+through the live program: `$PY -m linecaller.live.main --simulate --session-date <date>
 --session-time <time> --track`.
 
 ## Repository
@@ -45,8 +46,10 @@ through the live program: `$PY processing/main.py --simulate --session-date <dat
 |---|---|
 | `cameras_cpp/` | Pi camera app (C++, libcamera, hardware H.264, uvgRTP) |
 | `cameras/` | Legacy C + GStreamer camera app (only it has gain/exposure control) |
-| `processing/` | Central program: receive, sync, record, detect, track ([`processing/README.md`](processing/README.md)); `processing/tools/` holds the offline line-calling pipeline |
-| `eval/` | Labels (`bounces.json`), scorer, report |
+| `linecaller/` | Python package: line calling (`core`, `detect`, `calls`), the live capture program (`live`), command-line tools (`tools`) ([`linecaller/README.md`](linecaller/README.md)) |
+| `tests/` | Tests for `linecaller` (`pytest` from the repo root) |
+| `app/` | Operator app: FastAPI server (`app/server`) and React UI (`app/web`) |
+| `eval/` | Labels (`bounces.json`) and the score report; the scorer is `linecaller/tools/run_eval.py` |
 | `calibration/` | Court calibration per session |
 | `models/ball_detection/` | YOLO model, training scripts ([model card](models/ball_detection/README.md)) |
 | `scripts/` | Deploy scripts, `check_docs.sh` |

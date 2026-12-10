@@ -1,3 +1,0 @@
-[console_scripts]
-check-progress = models.ball_detection.scripts.check_progress:main
-start-file-server = models.ball_detection.scripts.start_file_server:main

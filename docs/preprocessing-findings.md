@@ -1,6 +1,6 @@
 # Preprocessing Findings
 
-Test tool: `processing/scripts/test_preprocessing.py`. Tested on session
+Test tool: `linecaller/scripts/test_preprocessing.py`. Tested on session
 `2026-05-19/14-57-54` camera 0 (BASELINE_NEAR, 135° FOV, OV9281 mono sensor).
 
 Goal: improve ball detection recall on wide-FOV cameras where the ball is only ~2 pixels.

@@ -176,7 +176,7 @@ Worst-case handoff latency: 1 tick (11ms) for pre-filter to notice blob + 3 tick
 
 ## Module Design
 
-### New File: `processing/ball_prefilter.py`
+### New File: `linecaller/detect/ball_prefilter.py`
 
 ```python
 class BallPreFilter:
@@ -208,15 +208,15 @@ self._prev_centroids: dict[cam_id, list]     # previous blob centroids (for velo
 
 ### Integration Points
 
-**`processing/ball_detector.py`**: Accept optional `BallPreFilter` instance in constructor. In `process()`, replace round-robin `infer_cam = cam_ids[tick_num % len(cam_ids)]` with `yolo_cam = pick_yolo_camera(candidate_info)`.
+**`linecaller/detect/ball_detector.py`**: Accept optional `BallPreFilter` instance in constructor. In `process()`, replace round-robin `infer_cam = cam_ids[tick_num % len(cam_ids)]` with `yolo_cam = pick_yolo_camera(candidate_info)`.
 
-**`processing/main.py`**: `--prefilter` CLI flag. Init `BallPreFilter(num_cameras=6)`. Pass to `BallDetector`.
+**`linecaller/live/main.py`**: `--prefilter` CLI flag. Init `BallPreFilter(num_cameras=6)`. Pass to `BallDetector`.
 
-**`processing/stream_pipeline.py`**: No changes. Pre-filter is transparent to pipeline — process() API unchanged.
+**`linecaller/live/stream_pipeline.py`**: No changes. Pre-filter is transparent to pipeline — process() API unchanged.
 
-**`processing/ball_tracker.py`**: No changes needed. Tracker already handles missed detections (predict → coast → delete at max_coast=10).
+**`linecaller/detect/ball_tracker.py`**: No changes needed. Tracker already handles missed detections (predict → coast → delete at max_coast=10).
 
-**`processing/detection_types.py`**: No changes needed.
+**`linecaller/detect/detection_types.py`**: No changes needed.
 
 ## Fallback / Safety
 
@@ -247,7 +247,7 @@ Requires:
 
 ## Kalman Filter Tracking
 
-Done — see `processing/ball_tracker.py` (the plan doc was removed in 6c39a95).
+Done — see `linecaller/detect/ball_tracker.py` (the plan doc was removed in 6c39a95).
 
 Pre-filter and Kalman tracker are complementary: pre-filter gates YOLO, tracker smooths detections and fills gaps between ticks.
 
@@ -279,12 +279,12 @@ Test plan (after implementation):
 
 | File | Action | Notes |
 |------|--------|-------|
-| `processing/ball_prefilter.py` | New | `BallPreFilter` class, `CandidateInfo` dataclass |
-| `processing/ball_detector.py` | Modify | Accept optional `BallPreFilter`. Replace round-robin with `pick_yolo_camera()`. Handle both tracker and no-tracker paths. |
-| `processing/main.py` | Modify | `--prefilter` CLI flag. Init `BallPreFilter(num_cameras=6)`. Pass to `BallDetector`. |
-| `processing/ball_tracker.py` | No change | Already handles missed detections gracefully |
-| `processing/stream_pipeline.py` | No change | Pre-filter is transparent — process() API unchanged |
-| `processing/detection_types.py` | No change | No new fields needed |
+| `linecaller/detect/ball_prefilter.py` | New | `BallPreFilter` class, `CandidateInfo` dataclass |
+| `linecaller/detect/ball_detector.py` | Modify | Accept optional `BallPreFilter`. Replace round-robin with `pick_yolo_camera()`. Handle both tracker and no-tracker paths. |
+| `linecaller/live/main.py` | Modify | `--prefilter` CLI flag. Init `BallPreFilter(num_cameras=6)`. Pass to `BallDetector`. |
+| `linecaller/detect/ball_tracker.py` | No change | Already handles missed detections gracefully |
+| `linecaller/live/stream_pipeline.py` | No change | Pre-filter is transparent — process() API unchanged |
+| `linecaller/detect/detection_types.py` | No change | No new fields needed |
 
 ## Implementation Order
 

@@ -26,9 +26,9 @@ sudo apt-get install -y \
 ## Live program
 
 ```bash
-python processing/main.py --sync-strategy grid          # discover, stream, display
-python processing/main.py --sync-strategy grid --track  # plus YOLO + Kalman tracking
-python processing/main.py --simulate --session-date 2026-09-15 --session-time 11-05-57 --track
+python -m linecaller.live.main --sync-strategy grid          # discover, stream, display
+python -m linecaller.live.main --sync-strategy grid --track  # plus YOLO + Kalman tracking
+python -m linecaller.live.main --simulate --session-date 2026-09-15 --session-time 11-05-57 --track
 ```
 
 Other flags: `--stream-fps` (default 60), `--status-port` (status page, default 8080),
@@ -46,21 +46,22 @@ page: [`docs/pi-setup.md`](../docs/pi-setup.md).
 
 ## Modules
 
-| Area | Modules |
+| Subpackage | Modules |
 |---|---|
-| Live program | `main.py`, `app_state.py`, `command_handler.py`, `stream_pipeline.py`, `display_manager.py` |
-| Cameras | `camera_discovery.py`, `camera_status.py` (health table), `status_server.py` (status page), `camera_controller.py`, `bandwidth_monitor.py` |
-| Streams and sync | `stream_receiver.py` (GStreamer per camera), `sei_timestamp.py`, `synchronizer.py`, `ntp_server.py`, `recorder.py`, `simulation.py` |
-| Detection | `ball_detector.py` (YOLO), `ball_tracker.py` (per-camera Kalman), `detection_types.py` |
-| Line calling | `timebase.py` (frame-rate scaling), `match_settings.py` (`take.json`), `calibration.py`, `court.py`, `bounce_2d.py`, `line_judge.py`, `eval_labels.py` |
-| `tools/` | `process_take.py` runs `offline_detect.py` → `clean_rallies.py` → `call_lines.py` → `render_demo.py`; also `calibrate_court.py`, `review_calls.py`, `fps_probe.py`, and diagnostics (`timeline.py`, `find_bounces.py`, `label_bounces.py`, `ball_count_scan.py`) |
+| `core/` | `court.py`, `calibration.py`, `calib_session.py`, `court_draw.py`, `rig.py` (cameras.json), `timebase.py` (frame-rate scaling), `schema.py`, `match_settings.py` (`take.json`), `eval_labels.py` |
+| `detect/` | `ball_detector.py` (YOLO), `ball_tracker.py` (per-camera Kalman), `detection_types.py`, `offline_detect.py` |
+| `calls/` | `clean_rallies.py`, `bounce_2d.py`, `line_judge.py`, `call_lines.py`, `replay.py`, `replay_session.py`, `stream_motion.py`, `stream_rallies.py` |
+| `live/` | Live program: `main.py`, `app_state.py`, `command_handler.py`, `stream_pipeline.py`, `display_manager.py`; cameras: `camera_discovery.py`, `camera_status.py` (health table), `status_server.py` (status page), `camera_controller.py`, `bandwidth_monitor.py`; streams and sync: `stream_receiver.py` (GStreamer per camera), `sei_timestamp.py`, `synchronizer.py`, `ntp_server.py`, `recorder.py`, `simulation.py` |
+| `tools/` | `process_take.py` runs `offline_detect` → `clean_rallies` → `call_lines` → `render_demo.py`; also `calibrate_court.py`, `review_calls.py`, `replay_take.py`, `run_eval.py`, `fps_probe.py`, and diagnostics (`timeline.py`, `find_bounces.py`, `label_bounces.py`, `ball_count_scan.py`, `compare_calls.py`) |
 
-Tests sit next to the code as `test_*.py`:
-`cd processing && python -m unittest discover -p 'test_*.py'`.
+Also: `paths.py` (where `recordings/`, `cameras.json`, the model weights live) and `testing.py`
+(synthetic takes shared by `tests/` and the app's tests).
+
+Tests live in [`../tests/`](../tests/); run `pytest` from the repo root.
 
 ## Pyright
 
-`pyrightconfig.json` is gitignored because the `venvPath` differs between machines (e.g. `/Users/...` on macOS vs `/home/...` on Linux). Create a local `processing/pyrightconfig.json` with your correct path:
+`pyrightconfig.json` is gitignored because the `venvPath` differs between machines (e.g. `/Users/...` on macOS vs `/home/...` on Linux). Create a local `linecaller/pyrightconfig.json` with your correct path:
 ```json
 {
   "venvPath": "/path/to/.pyenv/versions",
@@ -79,7 +80,7 @@ pip install PyGObject-stubs
 Click on the video window to give it focus before using keyboard commands. A hint message appears at the bottom of the window for the first 5 seconds.
 
 ### A camera is missing or shows a problem
-Run `python processing/camera_status.py` (or open the status page): every problem comes with a one-line fix.
+Run `python -m linecaller.live.camera_status` (or open the status page): every problem comes with a one-line fix.
 
 ### Qt platform plugin errors
 If you see errors about "Could not find the Qt platform plugin", the program should automatically handle this by forcing the X11 backend. If issues persist, try setting the environment variable manually:

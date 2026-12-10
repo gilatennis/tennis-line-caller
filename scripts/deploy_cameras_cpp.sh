@@ -5,7 +5,7 @@
 # Usage: deploy_cameras_cpp.sh [--skip-install-packages] [--skip-build] [--clean]
 #                              [--target=<id>] [--serial] [cameras.json]
 #
-# Targets come from a discovery pass (processing/camera_status.py): each Pi is
+# Targets come from a discovery pass (linecaller/live/camera_status.py): each Pi is
 # deployed at the address it answered from, or the first of its cameras.json
 # "ips" hints that answers ping. Nothing network-specific is deployed: the Pis
 # stream to whoever sends "play" and their clock follows the processing
@@ -66,7 +66,7 @@ fi
 # One discovery pass: [{hostname, id, position, addr, state, ...}]. addr is the
 # address the Pi answered from, or (silent Pi) the first hint that pings.
 echo "Discovering Pis..."
-CAMERAS=$(python3 "$(dirname "$0")/../processing/camera_status.py" \
+CAMERAS=$(cd "$(dirname "$0")/.." && python3 -m linecaller.live.camera_status \
   --config "$CONFIG_FILE" --json --timeout 1.5 | jq -c '.[]')
 
 # Reported by each Pi in its discovery status reply ("ver").

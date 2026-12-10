@@ -136,7 +136,7 @@ is deployed:
   `/etc/chrony/sources.d/tennis-central.sources`. Plain `discover`
   (`camera_status.py`, the standalone status page) never moves the clock;
   `camera_status.py --claim-clock` does, if something serves SNTP on :4123
-  (`python processing/ntp_server.py`).
+  (`python -m linecaller.live.ntp_server`).
 
 The Pis have no RTC. With no time server their clock is wrong after a reboot
 (seen: 89 days behind); the deploy clamps future-dated sources so the build
@@ -149,8 +149,8 @@ still works.
   state, fps, stream destination, chrony sync/offset/source, per-interface wifi
   dBm, temperature, uptime, and `"sensor":"missing"` with the libcamera error if
   the camera module doesn't answer (reseat the ribbon cable).
-- `python processing/camera_status.py` (`--watch`, `--json`, `--claim-clock`)
-  prints a health table with suggested fixes; `processing/status_server.py`
+- `python -m linecaller.live.camera_status` (`--watch`, `--json`, `--claim-clock`)
+  prints a health table with suggested fixes; `linecaller/live/status_server.py`
   serves it as a web page (also started by `main.py` on `--status-port`, default
   8080). Discovery pauses while streaming.
 - A Pi with an unknown hostname runs "unassigned": it answers discovery and

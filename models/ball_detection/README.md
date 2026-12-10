@@ -78,7 +78,7 @@ results = model('path/to/image.jpg', conf=0.5, imgsz=1280)
 Test on a video file:
 
 ```bash
-python processing/scripts/test_ball_detection.py <video.mp4> \
+python linecaller/scripts/test_ball_detection.py <video.mp4> \
   --model models/ball_detection/weights/best.pt \
   --mode playback --imgsz 1280 --conf 0.5
 ```

@@ -3,7 +3,7 @@
 Court geometry, camera placement and coordinate convention for the line calling system.
 Use it as a reference when setting up cameras on the court.
 
-All measurements are in **metres**. Court coordinates (as used by `processing/court.py`,
+All measurements are in **metres**. Court coordinates (as used by `linecaller/core/court.py`,
 the calibration, and the app's court map):
 - **Origin (0, 0, 0):** centre of the court, at the net, on the ground.
 - **X-axis:** sideline to sideline. **Seen from behind the near baseline, looking at the
@@ -59,7 +59,7 @@ Streams are 1280×720 (the OV9281's native 1280×800, cropped by 40 lines).
 ## Court Geometry
 
 Standard ITF court dimensions. Court surface: **10.97 m wide × 23.77 m long**.
-Values match `processing/court.py`.
+Values match `linecaller/core/court.py`.
 
 ### Court Lines
 
@@ -142,7 +142,7 @@ closer to the net and the baseline cameras a little lower.
   near sidelines and service boxes.
 - **Cameras 3 and 4 (net, far):** the same for the far half.
 
-Which half a camera judges comes from its position name (`processing/rig.py`):
+Which half a camera judges comes from its position name (`linecaller/core/rig.py`):
 `*_NEAR*` cameras judge the near half, `*_FAR*` cameras the far half.
 
 ### Mounting Notes
@@ -152,5 +152,5 @@ Which half a camera judges comes from its position name (`processing/rig.py`):
 - **Net cameras** are mounted low (~1 m) at the net posts, just outside the doubles
   sideline, each angled down its own half.
 - After moving or knocking any camera, recalibrate it (Calibrate screen in the app, or
-  `processing/tools/calibrate_court.py`); a moved camera with an old calibration gives
+  `linecaller/tools/calibrate_court.py`); a moved camera with an old calibration gives
   wrong calls. A known mid-take bump can be recorded in the take's `take.json`.
