@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useState } from 'react'
+import * as api from '../api'
+import { gridSlots } from '../layout'
+import type { CameraTile, DiscoveredCamera } from '../types'
+
+/** Newest preview Blob per camera; tiles subscribe individually so previews never re-render App. */
+export interface PreviewStore {
+  publish: (cam: number, jpeg: Blob) => void
+  subscribe: (cam: number, fn: (jpeg: Blob) => void) => () => void
+}
+
+export function createPreviewStore(): PreviewStore {
+  const subs = new Map<number, Set<(b: Blob) => void>>()
+  return {
+    publish: (cam, jpeg) => subs.get(cam)?.forEach((fn) => fn(jpeg)),
+    subscribe: (cam, fn) => {
+      if (!subs.has(cam)) subs.set(cam, new Set())
+      subs.get(cam)!.add(fn)
+      return () => { subs.get(cam)?.delete(fn) }
+    },
+  }
+}
+
+/** Object URL of the newest preview for `cam` (null until one arrives); revokes the previous one. */
+function usePreviewUrl(store: PreviewStore, cam: number, active: boolean): string | null {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!active) return
+    let current: string | null = null
+    const unsub = store.subscribe(cam, (blob) => {
+      const next = URL.createObjectURL(blob)
+      if (current) URL.revokeObjectURL(current)
+      current = next
+      setUrl(next)
+    })
+    return () => {
+      unsub()
+      if (current) URL.revokeObjectURL(current)
+      setUrl(null)
+    }
+  }, [store, cam, active])
+  return active ? url : null
+}
+
+function frameSrc(cam: number, take: string | null) {
+  return api.cameraFrameUrl(cam, take ?? undefined)
+}
+
+function Tile({ cam, slot, take, running, previews, onOpen }: {
+  cam: CameraTile | null
+  slot: { row: number; col: number; colSpan: number }
+  take: string | null
+  running: boolean
+  previews: PreviewStore
+  onOpen: (id: number) => void
+}) {
+  const live = usePreviewUrl(previews, cam?.id ?? -1, running && !!cam?.has_video)
+  const style = { gridRow: slot.row, gridColumn: `${slot.col} / span ${slot.colSpan}` }
+  if (!cam || !cam.has_video) {
+    return (
+      <div className="cam-tile offline" data-testid="cam-tile" data-position={cam?.position ?? ''} style={style}>
+        <div className="cam-title">{cam ? `${cam.position} (cam ${cam.id})` : 'no camera'}</div>
+        <div className="cam-body">offline: no video</div>
+      </div>
+    )
+  }
+  const src = running ? live : frameSrc(cam.id, take)
+  return (
+    <button className="cam-tile" data-testid="cam-tile" data-position={cam.position} style={style} onClick={() => onOpen(cam.id)}>
+      <div className="cam-title">{cam.position} (cam {cam.id})</div>
+      {src ? <img src={src} alt={`camera ${cam.id}`} /> : <div className="cam-body">waiting for preview</div>}
+      <div className="cam-meta">
+        {cam.fps != null ? `${cam.fps} fps` : 'fps ?'} · {cam.calibrated
+          ? `calibrated${cam.rms_px != null ? ` (RMS ${cam.rms_px.toFixed(2)} px)` : ''}`
+          : 'not calibrated'}
+      </div>
+    </button>
+  )
+}
+
+function Large({ cam, take, running, previews, onClose }: {
+  cam: CameraTile; take: string | null; running: boolean; previews: PreviewStore; onClose: () => void
+}) {
+  const live = usePreviewUrl(previews, cam.id, running)
+  const src = running ? live : frameSrc(cam.id, take)
+  return (
+    <div className="cam-large" data-testid="cam-large" onClick={onClose}>
+      <div className="cam-title">{cam.position} (cam {cam.id})</div>
+      {src ? <img src={src} alt={`camera ${cam.id} large`} /> : <div className="cam-body">waiting for preview</div>}
+    </div>
+  )
+}
+
+interface Props { take: string | null; running: boolean; previews: PreviewStore }
+
+export default function CameraGrid({ take, running, previews }: Props) {
+  const [cams, setCams] = useState<CameraTile[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState<number | null>(null)
+  const [found, setFound] = useState<DiscoveredCamera[] | null>(null)
+  const [finding, setFinding] = useState(false)
+
+  useEffect(() => {
+    if (!take) { setCams([]); return }
+    let cancelled = false
+    setError(null)
+    api.cameras(take).then(
+      (c) => { if (!cancelled) setCams(c) },
+      (e: Error) => { if (!cancelled) setError(e.message) },
+    )
+    return () => { cancelled = true }
+  }, [take])
+
+  const slots = useMemo(() => gridSlots(cams), [cams])
+  const openCam = cams.find((c) => c.id === open) ?? null
+
+  const find = () => {
+    setFinding(true)
+    setError(null)
+    api.discover().then(setFound, (e: Error) => setError(e.message)).finally(() => setFinding(false))
+  }
+
+  return (
+    <div className="cam-panel">
+      <div className="cam-actions">
+        <button onClick={find} disabled={finding}>{finding ? 'Finding…' : 'Find cameras'}</button>
+        {error && <span className="error" role="alert">{error}</span>}
+      </div>
+      {found && (
+        <ul className="cam-found">
+          {found.map((d) => (
+            <li key={d.id}>
+              cam {d.id} ({d.position}): {d.available ? `available${d.ip ? ` at ${d.ip}` : ''}` : 'unavailable'} [{d.state}]
+            </li>
+          ))}
+        </ul>
+      )}
+      {!take && <p>Select a take.</p>}
+      {openCam && <Large cam={openCam} take={take} running={running} previews={previews} onClose={() => setOpen(null)} />}
+      {cams.length > 0 && <div className="cam-grid">
+        {slots.map((s) => (
+          <Tile key={s.row * 10 + s.col} cam={s.cam} slot={s} take={take} running={running} previews={previews} onOpen={setOpen} />
+        ))}
+      </div>}
+    </div>
+  )
+}
