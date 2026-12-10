@@ -1,6 +1,8 @@
-# Operator App — Architecture and Decisions (DRAFT)
+# Operator App — Architecture and Decisions
 
-Status: **approved by the user 2026-12-09.** Nothing is built yet.
+Status: **approved by the user 2026-12-09.** Part 1 (cleanup) and Part 2 (the app on recorded
+takes) are built and merged (2026-12-10). Next is Part 3: the serve rule (section 6) and the
+Match / Practice switch. Current status and order of work: `docs/roadmap.md`.
 
 ## 1. Intent
 
@@ -113,7 +115,8 @@ tools keep working.
 **3. Live.** Camera tiles (screen 1) on the left; court map, call list and bounce picture on the right,
 wrapping under the tiles on a narrow window. Start / Stop, progress through the take, the Match / Practice switch (if wanted).
 A court map with a dot per bounce (IN green, OUT red); a list of calls with serves marked. Each
-call flashes large and is spoken by the browser ("Out"). Clicking a call shows a still of the
+call flashes large and is announced, by the browser's voice or by local sound clips (Speech /
+Clips switch in the top bar, built 2026-12-10; see `app/README.md`). Clicking a call shows a still of the
 bounce with the court lines drawn on, from the best camera. Rejected events are hidden behind a
 "show rejected" toggle.
 
@@ -171,7 +174,8 @@ During a run, calibration and the singles / doubles switch are locked.
 
 ## 7. Left to decide
 
-- Order of work: cleanup → app on recordings → serve rule → speed work (proposed).
+- Order of work: cleanup → app on recordings → serve rule → speed work (agreed; the first two
+  are done).
 
 ## 8. SQLite versus `match.json`: who reads what, and why
 

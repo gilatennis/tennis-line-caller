@@ -35,6 +35,13 @@ line-calling pipeline: `docs/line-calling.md`.
 
 
 **Next: operator app Part 3** — the serve rule and Match/Practice modes, on top of the Part 2 app.
+Agreed design: `docs/superpowers/specs/2026-12-09-operator-app-design.md` §6 (serve rule, Match /
+Practice switch) and §6b (Deuce / Ad fallback). No plan written yet: first step is a plan, checked
+on recorded serves in the 09-15 takes.
+
+**Order of work after that** (agreed 2026-12-09/10): Part 3 serve rule → Part 4 speed (benchmark
+in "Next" step 3, then Phase 6) → live capture in the app and retire `main.py` (Open work). The
+code-quality refactors (Open work) can be slotted in between, one at a time, when the user asks.
 
 ### Recordings inventory
 
@@ -96,8 +103,8 @@ calls → demo video, 95–99% on the labelled takes).
    Delay from bounce to call: median 1.1 s, p95 1.3 s mid-rally (target ≤ 1 s); rally
    start events median 1.9 s, while they wait for confirmation. The ±0.5 s parked-ball
    window is most of the delay, a tuning question for the 60 fps session. The live
-   detector source runs at 0.33× real time. Next: `main.py --simulate`, then the live
-   stream.
+   detector source runs at 0.33× real time. Replay now runs inside the operator app (Part 2);
+   live streams come with "Live capture in the operator app" (Open work).
 3. **Speed benchmark (≈ 1–2 days, Phase 6 prep).** On the 30 fps videos, time the CPU
    motion pre-filter plus ball-centred crops batched across cameras, against the 60 fps
    budget (16.7 ms per six-camera frame set). Report detections kept vs full-frame
