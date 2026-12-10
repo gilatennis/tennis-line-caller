@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TopBar from './TopBar'
 import * as api from '../api'
@@ -17,9 +17,16 @@ beforeEach(() => {
   vi.spyOn(api, 'putSettings').mockResolvedValue({ take: '2026-12-01/10-00-00', mode: 'doubles', take_mode: 'doubles' })
 })
 
-const props = { tab: 'cameras' as const, onTab: () => {}, run: idle }
+const props = { tab: 'live' as const, onTab: () => {}, run: idle }
 
 describe('TopBar', () => {
+  it('shows Calibrate, Live and History tabs only', async () => {
+    render(<TopBar {...props} />)
+    for (const name of ['Calibrate', 'Live', 'History']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cameras' })).toBeNull()
+    await act(async () => {})
+  })
+
   it("shows the take's own mode", async () => {
     render(<TopBar {...props} />)
     expect(await screen.findByText('take: doubles')).toBeInTheDocument()

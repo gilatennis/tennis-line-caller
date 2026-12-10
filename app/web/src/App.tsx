@@ -6,7 +6,7 @@ import { createVoice, type Voice } from './voice'
 import Calibrate from './screens/Calibrate'
 import Live from './screens/Live'
 import History from './screens/History'
-import Cameras, { createPreviewStore } from './screens/Cameras'
+import { createPreviewStore } from './components/CameraGrid'
 import type { Call, RunState, Settings } from './types'
 
 const IDLE: RunState = {
@@ -15,7 +15,7 @@ const IDLE: RunState = {
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('cameras')
+  const [tab, setTab] = useState<Tab>('live')
   const [run, setRun] = useState<RunState>(IDLE)
   const [calls, setCalls] = useState<Call[]>([])
   const [fresh, setFresh] = useState<Call | null>(null)
@@ -71,9 +71,7 @@ export default function App() {
     <div className="app">
       <TopBar tab={tab} onTab={setTab} run={run} onSettings={onSettings} pushed={pushed} />
       <main>
-        {tab === 'cameras' ? (
-          <Cameras take={take} running={running} previews={previews} />
-        ) : tab === 'calibrate' ? (
+        {tab === 'calibrate' ? (
           <Calibrate take={take} running={running} />
         ) : tab === 'live' ? (
           <Live run={run} calls={calls} fresh={fresh} take={take} running={running} previews={previews} />

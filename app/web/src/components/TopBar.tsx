@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import * as api from '../api'
 import type { RunState, Settings, Take } from '../types'
 
-export type Tab = 'cameras' | 'calibrate' | 'live' | 'history'
+export type Tab = 'calibrate' | 'live' | 'history'
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'cameras', label: 'Cameras' },
   { id: 'calibrate', label: 'Calibrate' },
   { id: 'live', label: 'Live' },
   { id: 'history', label: 'History' },

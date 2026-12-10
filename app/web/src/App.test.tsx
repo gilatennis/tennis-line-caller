@@ -45,9 +45,17 @@ beforeEach(() => {
 afterEach(() => { delete (window as unknown as Record<string, unknown>).speechSynthesis })
 
 describe('App speech', () => {
-  it('speaks a live call while the Cameras tab is showing', async () => {
+  it('opens on the Live tab', async () => {
     render(<App />)
-    expect(screen.getByRole('button', { name: 'Cameras' })).toHaveClass('active')
+    expect(screen.getByRole('button', { name: 'Live' })).toHaveClass('active')
+    expect(screen.queryByRole('button', { name: 'Cameras' })).toBeNull()
+    await act(async () => {})
+  })
+
+  it('speaks a live call while the History tab is showing', async () => {
+    render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    expect(screen.getByRole('button', { name: 'History' })).toHaveClass('active')
     send({ type: 'run_state', ...RUN })
     send({ type: 'call', ...mk(1) })
     expect(spoken()).toEqual(['Out'])
@@ -70,9 +78,9 @@ describe('App speech', () => {
     render(<App />)
     send({ type: 'run_state', ...RUN })
     send({ type: 'call', ...mk(1) })
+    await userEvent.click(screen.getByRole('button', { name: 'History' }))
     await userEvent.click(screen.getByRole('button', { name: 'Live' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Live' }))
+    await userEvent.click(screen.getByRole('button', { name: 'History' }))
     expect(spoken()).toEqual(['Out'])
   })
 
