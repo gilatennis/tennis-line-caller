@@ -1,0 +1,3 @@
+# Formatting-only commits, skipped by git blame (git config blame.ignoreRevsFile .git-blame-ignore-revs)
+# style: ruff format (4-space Python indent)
+a161461fd31d69c581bc70960dbdc00a42bc01c8
