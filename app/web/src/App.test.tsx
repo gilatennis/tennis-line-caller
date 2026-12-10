@@ -137,4 +137,17 @@ describe('App settings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Live' }))
     expect(screen.getByText(/cam 0.*available/i)).toBeInTheDocument()
   })
+
+  it('plays the clip instead of speaking when clips are chosen', async () => {
+    const played: string[] = []
+    Object.assign(window, { Audio: class { constructor(src: string) { played.push(src) } play() { return Promise.resolve() } } })
+    render(<App />)
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Call sound' }), 'clips')
+    send({ type: 'run_state', ...RUN })
+    send({ type: 'call', ...mk(1) })
+    expect(played).toEqual(['/sounds/out.mp3'])
+    expect(speak).not.toHaveBeenCalled()
+    expect(localStorage.getItem('lineapp.sound')).toBe('clips')
+    localStorage.clear()
+  })
 })

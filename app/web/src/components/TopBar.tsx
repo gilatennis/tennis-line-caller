@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as api from '../api'
+import type { SoundMode } from '../speech'
 import type { RunState, Settings, Take } from '../types'
 
 export type Tab = 'calibrate' | 'live' | 'history'
@@ -16,9 +17,12 @@ interface Props {
   onSettings?: (s: Settings) => void
   /** Settings broadcast over the WebSocket after a change in any tab; shown as they arrive. */
   pushed?: Settings | null
+  /** How calls are announced in this browser. */
+  sound?: SoundMode
+  onSound?: (m: SoundMode) => void
 }
 
-export default function TopBar({ tab, onTab, run, onSettings, pushed }: Props) {
+export default function TopBar({ tab, onTab, run, onSettings, pushed, sound = 'speech', onSound }: Props) {
   const [takes, setTakes] = useState<Take[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -73,6 +77,15 @@ export default function TopBar({ tab, onTab, run, onSettings, pushed }: Props) {
         ))}
         {settings?.take_mode && <span className="take-mode">take: {settings.take_mode}</span>}
       </span>
+      {onSound && (
+        <label className="sound">
+          Sound{' '}
+          <select aria-label="Call sound" value={sound} onChange={(e) => onSound(e.target.value as SoundMode)}>
+            <option value="speech">Speech</option>
+            <option value="clips">Clips</option>
+          </select>
+        </label>
+      )}
       <span className={`run-state ${run.state}`}>
         {run.state}{running && run.n_frames > 0 ? ` ${run.frame}/${run.n_frames}` : ''}
       </span>

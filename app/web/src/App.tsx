@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TopBar, { type Tab } from './components/TopBar'
 import { connect, mergeCalls } from './ws'
-import { speak } from './speech'
+import { announce, loadSoundMode, saveSoundMode, type SoundMode } from './speech'
 import { createVoice, type Voice } from './voice'
 import Calibrate from './screens/Calibrate'
 import Live from './screens/Live'
@@ -26,6 +26,9 @@ export default function App() {
   const onSettings = useCallback((s: Settings) => setTake(s.take), [])
   const runId = useRef<number | null>(null) // the current run, read synchronously by the message handler
   const voice = useRef<Voice | null>(null) // only one of this browser's app tabs speaks the calls
+  const [sound, setSound] = useState<SoundMode>(loadSoundMode)
+  const soundRef = useRef(sound) // read by the message handler, which is set up once
+  const onSound = useCallback((m: SoundMode) => { soundRef.current = m; setSound(m); saveSoundMode(m) }, [])
 
   useEffect(() => {
     const v = createVoice()
@@ -58,7 +61,7 @@ export default function App() {
               // Spoken here, once per live message, whichever screen is showing, by the one tab of this
               // browser that holds the voice (replayed refills never are).
               const speaker = voice.current?.isSpeaker() ?? true
-              if (speaker && call.run_id === runId.current && !call.rejected) speak(call.call === 'OUT' ? 'Out' : 'In')
+              if (speaker && call.run_id === runId.current && !call.rejected) announce(call.call, soundRef.current)
             }
           }
         },
@@ -69,7 +72,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <TopBar tab={tab} onTab={setTab} run={run} onSettings={onSettings} pushed={pushed} />
+      <TopBar tab={tab} onTab={setTab} run={run} onSettings={onSettings} pushed={pushed} sound={sound} onSound={onSound} />
       <main>
         {/* Live stays mounted while hidden, so its enlarged camera, Find cameras results and selection survive a tab switch */}
         <div hidden={tab !== 'live'}>

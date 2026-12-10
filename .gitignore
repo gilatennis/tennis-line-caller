@@ -68,3 +68,6 @@ CLAUDE.md
 
 # pip install -e . build metadata
 *.egg-info/
+
+# call sound clips cut from third-party videos: local only, never committed
+app/web/public/sounds/

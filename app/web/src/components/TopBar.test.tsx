@@ -65,4 +65,13 @@ describe('TopBar', () => {
     await screen.findByText('take: doubles')
     expect(screen.getByTestId('run-info')).toHaveTextContent('2026-11-30/08-00-00 · doubles')
   })
+
+  it('switches the call sound between speech and clips', async () => {
+    const onSound = vi.fn()
+    render(<TopBar {...props} sound="speech" onSound={onSound} />)
+    const sel = screen.getByRole('combobox', { name: 'Call sound' })
+    expect(sel).toHaveValue('speech')
+    await userEvent.selectOptions(sel, 'clips')
+    expect(onSound).toHaveBeenCalledWith('clips')
+  })
 })
