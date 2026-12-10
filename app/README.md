@@ -1,7 +1,8 @@
 # Operator app
 
-Web app for the line-calling system: camera previews, calibration, live replay of a
-recorded take with calls shown and spoken, and a history of runs. Design:
+Web app for the line-calling system, with three tabs: **Live** (camera tiles, court map,
+calls, Start/Stop), **Calibrate** (click the court lines per camera) and **History** (past runs).
+Today Live replays a recorded take with the calls shown and announced. Design:
 `docs/superpowers/specs/2026-12-09-operator-app-design.md`.
 
 - `server/` — FastAPI (`lineapp`), SQLite for settings and runs
@@ -22,6 +23,13 @@ fast as possible), `--debug` (logs the time each call is emitted).
 
 The server has no authentication and listens on all interfaces (home network + Tailscale), so
 only run it on trusted networks.
+
+## Call sounds
+
+The top bar switches between **Speech** (the browser's voice) and **Clips** (`/sounds/in.mp3`
+and `/sounds/out.mp3`). Put your own clips in `app/web/public/sounds/` before `npm run build`;
+the folder is git-ignored, and a missing clip falls back to speech. Only one tab per browser
+announces calls.
 
 ## Open it from the MacBook
 

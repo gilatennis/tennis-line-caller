@@ -30,7 +30,7 @@ Only frames with ball-like motion candidate(s) trigger YOLO validation.
 
 ```
 tick():
-  [1] frames = receiver.get_all_frames()   (N cameras)
+  [1] frames = receiver.get_all_frame_objs()   (N cameras)
   [2] pre_filter(frames)                   → candidate_cams, candidate_blobs
   [3] pick_best_camera(candidate_cams)     → yolo_cam (or None)
   [4] run tracker on ALL cameras:

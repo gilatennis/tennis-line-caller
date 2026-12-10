@@ -1,6 +1,6 @@
 # Roadmap — From Detection to Line Calls
 
-Last updated: 2026-12-10 (rev 5: operator app Part 2 done; rev 4: cut to status and plan; history is in git and `docs/history/`).
+Last updated: 2026-12-10 (rev 6: Live screen with camera tiles, sound clips, `linecaller` package, audit quick wins; rev 5: operator app Part 2 done; rev 4: cut to status and plan; history is in git and `docs/history/`).
 
 This is the only doc that says what is done and what is next. How to run the
 line-calling pipeline: `docs/line-calling.md`.
@@ -22,7 +22,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Synchronizer (eager / median / timestamp-grid) | ✅ | — |
 | Synchronized recording (frame N = same instant in all files) | 🟡 | 60fps grid recording + `capture_ns` sidecar done in code; **30 s live check still pending** |
 | YOLO26s v2 detector | ✅ P 0.915 / R 0.832, 20ms @1280 | Nearside-only training data |
-| Per-camera Kalman tracker (2D, pixels) | ✅ | No cross-camera identity, no 3D |
+| Per-camera Kalman tracker (2D, pixels) | ✅ tested (`tests/test_ball_tracker.py`; a dead track was reported one extra tick, fixed 2026-12-10) | No cross-camera identity, no 3D |
 | Recordings | ✅ 11 sessions | Only 2026-09-15 is synchronized and calibrated (7 takes; the 3 long ones are 30fps). No usable 60fps take yet (all < 25 s) |
 | v3 dataset | 🟡 29,607 frames extracted, unlabeled | Needs sampling + labeling |
 | Camera calibration (intrinsics/extrinsics) | ❌ | **Blocks 3D entirely** |
@@ -31,7 +31,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Bounce detection, in/out decision | ✅ 2D pipeline on 09-15, one command (`process_take.py`): per-camera bounces → court → IN/OUT, with `suspect_hit` / `air_ball` rejection | Untuned test take 11-18-43: 96% of announced bounces real, 95–99% correct calls. Only 7 close calls (< 30 cm) labelled; single-camera events weakest (84%) |
 | Replay mode (causal calls, as if live) | ✅ `replay_take.py`: matches offline on 803/803 events, ~1.1 s delay | Detector 0.33× real time; delay above the 1 s target |
 | Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
-| Operator app (Part 2) | ✅ `app/`: FastAPI + React SPA over Tailscale: camera previews, calibration, live replay of a take with calls on a court map and spoken, run history. Same calls as `replay_take.py` (342/342 on 11-05-57); call transport delay about 1 ms on the same host | Replays recorded takes only; no serve rule, no match/practice (Part 3) |
+| Operator app (Part 2) | ✅ `app/`: FastAPI + React SPA over Tailscale, three tabs: **Live** (camera tiles, court map with camera markers, calls list, Start/Stop), **Calibrate**, **History**. Calls are announced by browser speech or by local sound clips (Speech/Clips switch in the top bar). Same calls as `replay_take.py` (342/342 on 11-05-57); call transport delay about 1 ms on the same host | Replays recorded takes only; no serve rule, no match/practice (Part 3) |
 
 
 **Next: operator app Part 3** — the serve rule and Match/Practice modes, on top of the Part 2 app.
@@ -133,6 +133,21 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
   does this), and the separate status page.
 - Gain/exposure keys were removed from `main.py` as dead code on 2026-12-10 (cameras_cpp has no
   `gain=`/`exposure=` commands); add them to the app if runtime tuning is needed.
+
+**Code quality** (audit 2026-12-10: `docs/superpowers/specs/2026-12-10-codebase-audit.md`)
+- Done 2026-12-10: tracker fix, dead code and superseded tools deleted, `TUNED_FPS` defaults,
+  schema column docs, FastAPI exception handlers, sorted imports, `ruff format` (Python 4 spaces,
+  line length 120; JS/TS 2 spaces in `.editorconfig`).
+- Structural, one at a time: one helper for take file paths (`camera_{id}_{position}.mp4` lookup
+  is copied ~10×); name the remaining frame-window numbers in one place (shared by batch and
+  replay); replay stops using private internals of `bounce_2d` and `MotionFilter`; an event
+  dataclass for `judge_event`; one label matcher and one `calls_mode` (eval and review page
+  disagree today); FastAPI response models and shared dependencies; React: WebSocket feed hook out
+  of `App.tsx`, one data-fetching hook, shared calls panel for Live and History.
+- Small leftovers: stale gain/exposure comments in `live/main.py` and `command_handler.py`;
+  `clean_rallies` should resolve a relative path before reading fps; unused imports (about 16,
+  mostly tests); `TakeNotFound` handler should use `str(exc)`.
+- Wait: `live/` clean-up (goes away when `main.py` is retired); split `Calibrate.tsx`.
 
 **Operator tools** (connectivity plan phases 3–4; phases 0–2 done, see `docs/pi-setup.md`)
 - Pre-record check, and restart / reboot / preview actions on the status page (previews as

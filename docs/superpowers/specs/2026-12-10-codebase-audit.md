@@ -2,13 +2,13 @@
 
 The detailed per-area reports were scratch files and were not kept; the quick-wins plan quotes what it needs.
 
-## Confirmed bug (found during audit)
+## Confirmed bug (found during audit) — fixed 2026-12-10; detection rows only, calls unaffected
 - linecaller/detect/ball_tracker.py:90-91,177-185 — `_remove_dead` rebinds self._tracks[cam] but the
   local `tracks` still points to the old list, so a track that just exceeded max_coast is returned
   once more as "coasting". Fix: `tracks = self._remove_dead(cam_id)` (return the new list). Changes
   detection output -> re-run eval after.
 
-## Tier 1 — quick wins (S, ~no risk)
+## Tier 1 — quick wins (S, ~no risk) — done 2026-12-10 (plan 2026-12-10-audit-quick-wins.md)
 1. Delete dead code: live/main.py gain/exposure; ~15 uncalled symbols; calibration.distort,
    Rig.by_position, BallDetector._tick_count.
 2. Delete or move superseded tools: label_bounces, find_bounces (+ timeline, ball_count_scan, fps_probe).
