@@ -17,9 +17,11 @@ interface Props {
   /** True while any tab's run is going; switches the tiles to live previews. */
   running: boolean
   previews: PreviewStore
+  /** False while another tab is showing; Live stays mounted but must not flash calls that arrive meanwhile. */
+  visible?: boolean
 }
 
-export default function Live({ run, calls, fresh, take, running, previews }: Props) {
+export default function Live({ run, calls, fresh, take, running, previews, visible = true }: Props) {
   const [source, setSource] = useState<Source>('cache')
   const [showRejected, setShowRejected] = useState(false)
   const [selected, setSelected] = useState<Call | null>(null)
@@ -28,6 +30,7 @@ export default function Live({ run, calls, fresh, take, running, previews }: Pro
   const mine = calls.filter((c) => c.run_id === run.run_id)
 
   const initial = useRef(fresh) // App keeps `fresh` across tab switches; don't re-flash it on remount
+  if (!visible) initial.current = fresh // nor one that arrived while another tab was showing
 
   const start = () => {
     setError(null)

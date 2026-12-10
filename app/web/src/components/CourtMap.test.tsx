@@ -50,4 +50,18 @@ describe('CourtMap', () => {
     expect(Object.keys(CAMERA_SPOTS).sort()).toEqual(
       ['BASELINE_FAR', 'BASELINE_NEAR', 'NET_FAR_LEFT', 'NET_FAR_RIGHT', 'NET_NEAR_LEFT', 'NET_NEAR_RIGHT'])
   })
+
+  it('keeps every camera label inside the map', async () => {
+    vi.spyOn(api, 'cameras').mockResolvedValue(Object.keys(CAMERA_SPOTS).map((p, i) => cam(i, p)))
+    render(<CourtMap calls={[]} showRejected={false} />)
+    const marks = await screen.findAllByTestId('camera-mark')
+    expect(marks).toHaveLength(6)
+    const [, top, , h] = screen.getByTestId('court-map').getAttribute('viewBox')!.split(' ').map(Number)
+    for (const m of marks) {
+      const t = m.querySelector('text')!
+      const y = Number(t.getAttribute('y')), size = Number(t.getAttribute('font-size'))
+      expect(y - size).toBeGreaterThanOrEqual(top) // cap height stays below the top edge
+      expect(y + 0.25 * size).toBeLessThanOrEqual(top + h) // descenders stay above the bottom edge
+    }
+  })
 })

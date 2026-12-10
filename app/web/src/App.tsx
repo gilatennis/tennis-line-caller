@@ -71,10 +71,12 @@ export default function App() {
     <div className="app">
       <TopBar tab={tab} onTab={setTab} run={run} onSettings={onSettings} pushed={pushed} />
       <main>
-        {tab === 'calibrate' ? (
+        {/* Live stays mounted while hidden, so its enlarged camera, Find cameras results and selection survive a tab switch */}
+        <div hidden={tab !== 'live'}>
+          <Live run={run} calls={calls} fresh={fresh} take={take} running={running} previews={previews} visible={tab === 'live'} />
+        </div>
+        {tab === 'live' ? null : tab === 'calibrate' ? (
           <Calibrate take={take} running={running} />
-        ) : tab === 'live' ? (
-          <Live run={run} calls={calls} fresh={fresh} take={take} running={running} previews={previews} />
         ) : tab === 'history' ? (
           <History refreshKey={run.state === 'idle' || run.state === 'error' ? run.run_id : -1} />
         ) : (

@@ -12,7 +12,7 @@ export const COURT = { singlesHalfWidth: 4.115, doublesHalfWidth: 5.485, halfLen
 // homography per camera and gives no camera position, so these mark which side and end each camera
 // covers, not its measured spot. LEFT/RIGHT are as seen from behind the near baseline (+x is left).
 const NET_X = COURT.doublesHalfWidth + 1.5
-const END_Z = COURT.halfLength + 2.2
+const END_Z = COURT.halfLength + 1.6 // close enough to the baseline that the 'cam N' label fits inside the map
 export const CAMERA_SPOTS: Record<string, { x: number; z: number }> = {
   BASELINE_NEAR: { x: 0, z: END_Z },
   NET_NEAR_LEFT: { x: NET_X, z: 1 },

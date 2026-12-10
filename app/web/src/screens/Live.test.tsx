@@ -129,4 +129,14 @@ describe('Live', () => {
     rerender(<Live {...G} take="u" run={IDLE} calls={[]} fresh={null} />)
     await vi.waitFor(() => expect(api.cameras).toHaveBeenCalledWith('u'))
   })
+
+  it('does not flash, on return, a call that arrived while hidden', () => {
+    const c1 = mk(1) // App passes the same object on every render until the next call arrives
+    const { rerender } = render(<Live {...G} visible={false} run={RUN} calls={[]} fresh={null} />)
+    rerender(<Live {...G} visible={false} run={RUN} calls={[c1]} fresh={c1} />)
+    rerender(<Live {...G} visible run={RUN} calls={[c1]} fresh={c1} />)
+    expect(screen.queryByTestId('call-flash')).toBeNull()
+    rerender(<Live {...G} visible run={RUN} calls={[c1, mk(2)]} fresh={mk(2)} />)
+    expect(screen.getByTestId('call-flash')).toBeInTheDocument()
+  })
 })

@@ -39,7 +39,7 @@ button, select { font: inherit; }
 .live-cams { flex: 0 1 640px; min-width: 0; }
 .live-cams .cam-grid { max-width: none; }
 /* four rows of tiles fit the window height; full-width baseline tiles keep their shape (centred) */
-.live-cams .cam-tile img { width: auto; max-width: 100%; max-height: calc((100vh - 300px) / 4); margin: 0 auto; }
+.live-cams .cam-tile img { width: auto; max-width: 100%; max-height: max(60px, calc((100vh - 300px) / 4)); margin: 0 auto; }
 .live-right { flex: 1 1 520px; display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; min-width: 0; }
 .live-right .court-map { max-height: calc(100vh - 170px); }
 .live-side { flex: 1 1 280px; min-width: 0; }
@@ -52,7 +52,7 @@ button, select { font: inherit; }
 .call-list .in, .call-flash.in { color: #4d4; }
 .call-list .out, .call-flash.out { color: #f55; }
 .still-panel img { max-width: 560px; width: 100%; display: block; margin-top: .5rem; }
-.call-flash { position: fixed; top: 20%; left: 0; right: 0; text-align: center; font-size: 12rem; font-weight: 800; pointer-events: none; animation: flash 1.5s ease-out forwards; z-index: 5; }
+.call-flash { position: fixed; top: 20%; left: 0; right: 0; text-align: center; font-size: 12rem; font-weight: 800; pointer-events: none; animation: flash 1.5s ease-out forwards; z-index: 20; } /* above the enlarged camera view (.cam-large, z-index 10) */
 @keyframes flash { from { opacity: 1; } to { opacity: 0; } }
 .history-runs { border-collapse: collapse; font-size: .9rem; margin-bottom: 1rem; }
 .history-runs th, .history-runs td { padding: 2px 8px; text-align: left; }

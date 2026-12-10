@@ -127,5 +127,14 @@ describe('App settings', () => {
     expect(screen.getByRole('button', { name: 'Doubles' })).toHaveClass('active')
     await waitFor(() => expect(api.cameras).toHaveBeenLastCalledWith(NEW)) // the screens follow the new take
   })
-})
 
+  it('keeps the Live screen as it was across a tab switch', async () => {
+    vi.spyOn(api, 'discover').mockResolvedValue([{ id: 0, position: 'BASELINE_NEAR', available: true, ip: '10.0.0.5', state: 'streaming' }])
+    render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: /find cameras/i }))
+    expect(await screen.findByText(/cam 0.*available/i)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Live' }))
+    expect(screen.getByText(/cam 0.*available/i)).toBeInTheDocument()
+  })
+})
