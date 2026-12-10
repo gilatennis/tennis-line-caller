@@ -87,8 +87,8 @@ class MedianTargetSynchronizerTest(unittest.TestCase):
 
     def test_stale_camera_reports_none(self):
         sync = MedianTargetSynchronizer(max_delta_ns=50_000_000)
-        sync.on_frame(_Frame(0, "a0", 1_000_000))        # ~1s behind target
-        sync.on_frame(_Frame(1, "b0", 1_000_000_000))    # target time
+        sync.on_frame(_Frame(0, "a0", 1_000_000))  # ~1s behind target
+        sync.on_frame(_Frame(1, "b0", 1_000_000_000))  # target time
         frames = self._group(sync)
         self.assertIsNone(frames[0])
         self.assertEqual(frames[1].data, "b0")

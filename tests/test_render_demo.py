@@ -38,7 +38,7 @@ class TestRenderDemo(unittest.TestCase):
         render_demo.render(self.take, self.calib, out, 0, 10, fps=60.0)
         self.assertEqual(cv2.VideoCapture(str(out)).get(cv2.CAP_PROP_FPS), 60.0)
         out = self.take / "analysis/demo30.mp4"
-        render_demo.render(self.take, self.calib, out, 0, 10)   # read from the 30 fps videos
+        render_demo.render(self.take, self.calib, out, 0, 10)  # read from the 30 fps videos
         self.assertEqual(cv2.VideoCapture(str(out)).get(cv2.CAP_PROP_FPS), 30.0)
 
     def test_missing_video_does_not_crash(self):
@@ -50,6 +50,7 @@ class TestRenderDemo(unittest.TestCase):
         import pandas as pd
 
         from linecaller.core.calibration import load_calibration
+
         cals = {0: load_calibration(self.calib / "cam0.json")}
         ev = render_demo._events(self.take, cals)
         df = pd.read_csv(self.take / "analysis/calls.csv")
@@ -67,11 +68,12 @@ class TestRenderDemo(unittest.TestCase):
 
     def test_single_camera_flag_reaches_events_and_marker_differs(self):
         import pandas as pd
+
         ev = render_demo._events(self.take, {})
         df = pd.read_csv(self.take / "analysis/calls.csv")
-        self.assertEqual([e["single"] for e in ev],
-                         [isinstance(f, str) and "single_camera" in f.split()
-                          for f in df["flags"]])
+        self.assertEqual(
+            [e["single"] for e in ev], [isinstance(f, str) and "single_camera" in f.split() for f in df["flags"]]
+        )
         mp = render_demo.MapPanel()
         a, b = mp.base.copy(), mp.base.copy()
         mp.add(a, 0.0, 5.0, "IN", False)

@@ -43,8 +43,9 @@ class TestSchema(unittest.TestCase):
         self.assertIn("frames", t.unit)
 
     def test_detections_and_moving_names(self):
-        self.assertEqual(schema.names(schema.DETECTIONS),
-                         ["camera_id", "frame", "kind", "cx", "cy", "conf", "track_id"])
+        self.assertEqual(
+            schema.names(schema.DETECTIONS), ["camera_id", "frame", "kind", "cx", "cy", "conf", "track_id"]
+        )
         self.assertEqual(schema.MOVING, schema.DETECTIONS)
 
     def test_read_detections_ok(self):

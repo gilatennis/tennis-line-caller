@@ -101,94 +101,94 @@ refresh(); setInterval(refresh, 2000);
 
 
 class StatusMonitor:
-  """Background discovery loop; keeps the latest snapshot."""
+    """Background discovery loop; keeps the latest snapshot."""
 
-  def __init__(self, expected: List[cs.ExpectedCamera], interval: float = 2.0, timeout: float = 1.0):
-    self.expected = expected
-    self.interval = interval
-    self.timeout = timeout
-    self._lock = threading.Lock()
-    self._snapshot: dict = {"updated": 0, "cameras": []}
-    self._stop = threading.Event()
-    self._thread: Optional[threading.Thread] = None
+    def __init__(self, expected: List[cs.ExpectedCamera], interval: float = 2.0, timeout: float = 1.0):
+        self.expected = expected
+        self.interval = interval
+        self.timeout = timeout
+        self._lock = threading.Lock()
+        self._snapshot: dict = {"updated": 0, "cameras": []}
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
 
-  def poll_once(self) -> None:
-    cams = cs.collect(self.expected, timeout=self.timeout)
-    snap = {"updated": time.time(), "cameras": [c.to_dict() for c in cams]}
-    with self._lock:
-      self._snapshot = snap
+    def poll_once(self) -> None:
+        cams = cs.collect(self.expected, timeout=self.timeout)
+        snap = {"updated": time.time(), "cameras": [c.to_dict() for c in cams]}
+        with self._lock:
+            self._snapshot = snap
 
-  def snapshot(self) -> dict:
-    with self._lock:
-      return self._snapshot
+    def snapshot(self) -> dict:
+        with self._lock:
+            return self._snapshot
 
-  def _loop(self) -> None:
-    while not self._stop.is_set():
-      start = time.monotonic()
-      try:
-        self.poll_once()
-      except Exception as e:  # keep serving the last snapshot
-        print(f"status poll failed: {e}")
-      self._stop.wait(max(0.0, self.interval - (time.monotonic() - start)))
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            start = time.monotonic()
+            try:
+                self.poll_once()
+            except Exception as e:  # keep serving the last snapshot
+                print(f"status poll failed: {e}")
+            self._stop.wait(max(0.0, self.interval - (time.monotonic() - start)))
 
-  def start(self) -> None:
-    self._thread = threading.Thread(target=self._loop, daemon=True)
-    self._thread.start()
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
 
-  def stop(self) -> None:
-    self._stop.set()
-    if self._thread:
-      self._thread.join(timeout=3)
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=3)
 
 
 def make_handler(source):
-  class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-      if self.path in ("/", "/index.html"):
-        body, ctype = PAGE.encode(), "text/html; charset=utf-8"
-      elif self.path == "/api/status":
-        body, ctype = json.dumps(source.snapshot()).encode(), "application/json"
-      else:
-        self.send_error(404)
-        return
-      self.send_response(200)
-      self.send_header("Content-Type", ctype)
-      self.send_header("Cache-Control", "no-store")
-      self.send_header("Content-Length", str(len(body)))
-      self.end_headers()
-      self.wfile.write(body)
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path in ("/", "/index.html"):
+                body, ctype = PAGE.encode(), "text/html; charset=utf-8"
+            elif self.path == "/api/status":
+                body, ctype = json.dumps(source.snapshot()).encode(), "application/json"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
-    def log_message(self, *args):
-      pass
+        def log_message(self, *args):
+            pass
 
-  return Handler
+    return Handler
 
 
 def serve(source, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
-  """Serve the page in a background thread. ``source.snapshot()`` must return
-  {"updated": epoch_s, "cameras": [CameraHealth.to_dict(), ...]}."""
-  server = ThreadingHTTPServer((host, port), make_handler(source))
-  threading.Thread(target=server.serve_forever, daemon=True).start()
-  return server
+    """Serve the page in a background thread. ``source.snapshot()`` must return
+    {"updated": epoch_s, "cameras": [CameraHealth.to_dict(), ...]}."""
+    server = ThreadingHTTPServer((host, port), make_handler(source))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
 
 
 def main() -> None:
-  default_cfg = CAMERAS_JSON
-  ap = argparse.ArgumentParser(description="Camera status web page")
-  ap.add_argument("--config", default=str(default_cfg))
-  ap.add_argument("--port", type=int, default=8080)
-  args = ap.parse_args()
-  monitor = StatusMonitor(cs.load_expected(args.config))
-  monitor.start()
-  server = serve(monitor, port=args.port)
-  print(f"Camera status page: http://0.0.0.0:{args.port}  (Ctrl-C to stop)")
-  try:
-    while True:
-      time.sleep(3600)
-  except KeyboardInterrupt:
-    server.shutdown()
-    monitor.stop()
+    default_cfg = CAMERAS_JSON
+    ap = argparse.ArgumentParser(description="Camera status web page")
+    ap.add_argument("--config", default=str(default_cfg))
+    ap.add_argument("--port", type=int, default=8080)
+    args = ap.parse_args()
+    monitor = StatusMonitor(cs.load_expected(args.config))
+    monitor.start()
+    server = serve(monitor, port=args.port)
+    print(f"Camera status page: http://0.0.0.0:{args.port}  (Ctrl-C to stop)")
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        server.shutdown()
+        monitor.stop()
 
 
 if __name__ == "__main__":
-  main()
+    main()

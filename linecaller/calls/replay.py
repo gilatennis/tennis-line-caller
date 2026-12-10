@@ -16,6 +16,7 @@ Causal version of the offline chain (clean_rallies -> call_lines). Per pushed fr
 Events are numbered in announcement order, not in batch's global time order; the
 `rally_start` flag marks the first event announced in each rally.
 """
+
 import math
 from dataclasses import dataclass
 
@@ -64,14 +65,14 @@ class Replay:
         self.w_group = scale_window(4.0, fps)
         self.w_rows = max(scale_window(5, fps), scale_window(line_judge.GROUND_WINDOW, fps))
         self.tol = scale_window(2, fps)
-        self.rows = []            # moving rows (frame, cam, cx, cy, conf), frame order
-        self.mov_through = -1     # last frame whose moving rows are released
-        self.linkers = None       # {cam: TrackLinker} of the open rally
-        self.horizon = {}         # cam -> earliest t a not-yet-final bounce could have
-        self.emitted = {}         # cam -> [t] of bounces already taken from the live linker
-        self.pending = []         # final bounces whose rally membership is undecided
-        self.cands = []           # (bounce, rally_start) waiting to be grouped
-        self.announced = []       # (bounce, rally_start) already part of an announced event
+        self.rows = []  # moving rows (frame, cam, cx, cy, conf), frame order
+        self.mov_through = -1  # last frame whose moving rows are released
+        self.linkers = None  # {cam: TrackLinker} of the open rally
+        self.horizon = {}  # cam -> earliest t a not-yet-final bounce could have
+        self.emitted = {}  # cam -> [t] of bounces already taken from the live linker
+        self.pending = []  # final bounces whose rally membership is undecided
+        self.cands = []  # (bounce, rally_start) waiting to be grouped
+        self.announced = []  # (bounce, rally_start) already part of an announced event
         self.rally_seen = set()
         self.n = 0
         self.frame = -1
@@ -208,8 +209,7 @@ class Replay:
         return h
 
     def _close_groups(self, half, final):
-        cs = sorted((x for x in self.cands if rig.half_of_camera(x[0].camera_id) == half),
-                    key=lambda x: x[0].t)
+        cs = sorted((x for x in self.cands if rig.half_of_camera(x[0].camera_id) == half), key=lambda x: x[0].t)
         if not cs:
             return []
         h = math.inf if final else self._half_horizon(half)
@@ -253,9 +253,21 @@ class Replay:
             first = start not in self.rally_seen
             self.rally_seen.add(start)
             mov = self._mov_near(t)
-            call = line_judge.judge_event(self.n, t, grp, x, z, spread, per, mov,
-                                          self.rt.rally_id(start), first, self.cals, self.mode,
-                                          fps=self.fps)
+            call = line_judge.judge_event(
+                self.n,
+                t,
+                grp,
+                x,
+                z,
+                spread,
+                per,
+                mov,
+                self.rt.rally_id(start),
+                first,
+                self.cals,
+                self.mode,
+                fps=self.fps,
+            )
             out.append(Announced(call, self.frame, self.fps))
         return out
 

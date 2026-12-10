@@ -6,9 +6,22 @@ from linecaller.calls.line_judge import BounceCall
 
 
 def make_call(event, t=10.0):
-    return BounceCall(event=event, rally=1, t=t, half="near", cams=[0, 1], per_cam_xz={}, x=1.0, z=2.0,
-                      spread=0.1, agree_min_spread=0.1, agree_offset=0.0, signed_distance=-0.05, call="IN",
-                      flags=["a", "b"])
+    return BounceCall(
+        event=event,
+        rally=1,
+        t=t,
+        half="near",
+        cams=[0, 1],
+        per_cam_xz={},
+        x=1.0,
+        z=2.0,
+        spread=0.1,
+        agree_min_spread=0.1,
+        agree_offset=0.0,
+        signed_distance=-0.05,
+        call="IN",
+        flags=["a", "b"],
+    )
 
 
 def setup(tmp_path):

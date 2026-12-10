@@ -14,7 +14,7 @@ class TestCourt(unittest.TestCase):
     def test_signed_distance(self):
         self.assertAlmostEqual(court.signed_distance(0, 0), -4.115)
         self.assertAlmostEqual(court.signed_distance(5.115, 0), 1.0)
-        self.assertAlmostEqual(court.signed_distance(5.115, 12.885), 2 ** 0.5)
+        self.assertAlmostEqual(court.signed_distance(5.115, 12.885), 2**0.5)
         self.assertAlmostEqual(court.signed_distance(4.115, 11.885), 0.0)
 
     def test_doubles_mode_widens_sidelines_only(self):

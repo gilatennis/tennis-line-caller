@@ -1,4 +1,5 @@
 """Court-plane calibration: homography (court -> undistorted px) + radial distortion."""
+
 from __future__ import annotations
 
 import json
@@ -44,12 +45,11 @@ class CameraCalibration:
     lines: list
 
 
-
 def _distort(uv, k1, k2, c, w):
     c = np.asarray(c, float)
     d = np.asarray(uv, float) - c
-    r2 = np.sum(d * d, axis=1, keepdims=True) / w ** 2
-    return c + d * (1 + k1 * r2 + k2 * r2 ** 2)
+    r2 = np.sum(d * d, axis=1, keepdims=True) / w**2
+    return c + d * (1 + k1 * r2 + k2 * r2**2)
 
 
 def _undistort(uv, k1, k2, c, w, iters=20):
@@ -57,8 +57,8 @@ def _undistort(uv, k1, k2, c, w, iters=20):
     d = np.asarray(uv, float) - c
     u = d.copy()
     for _ in range(iters):
-        r2 = np.sum(u * u, axis=1, keepdims=True) / w ** 2
-        u = d / (1 + k1 * r2 + k2 * r2 ** 2)
+        r2 = np.sum(u * u, axis=1, keepdims=True) / w**2
+        u = d / (1 + k1 * r2 + k2 * r2**2)
     return c + u
 
 
@@ -72,8 +72,8 @@ def _in_model_range(d, k1, k2, w, size_h=None):
     d: (N,2) undistorted offsets from the centre (px). Past the monotonic limit
     (1 + 3 k1 r^2 + 5 k2 r^4 <= 0) the model folds far-off points back into the frame.
     """
-    r2 = np.sum(d * d, axis=1) / w ** 2
-    mono = 1 + 3 * k1 * r2 + 5 * k2 * r2 ** 2 > 0
+    r2 = np.sum(d * d, axis=1) / w**2
+    mono = 1 + 3 * k1 * r2 + 5 * k2 * r2**2 > 0
     half_diag = 0.5 * np.hypot(w, w * 9 / 16 if size_h is None else size_h)
     return mono & (np.sqrt(r2) * w <= 1.5 * half_diag)
 
@@ -116,6 +116,7 @@ def weight_of(cal):
 
 
 # ---------------------------------------------------------------- fitting
+
 
 def _line_samples(name):
     a, b = court.LINES[name]
@@ -231,12 +232,13 @@ def fit_calibration(camera_id, image_size, points, lines, target_rms=5.0):
 
     def rms(H, k1, k2, c):
         v = np.array(_evaluate(H, k1, k2, c, image_size, points, lines, cache))
-        return float(np.sqrt(np.mean(v ** 2))), v
+        return float(np.sqrt(np.mean(v**2))), v
 
     cur_rms, per_obs = rms(H, k1, k2, c)
 
     def f2(x):
         return _flat(unpack_h(x), x[8], x[9], (x[10], x[11]), image_size, points, lines, cache)
+
     x2 = np.concatenate([r1.x, [0.0, c0[0], c0[1]]])
     r2 = least_squares(f2, x2, x_scale="jac", method="trf")
     H2, k1b, k2b, cb = unpack_h(r2.x), float(r2.x[8]), float(r2.x[9]), (float(r2.x[10]), float(r2.x[11]))
@@ -251,20 +253,34 @@ def fit_calibration(camera_id, image_size, points, lines, target_rms=5.0):
         flags.append("rms_above_target")
 
     return CameraCalibration(
-        camera_id=camera_id, image_size=image_size, H=H, k1=k1, k2=k2,
-        center=(float(c[0]), float(c[1])), rms_px=cur_rms,
-        residuals=[float(v) for v in per_obs], flags=flags,
-        points=list(points), lines=list(lines))
+        camera_id=camera_id,
+        image_size=image_size,
+        H=H,
+        k1=k1,
+        k2=k2,
+        center=(float(c[0]), float(c[1])),
+        rms_px=cur_rms,
+        residuals=[float(v) for v in per_obs],
+        flags=flags,
+        points=list(points),
+        lines=list(lines),
+    )
 
 
 # ---------------------------------------------------------------- persistence
 
+
 def save_calibration(cal, path):
     d = {
-        "camera_id": cal.camera_id, "image_size": list(cal.image_size),
-        "H": np.asarray(cal.H).tolist(), "k1": cal.k1, "k2": cal.k2,
-        "center": list(cal.center), "rms_px": cal.rms_px,
-        "residuals": list(cal.residuals), "flags": list(cal.flags),
+        "camera_id": cal.camera_id,
+        "image_size": list(cal.image_size),
+        "H": np.asarray(cal.H).tolist(),
+        "k1": cal.k1,
+        "k2": cal.k2,
+        "center": list(cal.center),
+        "rms_px": cal.rms_px,
+        "residuals": list(cal.residuals),
+        "flags": list(cal.flags),
         "points": [vars(p) for p in cal.points],
         "lines": [vars(l) for l in cal.lines],
     }
@@ -274,9 +290,15 @@ def save_calibration(cal, path):
 def load_calibration(path):
     d = json.loads(Path(path).read_text())
     return CameraCalibration(
-        camera_id=d["camera_id"], image_size=tuple(d["image_size"]),
-        H=np.array(d["H"], float), k1=d["k1"], k2=d["k2"],
-        center=tuple(d["center"]), rms_px=d["rms_px"],
-        residuals=list(d["residuals"]), flags=list(d["flags"]),
+        camera_id=d["camera_id"],
+        image_size=tuple(d["image_size"]),
+        H=np.array(d["H"], float),
+        k1=d["k1"],
+        k2=d["k2"],
+        center=tuple(d["center"]),
+        rms_px=d["rms_px"],
+        residuals=list(d["residuals"]),
+        flags=list(d["flags"]),
         points=[PointObs(**p) for p in d["points"]],
-        lines=[LineObs(**l) for l in d["lines"]])
+        lines=[LineObs(**l) for l in d["lines"]],
+    )

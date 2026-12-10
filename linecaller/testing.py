@@ -1,4 +1,5 @@
 """Synthetic takes for replay tests, and their reference through the full batch chain."""
+
 from pathlib import Path
 
 import numpy as np
@@ -27,8 +28,9 @@ def ball_v(f, bounces, v_floor=600.0, k=0.1, lead=45.0):
     return v
 
 
-def fast_rally_dets(cams=(0, 1), frames=range(0, 120), bounces_at=(40.4, 85.6),
-                    du=10.0, u0=100.0, seen_from=None, seed=0):
+def fast_rally_dets(
+    cams=(0, 1), frames=range(0, 120), bounces_at=(40.4, 85.6), du=10.0, u0=100.0, seen_from=None, seed=0
+):
     """Raw detections (kind det) of one fast ball bouncing at bounces_at, on every camera.
     seen_from: {cam: first frame that camera sees the ball}."""
     rng = np.random.default_rng(seed)
@@ -40,8 +42,17 @@ def fast_rally_dets(cams=(0, 1), frames=range(0, 120), bounces_at=(40.4, 85.6),
         for fi, vi in zip(f, v):
             if fi < first or np.isnan(vi):
                 continue
-            rows.append((c, int(fi), "det", round(u0 + du * fi + rng.normal(0, 0.3), 1),
-                         round(vi + rng.normal(0, 0.3), 1), 0.9, ""))
+            rows.append(
+                (
+                    c,
+                    int(fi),
+                    "det",
+                    round(u0 + du * fi + rng.normal(0, 0.3), 1),
+                    round(vi + rng.normal(0, 0.3), 1),
+                    0.9,
+                    "",
+                )
+            )
     return pd.DataFrame(rows, columns=schema.names(schema.DETECTIONS))
 
 
@@ -72,8 +83,9 @@ def batch_reference(tmpdir, dets, cams_calibrated, camera_moves=None, fps=TUNED_
         ff = [f for f in clean_rallies.fast_frames(mov[mov.camera_id == c], fps) if f < n_frames]
         seen[i, ff] = True
     rallies = clean_rallies.find_rallies(seen, fps)
-    clean_rallies.write_rallies(rallies, [(cams, seen[:, s:e].mean(1)) for s, e in rallies],
-                                take / "analysis/rallies.csv", fps)
+    clean_rallies.write_rallies(
+        rallies, [(cams, seen[:, s:e].mean(1)) for s, e in rallies], take / "analysis/rallies.csv", fps
+    )
     if camera_moves:
         ms.update_take(take, camera_moves={str(k): v for k, v in camera_moves.items()})
     for c in cams_calibrated:

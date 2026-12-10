@@ -13,6 +13,7 @@ A stage is skipped when all its outputs exist and are newer than its inputs
 what changed. Once a stage runs, every later stage runs too. --from STAGE forces
 that stage and the ones after it.
 """
+
 import argparse
 import subprocess
 import sys
@@ -52,25 +53,41 @@ def stages(take, cal, code_dir=CODE, take_arg="", fps=TUNED_FPS, mode=None):
         return [code_dir / (m.replace(".", "/") + ".py") for m in modules]
 
     return [
-        Stage("detect",
-              videos + src("detect.offline_detect", "detect.ball_detector") + [model],
-              [ana / "detections.csv"],
-              run("detect.offline_detect", take_arg, str(ana))),
-        Stage("clean",
-              [ana / "detections.csv"] + src("calls.clean_rallies", "core.timebase"),
-              [ana / "moving.csv", ana / "rallies.csv", ana / "static_spots.csv"],
-              run("calls.clean_rallies", str(ana), f"{fps:g}")),
-        Stage("calls",
-              [ana / "moving.csv", ana / "rallies.csv"] + sorted(cal.glob("cam*.json")) + match
-              + src("calls.call_lines", "calls.line_judge", "calls.bounce_2d", "core.court",
-                    "core.calibration", "core.match_settings", "core.timebase"),
-              [ana / "calls.csv", ana / "court_map.png"],
-              run("calls.call_lines", take_arg, "--fps", f"{fps:g}")
-              + (["--mode", mode] if mode else [])),
-        Stage("render",
-              [ana / "calls.csv", ana / "moving.csv"] + src("tools.render_demo") + videos,
-              [ana / "demo.mp4"],
-              run("tools.render_demo", take_arg, "--fps", f"{fps:g}")),
+        Stage(
+            "detect",
+            videos + src("detect.offline_detect", "detect.ball_detector") + [model],
+            [ana / "detections.csv"],
+            run("detect.offline_detect", take_arg, str(ana)),
+        ),
+        Stage(
+            "clean",
+            [ana / "detections.csv"] + src("calls.clean_rallies", "core.timebase"),
+            [ana / "moving.csv", ana / "rallies.csv", ana / "static_spots.csv"],
+            run("calls.clean_rallies", str(ana), f"{fps:g}"),
+        ),
+        Stage(
+            "calls",
+            [ana / "moving.csv", ana / "rallies.csv"]
+            + sorted(cal.glob("cam*.json"))
+            + match
+            + src(
+                "calls.call_lines",
+                "calls.line_judge",
+                "calls.bounce_2d",
+                "core.court",
+                "core.calibration",
+                "core.match_settings",
+                "core.timebase",
+            ),
+            [ana / "calls.csv", ana / "court_map.png"],
+            run("calls.call_lines", take_arg, "--fps", f"{fps:g}") + (["--mode", mode] if mode else []),
+        ),
+        Stage(
+            "render",
+            [ana / "calls.csv", ana / "moving.csv"] + src("tools.render_demo") + videos,
+            [ana / "demo.mp4"],
+            run("tools.render_demo", take_arg, "--fps", f"{fps:g}"),
+        ),
     ]
 
 
@@ -106,7 +123,9 @@ def check(take, cal):
     if not any(take.glob("camera_*.mp4")):
         problems.append(f"no camera_*.mp4 in {take}")
     if not any(cal.glob("cam*.json")):
-        problems.append(f"no court calibration in {cal}: run calibrate-court for this session first (tools/calibrate_court.py)")
+        problems.append(
+            f"no court calibration in {cal}: run calibrate-court for this session first (tools/calibrate_court.py)"
+        )
     return problems
 
 
@@ -128,15 +147,16 @@ def main():
         fps = take_fps(take)
     except ValueError as e:
         sys.exit(f"cannot process {a.take}: {e}")
-    todo = plan(stages(take, cal, take_arg=a.take, fps=fps, mode=a.mode),
-                start=a.start, render=not a.no_render)
+    todo = plan(stages(take, cal, take_arg=a.take, fps=fps, mode=a.mode), start=a.start, render=not a.no_render)
     if a.mode and not todo and not a.start:
         print("note: --mode only takes effect when calls run; add --from calls")
 
     print(f"{a.take}: {fps:g} fps, {len(todo)} stage(s) to run")
     if fps != TUNED_FPS:
-        print(f"note: settings are converted from {TUNED_FPS} fps; accuracy at {fps:g} fps "
-              f"has not been validated against labels")
+        print(
+            f"note: settings are converted from {TUNED_FPS} fps; accuracy at {fps:g} fps "
+            f"has not been validated against labels"
+        )
     for s, reason in todo:
         print(f"  {s.name:7s} ({reason})")
     if a.dry_run or not todo:

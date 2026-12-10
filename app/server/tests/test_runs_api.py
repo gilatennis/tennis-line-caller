@@ -48,10 +48,14 @@ def test_start_run_then_history_lists_it(unpaced):
     runs = c.get("/api/runs").json()
     assert len(runs) == 1
     row = runs[0]
-    assert set(row) == {"id", "take", "started_at", "ended_at", "mode", "source", "status", "n_events",
-                       "take_mode"}
+    assert set(row) == {"id", "take", "started_at", "ended_at", "mode", "source", "status", "n_events", "take_mode"}
     assert (row["id"], row["take"], row["mode"], row["source"], row["status"]) == (
-        run_id, TAKE_ID, "singles", "cache", "done")
+        run_id,
+        TAKE_ID,
+        "singles",
+        "cache",
+        "done",
+    )
     assert row["n_events"] > 0 and row["ended_at"] is not None
     assert row["take_mode"] == "singles"
     for ts in (row["started_at"], row["ended_at"]):  # stored as naive UTC; sent with an explicit offset
@@ -164,6 +168,7 @@ def test_shutdown_stops_active_run(paths):
         wait_until_frame(rm, 5)  # held at the gate
         assert rm.snapshot()["state"] == "running"
     from lineapp.db import make_engine, session_factory
+
     engine = make_engine(paths.db)
     with session_factory(engine)() as s:
         assert [r.status for r in store.list_runs(s)] == ["stopped"]
@@ -175,6 +180,7 @@ def test_call_message_nan_is_null():
         run_id, event, rally, t_s, half, call = 1, 0, 0, 1.0, "near", "IN"
         signed_distance, x, z = float("nan"), float("inf"), 1.0
         cams, flags, rejected, delay_s = "0 1", "", "", 0.1
+
     m = call_message(Row)
     assert m["signed_distance"] is None and m["x"] is None and m["z"] == 1.0
     json.dumps(m, allow_nan=False)
@@ -192,6 +198,7 @@ def test_call_still_returns_jpeg_with_marker(unpaced):
     import numpy as np
 
     from linecaller.core import calibration
+
     run_id, calls = _run_with_calls(unpaced)
     call = next(x for x in calls if x["cams"])
     r = unpaced.get(f"/api/runs/{run_id}/calls/{call['event']}/still")
@@ -199,12 +206,11 @@ def test_call_still_returns_jpeg_with_marker(unpaced):
     img = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
     assert img.shape[:2] == (720, 1280)
     cam = call["cams"][0] if isinstance(call["cams"], list) else int(str(call["cams"]).split()[0])
-    cal = calibration.load_calibration(
-        unpaced.app.state.paths.calibration / "2026-01-01" / f"cam{cam}.json")
+    cal = calibration.load_calibration(unpaced.app.state.paths.calibration / "2026-01-01" / f"cam{cam}.json")
     u, v = calibration.court_to_image(cal, [(call["x"], call["z"])])[0]
     assert 0 <= u < 1280 and 0 <= v < 720
     u, v = int(u), int(v)
-    patch = img[max(v - 30, 0):v + 30, max(u - 30, 0):u + 30]
+    patch = img[max(v - 30, 0) : v + 30, max(u - 30, 0) : u + 30]
     magenta = (patch[..., 0] > 150) & (patch[..., 1] < 100) & (patch[..., 2] > 150)
     assert magenta.sum() > 5
 

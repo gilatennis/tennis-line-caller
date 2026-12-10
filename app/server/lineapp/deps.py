@@ -1,4 +1,5 @@
 """Dependency providers (re-exported by main.py); tests override them via app.dependency_overrides."""
+
 from collections.abc import Iterator
 
 from fastapi import Request

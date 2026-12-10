@@ -5,6 +5,7 @@ uses the *_threadsafe variants, which hand over via loop.call_soon_threadsafe. J
 are never dropped; previews keep only the newest frame per camera per client, so a stalled
 client costs at most one JPEG per camera plus the (small) JSON backlog.
 """
+
 import asyncio
 from collections import deque
 

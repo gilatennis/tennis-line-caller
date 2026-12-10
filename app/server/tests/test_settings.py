@@ -51,6 +51,7 @@ def test_bad_inputs(client):
 
 def test_settings_locked_during_run_409(paths):
     import threading
+
     gate = threading.Event()
     with TestClient(create_app(paths, gate=(5, gate))) as c:
         select(c)

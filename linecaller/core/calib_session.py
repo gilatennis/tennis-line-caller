@@ -4,6 +4,7 @@ Clicks live per calibration directory (clicks_cam<N>.json), so every take of one
 them. Operations that read video take the take directory from the session, or an explicit
 take_dir override (the app keeps one session per calib dir and passes the requested take).
 """
+
 import json
 import threading
 from pathlib import Path
@@ -12,148 +13,150 @@ import cv2
 
 from linecaller.core import court
 from linecaller.core.calibration import (
-  LineObs,
-  PointObs,
-  fit_calibration,
-  load_calibration,
-  save_calibration,
+    LineObs,
+    PointObs,
+    fit_calibration,
+    load_calibration,
+    save_calibration,
 )
 from linecaller.core.court_draw import draw_court_overlay
 
 
 def load_clicks(path):
-  """-> (frame, [PointObs], [LineObs]); a missing file is (0, [], [])."""
-  path = Path(path)
-  if not path.exists():
-    return 0, [], []
-  d = json.loads(path.read_text())
-  return (int(d.get("frame", 0)),
-          [PointObs(p["name"], float(p["u"]), float(p["v"])) for p in d.get("points", [])],
-          [LineObs(l["line"], float(l["u"]), float(l["v"])) for l in d.get("lines", [])])
+    """-> (frame, [PointObs], [LineObs]); a missing file is (0, [], [])."""
+    path = Path(path)
+    if not path.exists():
+        return 0, [], []
+    d = json.loads(path.read_text())
+    return (
+        int(d.get("frame", 0)),
+        [PointObs(p["name"], float(p["u"]), float(p["v"])) for p in d.get("points", [])],
+        [LineObs(l["line"], float(l["u"]), float(l["v"])) for l in d.get("lines", [])],
+    )
 
 
 def save_clicks(path, frame, points, lines):
-  d = {"frame": int(frame), "points": [vars(p) for p in points], "lines": [vars(l) for l in lines]}
-  tmp = Path(path).with_suffix(".tmp")
-  tmp.write_text(json.dumps(d, indent=2))
-  tmp.replace(path)
+    d = {"frame": int(frame), "points": [vars(p) for p in points], "lines": [vars(l) for l in lines]}
+    tmp = Path(path).with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, indent=2))
+    tmp.replace(path)
 
 
 def read_frame(take, cam, n):
-  """-> (img, frame_index_used). Clamps n to the video length."""
-  cap = cv2.VideoCapture(str(next(take.glob(f"camera_{cam}_*.mp4"))))
-  total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-  n = max(0, min(int(n), max(total - 1, 0)))
-  cap.set(cv2.CAP_PROP_POS_FRAMES, n)
-  ok, img = cap.read()
-  cap.release()
-  if not ok:
-    raise ValueError(f"cannot read frame {n} of camera {cam}")
-  return img, n
+    """-> (img, frame_index_used). Clamps n to the video length."""
+    cap = cv2.VideoCapture(str(next(take.glob(f"camera_{cam}_*.mp4"))))
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    n = max(0, min(int(n), max(total - 1, 0)))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, n)
+    ok, img = cap.read()
+    cap.release()
+    if not ok:
+        raise ValueError(f"cannot read frame {n} of camera {cam}")
+    return img, n
 
 
 def fit_camera(take, calib, cam):
-  """Fit from saved clicks; writes cam<N>.json + overlay_cam<N>.png. Raises ValueError."""
-  frame, pts, lines = load_clicks(calib / f"clicks_cam{cam}.json")
-  img, _ = read_frame(take, cam, frame)
-  cal = fit_calibration(cam, (img.shape[1], img.shape[0]), pts, lines)
-  save_calibration(cal, calib / f"cam{cam}.json")
-  cv2.imwrite(str(calib / f"overlay_cam{cam}.png"), draw_court_overlay(img, cal))
-  return cal
+    """Fit from saved clicks; writes cam<N>.json + overlay_cam<N>.png. Raises ValueError."""
+    frame, pts, lines = load_clicks(calib / f"clicks_cam{cam}.json")
+    img, _ = read_frame(take, cam, frame)
+    cal = fit_calibration(cam, (img.shape[1], img.shape[0]), pts, lines)
+    save_calibration(cal, calib / f"cam{cam}.json")
+    cv2.imwrite(str(calib / f"overlay_cam{cam}.png"), draw_court_overlay(img, cal))
+    return cal
 
 
 class CalibSession:
-  def __init__(self, take_dir, calib_dir, cameras, fit_fn=None):
-    self.take_dir = Path(take_dir)
-    self.calib = Path(calib_dir)
-    self.cameras = list(cameras)
-    self.fit_fn = fit_fn or fit_camera
-    self.lock = threading.Lock()
-    self._cache = {}  # cam -> [frame, points, lines]
+    def __init__(self, take_dir, calib_dir, cameras, fit_fn=None):
+        self.take_dir = Path(take_dir)
+        self.calib = Path(calib_dir)
+        self.cameras = list(cameras)
+        self.fit_fn = fit_fn or fit_camera
+        self.lock = threading.Lock()
+        self._cache = {}  # cam -> [frame, points, lines]
 
-  def check_cam(self, cam):
-    if cam not in self.cameras:
-      raise ValueError(f"bad camera {cam}")
+    def check_cam(self, cam):
+        if cam not in self.cameras:
+            raise ValueError(f"bad camera {cam}")
 
-  def _state(self, cam):
-    if cam not in self._cache:
-      self._cache[cam] = list(load_clicks(self.calib / f"clicks_cam{cam}.json"))
-    return self._cache[cam]
+    def _state(self, cam):
+        if cam not in self._cache:
+            self._cache[cam] = list(load_clicks(self.calib / f"clicks_cam{cam}.json"))
+        return self._cache[cam]
 
-  def _persist(self, cam):
-    f, p, l = self._state(cam)
-    save_clicks(self.calib / f"clicks_cam{cam}.json", f, p, l)
+    def _persist(self, cam):
+        f, p, l = self._state(cam)
+        save_clicks(self.calib / f"clicks_cam{cam}.json", f, p, l)
 
-  def _view(self, cam):
-    f, p, l = self._state(cam)
-    d = {"frame": f, "points": [vars(x) for x in p], "lines": [vars(x) for x in l], "cal": None}
-    cj = self.calib / f"cam{cam}.json"
-    if cj.exists():
-      c = load_calibration(cj)
-      d["cal"] = {"rms_px": c.rms_px, "flags": c.flags, "k1": c.k1, "k2": c.k2}
-    d["has_overlay"] = (self.calib / f"overlay_cam{cam}.png").exists()
-    return d
+    def _view(self, cam):
+        f, p, l = self._state(cam)
+        d = {"frame": f, "points": [vars(x) for x in p], "lines": [vars(x) for x in l], "cal": None}
+        cj = self.calib / f"cam{cam}.json"
+        if cj.exists():
+            c = load_calibration(cj)
+            d["cal"] = {"rms_px": c.rms_px, "flags": c.flags, "k1": c.k1, "k2": c.k2}
+        d["has_overlay"] = (self.calib / f"overlay_cam{cam}.png").exists()
+        return d
 
-  def view(self, cam):
-    with self.lock:
-      d = self._view(cam)
-    d["key_points"] = sorted(court.KEY_POINTS)
-    d["key_pts_xz"] = {k: list(v) for k, v in court.KEY_POINTS.items()}
-    d["line_geom"] = {k: [list(a), list(b)] for k, (a, b) in court.LINES.items()}
-    return d
+    def view(self, cam):
+        with self.lock:
+            d = self._view(cam)
+        d["key_points"] = sorted(court.KEY_POINTS)
+        d["key_pts_xz"] = {k: list(v) for k, v in court.KEY_POINTS.items()}
+        d["line_geom"] = {k: [list(a), list(b)] for k, (a, b) in court.LINES.items()}
+        return d
 
-  def click(self, cam, kind, name, u, v, frame):
-    self.check_cam(cam)
-    with self.lock:
-      st = self._state(cam)
-      if int(frame) != st[0]:
-        raise ValueError("frame mismatch; reload the page")
-      u, v = float(u), float(v)
-      if kind == "point":
-        if name not in court.KEY_POINTS:
-          raise ValueError(f"unknown point {name}")
-        st[1][:] = [p for p in st[1] if p.name != name] + [PointObs(name, u, v)]
-      elif kind == "line":
-        if name not in court.LINES:
-          raise ValueError(f"unknown line {name}")
-        st[2].append(LineObs(name, u, v))
-      else:
-        raise ValueError(f"bad kind {kind}")
-      self._persist(cam)
-      return self._view(cam)
+    def click(self, cam, kind, name, u, v, frame):
+        self.check_cam(cam)
+        with self.lock:
+            st = self._state(cam)
+            if int(frame) != st[0]:
+                raise ValueError("frame mismatch; reload the page")
+            u, v = float(u), float(v)
+            if kind == "point":
+                if name not in court.KEY_POINTS:
+                    raise ValueError(f"unknown point {name}")
+                st[1][:] = [p for p in st[1] if p.name != name] + [PointObs(name, u, v)]
+            elif kind == "line":
+                if name not in court.LINES:
+                    raise ValueError(f"unknown line {name}")
+                st[2].append(LineObs(name, u, v))
+            else:
+                raise ValueError(f"bad kind {kind}")
+            self._persist(cam)
+            return self._view(cam)
 
-  def delete(self, cam, kind, name, index=None):
-    self.check_cam(cam)
-    with self.lock:
-      st = self._state(cam)
-      if kind == "point":
-        st[1][:] = [p for p in st[1] if p.name != name]
-      elif index is not None:
-        if 0 <= int(index) < len(st[2]):
-          del st[2][int(index)]
-      else:  # remove the most recent click on that line
-        idx = [i for i, l in enumerate(st[2]) if l.line == name]
-        if idx:
-          del st[2][idx[-1]]
-      self._persist(cam)
-      return self._view(cam)
+    def delete(self, cam, kind, name, index=None):
+        self.check_cam(cam)
+        with self.lock:
+            st = self._state(cam)
+            if kind == "point":
+                st[1][:] = [p for p in st[1] if p.name != name]
+            elif index is not None:
+                if 0 <= int(index) < len(st[2]):
+                    del st[2][int(index)]
+            else:  # remove the most recent click on that line
+                idx = [i for i, l in enumerate(st[2]) if l.line == name]
+                if idx:
+                    del st[2][idx[-1]]
+            self._persist(cam)
+            return self._view(cam)
 
-  def set_frame(self, cam, frame):
-    self.check_cam(cam)
-    with self.lock:
-      st = self._state(cam)
-      f = int(frame)
-      if f != st[0]:
-        st[:] = [f, [], []]
-      self._persist(cam)
-      return self._view(cam)
+    def set_frame(self, cam, frame):
+        self.check_cam(cam)
+        with self.lock:
+            st = self._state(cam)
+            f = int(frame)
+            if f != st[0]:
+                st[:] = [f, [], []]
+            self._persist(cam)
+            return self._view(cam)
 
-  def read_frame(self, cam, n, take_dir=None):
-    return read_frame(Path(take_dir) if take_dir else self.take_dir, cam, n)
+    def read_frame(self, cam, n, take_dir=None):
+        return read_frame(Path(take_dir) if take_dir else self.take_dir, cam, n)
 
-  def fit(self, cam, take_dir=None):
-    self.check_cam(cam)
-    with self.lock:
-      self._persist(cam)
-      cal = self.fit_fn(Path(take_dir) if take_dir else self.take_dir, self.calib, cam)
-    return {"rms_px": cal.rms_px, "flags": cal.flags, "k1": cal.k1, "k2": cal.k2}
+    def fit(self, cam, take_dir=None):
+        self.check_cam(cam)
+        with self.lock:
+            self._persist(cam)
+            cal = self.fit_fn(Path(take_dir) if take_dir else self.take_dir, self.calib, cam)
+        return {"rms_px": cal.rms_px, "flags": cal.flags, "k1": cal.k1, "k2": cal.k2}

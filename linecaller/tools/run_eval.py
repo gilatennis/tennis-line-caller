@@ -2,6 +2,7 @@
 
 Labels grade the pipeline; they never tune it.
 """
+
 import argparse
 import os
 import sys
@@ -57,8 +58,7 @@ def _precision_acc(items):
     """items: list of (call, label). Returns {"precision": (k, n), "acc": (k, n)}."""
     det = [(c, l) for c, l in items if l in ("IN", "OUT", "NOT_BOUNCE")]
     ino = [(c, l) for c, l in items if l in ("IN", "OUT")]
-    return {"precision": (len(ino), len(det)),
-            "acc": (sum(c == l for c, l in ino), len(ino))}
+    return {"precision": (len(ino), len(det)), "acc": (sum(c == l for c, l in ino), len(ino))}
 
 
 PROV = ("n_revised", "n_visible", "n_unknown")
@@ -109,8 +109,7 @@ def score(calls_df, labels, tol=2.0):
         row[l["label"]] = row.get(l["label"], 0) + 1
 
     def acc(sel):
-        s = [(r["call"], l["label"]) for r, l in scored
-             if l["label"] in ("IN", "OUT") and sel(l)]
+        s = [(r["call"], l["label"]) for r, l in scored if l["label"] in ("IN", "OUT") and sel(l)]
         return (sum(c == x for c, x in s), len(s))
 
     groups = {
@@ -119,12 +118,10 @@ def score(calls_df, labels, tol=2.0):
         "single_camera": lambda r: "single_camera" in _flags(r),
         "multi_camera": lambda r: "single_camera" not in _flags(r),
     }
-    by_flag = {k: _precision_acc([(r["call"], l["label"]) for r, l in scored if f(r)])
-               for k, f in groups.items()}
+    by_flag = {k: _precision_acc([(r["call"], l["label"]) for r, l in scored if f(r)]) for k, f in groups.items()}
     return {
         "mode": mode,
-        "n_mode_mismatch": (sum("mode" in l and l["mode"] != mode for l in labels)
-                            if mode in el.MODES else 0),
+        "n_mode_mismatch": (sum("mode" in l and l["mode"] != mode for l in labels) if mode in el.MODES else 0),
         "n_calls": len(calls_df),
         "n_labelled": len(labels),
         "n_matched": len(matched),
@@ -132,8 +129,7 @@ def score(calls_df, labels, tol=2.0):
         "n_unsure": n_unsure,
         "n_rejected": sum(bool(_rejected(r)) for _, r in calls_df.iterrows()),
         "rejected_real": _precision_acc([(r["call"], l["label"]) for r, l in dropped])["precision"],
-        "kept_real": (sum(l["label"] in real for _, l in scored),
-                      sum(l["label"] in real for _, l in all_scored)),
+        "kept_real": (sum(l["label"] in real for _, l in scored), sum(l["label"] in real for _, l in all_scored)),
         **_provenance(matched),
         "precision": _precision_acc([(r["call"], l["label"]) for r, l in scored])["precision"],
         "acc_all": acc(lambda l: True),
@@ -154,11 +150,15 @@ def _take_lines(s):
     if s["mode"].startswith("invalid"):
         lines.append("- WARNING: calls.csv mode column is mixed or invalid; re-run call_lines")
     if s["n_mode_mismatch"]:
-        lines.append(f"- WARNING: {s['n_mode_mismatch']} labels were made under a different mode than "
-                     "these calls (re-run call_lines with the right mode, or relabel)")
+        lines.append(
+            f"- WARNING: {s['n_mode_mismatch']} labels were made under a different mode than "
+            "these calls (re-run call_lines with the right mode, or relabel)"
+        )
     if 0 < s["n_matched"] < 0.9 * s["n_calls"]:
-        lines.append(f"- WARNING: only {s['n_matched']} of {s['n_calls']} calls labelled; "
-                     "the figures cover the labelled subset, which may not be representative")
+        lines.append(
+            f"- WARNING: only {s['n_matched']} of {s['n_calls']} calls labelled; "
+            "the figures cover the labelled subset, which may not be representative"
+        )
     lines += [
         f"- calls: {s['n_calls']}, labels: {s['n_labelled']}, matched: {s['n_matched']}, "
         f"unmatched labels: {s['n_unmatched_labels']}, unsure (excluded): {s['n_unsure']}",
@@ -166,17 +166,14 @@ def _take_lines(s):
         f"- labels made with call visible: {s['n_visible']}",
         f"- provenance unknown: {s['n_unknown']}",
         f"- detection precision: {_kn(s['precision'])}",
-        f"- rejected by the pipeline: {s['n_rejected']} "
-        f"(real bounces among them: {_kn(s['rejected_real'])})",
+        f"- rejected by the pipeline: {s['n_rejected']} (real bounces among them: {_kn(s['rejected_real'])})",
         f"- real bounces kept: {_kn(s['kept_real'])}",
-        f"- call accuracy, all: {_kn(s['acc_all'])}; close: {_kn(s['acc_close'])}; "
-        f"clear: {_kn(s['acc_clear'])}",
+        f"- call accuracy, all: {_kn(s['acc_all'])}; close: {_kn(s['acc_close'])}; clear: {_kn(s['acc_clear'])}",
     ]
     lines += ["", "| system call \\ label | IN | OUT | NOT_BOUNCE |", "|---|---|---|---|"]
     for c in ("IN", "OUT") + (("REJECTED",) if s["n_rejected"] else ()):
         row = s["confusion"].get(c, {})
-        lines.append(f"| {c} | " + " | ".join(str(row.get(x, 0)) for x in
-                                              ("IN", "OUT", "NOT_BOUNCE")) + " |")
+        lines.append(f"| {c} | " + " | ".join(str(row.get(x, 0)) for x in ("IN", "OUT", "NOT_BOUNCE")) + " |")
     lines += ["", "| subset | precision | accuracy |", "|---|---|---|"]
     for k, v in s["by_flag"].items():
         lines.append(f"| {k} | {_kn(v['precision'])} | {_kn(v['acc'])} |")
@@ -184,8 +181,7 @@ def _take_lines(s):
 
 
 def _merge(scores):
-    tot = {k: 0 for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels",
-                          "n_unsure", "n_rejected") + PROV}
+    tot = {k: 0 for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels", "n_unsure", "n_rejected") + PROV}
     for k in ("precision", "acc_all", "acc_close", "acc_clear", "rejected_real", "kept_real"):
         tot[k] = (0, 0)
     tot["confusion"] = {}
@@ -193,8 +189,7 @@ def _merge(scores):
     tot["mode"] = ", ".join(sorted({s["mode"] for s in scores}))
     tot["n_mode_mismatch"] = sum(s["n_mode_mismatch"] for s in scores)
     for s in scores:
-        for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels", "n_unsure",
-                  "n_rejected") + PROV:
+        for k in ("n_calls", "n_labelled", "n_matched", "n_unmatched_labels", "n_unsure", "n_rejected") + PROV:
             tot[k] += s[k]
         for k in ("precision", "acc_all", "acc_close", "acc_clear", "rejected_real", "kept_real"):
             tot[k] = (tot[k][0] + s[k][0], tot[k][1] + s[k][1])
@@ -217,11 +212,15 @@ def report(session, per_take, calls_rel=DEFAULT_CALLS):
     if os.path.normpath(calls_rel) != os.path.normpath(DEFAULT_CALLS):
         lines += [f"Scored file: `{calls_rel}` under each take (not the offline calls.csv).", ""]
     lines += [
-             f"Roadmap target: {TARGET:.0%} call accuracy.", "",
-             "Labels come only from system-detected events, so missed bounces are not counted. "
-             "These figures are detection precision and call accuracy only, not recall.", "",
-             "Precision and accuracy count only the events the pipeline keeps; events in calls.csv's "
-             "rejected column are not announced and appear in the REJECTED row.", ""]
+        f"Roadmap target: {TARGET:.0%} call accuracy.",
+        "",
+        "Labels come only from system-detected events, so missed bounces are not counted. "
+        "These figures are detection precision and call accuracy only, not recall.",
+        "",
+        "Precision and accuracy count only the events the pipeline keeps; events in calls.csv's "
+        "rejected column are not announced and appear in the REJECTED row.",
+        "",
+    ]
     present, skipped_labels = [], 0
     for take, s in per_take.items():
         lines += [f"## {take}", ""]
@@ -249,8 +248,11 @@ def main(argv=None):
     ap.add_argument("--session", default="2026-09-15")
     ap.add_argument("--takes", nargs="*")
     ap.add_argument("--out")
-    ap.add_argument("--calls", default=DEFAULT_CALLS,
-                    help="calls file to score, relative to each take (e.g. analysis/replay/calls.csv)")
+    ap.add_argument(
+        "--calls",
+        default=DEFAULT_CALLS,
+        help="calls file to score, relative to each take (e.g. analysis/replay/calls.csv)",
+    )
     ap.add_argument("--root", default=ROOT, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
 
@@ -260,8 +262,7 @@ def main(argv=None):
     if not takes:
         found = set(l["take"] for l in labels)
         if os.path.isdir(sdir):
-            found |= {t for t in os.listdir(sdir)
-                      if os.path.exists(os.path.join(sdir, t, "analysis", "calls.csv"))}
+            found |= {t for t in os.listdir(sdir) if os.path.exists(os.path.join(sdir, t, "analysis", "calls.csv"))}
         takes = sorted(found)
     per_take = {}
     for take in takes:

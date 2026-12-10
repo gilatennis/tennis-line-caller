@@ -14,6 +14,7 @@ active(f) is decided once seen reaches f + SMOOTH (`delay`).
 Batch checks coverage over the whole rally, this tracker as the rally goes, so it can
 only add rallies (a strong start followed by a weak tail), never lose one.
 """
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -24,10 +25,10 @@ from linecaller.core.timebase import TUNED_FPS, scale_count
 
 @dataclass
 class RallyEvent:
-    kind: str        # open | gap_merged | confirm | close | discard
-    rally_id: int    # assigned at confirm; -1 before
+    kind: str  # open | gap_merged | confirm | close | discard
+    rally_id: int  # assigned at confirm; -1 before
     start: int
-    end: int         # exclusive; last active frame + 1 so far
+    end: int  # exclusive; last active frame + 1 so far
 
 
 class RallyTracker:
@@ -37,14 +38,14 @@ class RallyTracker:
         self.max_gap = scale_count(MAX_GAP, fps)
         self.min_len = scale_count(MIN_LEN, fps)
         self.min_cams, self.min_rally_cams = rally_thresholds(n_cams)
-        self._seen = []                  # per frame, bool vector
-        self._cum = [np.zeros(n_cams)]   # cumulative seen counts, _cum[f] = sum over [0, f)
+        self._seen = []  # per frame, bool vector
+        self._cum = [np.zeros(n_cams)]  # cumulative seen counts, _cum[f] = sum over [0, f)
         self.decided_through = -1
-        self.open = None                 # (start, confirmed) of the open rally
-        self._end = None                 # open rally's last active frame + 1
+        self.open = None  # (start, confirmed) of the open rally
+        self._end = None  # open rally's last active frame + 1
         self._id = -1
         self._next_id = 1
-        self.closed = []                 # (start, end, confirmed, rally_id)
+        self.closed = []  # (start, end, confirmed, rally_id)
 
     def push(self, frame, seen_vec):
         if frame != len(self._seen):

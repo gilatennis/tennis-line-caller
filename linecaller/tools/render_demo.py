@@ -1,7 +1,8 @@
 """Render a line-call demo video: 6 camera tiles + top-down bounce map.
 
-    render_demo.py <date>/<time> [--start F] [--end F]  ->  analysis/demo.mp4
+render_demo.py <date>/<time> [--start F] [--end F]  ->  analysis/demo.mp4
 """
+
 import argparse
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from linecaller.paths import REPO_ROOT as ROOT
 TILE_W, TILE_H = 480, 270
 MAP_W, MAP_H = 300, 540
 OUT_W, OUT_H = 3 * TILE_W + MAP_W, 2 * TILE_H
-MARKER_FRAMES = 30   # 1 s at 30 fps; scaled to the take's fps
+MARKER_FRAMES = 30  # 1 s at 30 fps; scaled to the take's fps
 SRC_W = 1280
 SCALE = TILE_W / SRC_W
 GREEN, RED, YELLOW = (0, 200, 0), (0, 0, 255), (0, 255, 255)
@@ -57,10 +58,8 @@ class MapPanel:
         cv2.line(self.base, self._p(-D, 0), self._p(D, 0), (110, 110, 110), 3)
         cv2.putText(self.base, "far (Z-)", (4, self.PAD_TOP + 8), FONT, 0.35, (0, 0, 0), 1)
         cv2.putText(self.base, "near (Z+)", (4, MAP_H - 36), FONT, 0.35, (0, 0, 0), 1)
-        cv2.putText(self.base, "circle=multi-cam  square=single cam", (4, MAP_H - 54),
-                    FONT, 0.33, (0, 0, 0), 1)
-        cv2.putText(self.base, "hollow=suspect  grey=per-cam spokes", (4, MAP_H - 44),
-                    FONT, 0.33, (0, 0, 0), 1)
+        cv2.putText(self.base, "circle=multi-cam  square=single cam", (4, MAP_H - 54), FONT, 0.33, (0, 0, 0), 1)
+        cv2.putText(self.base, "hollow=suspect  grey=per-cam spokes", (4, MAP_H - 44), FONT, 0.33, (0, 0, 0), 1)
         cv2.putText(self.base, "near/far halves use", (4, MAP_H - 18), FONT, 0.38, (0, 0, 0), 1)
         cv2.putText(self.base, "separate clocks", (4, MAP_H - 5), FONT, 0.38, (0, 0, 0), 1)
 
@@ -73,8 +72,7 @@ class MapPanel:
         col = GREEN if call == "IN" else RED
         if single:  # no cross-check: square marker instead of circle
             px_, py_ = self._p(x, z)
-            cv2.rectangle(canvas, (px_ - 4, py_ - 4), (px_ + 4, py_ + 4), col,
-                          1 if suspect else -1)
+            cv2.rectangle(canvas, (px_ - 4, py_ - 4), (px_ + 4, py_ + 4), col, 1 if suspect else -1)
         else:
             cv2.circle(canvas, self._p(x, z), 4, col, 1 if suspect else -1, cv2.LINE_AA)
 
@@ -105,10 +103,18 @@ def _events(take, cals):
                 if not np.isnan(uv).any():
                     pts[cam] = uv * SCALE
         flags = d["flags"].split() if isinstance(d["flags"], str) else []
-        out.append({"f": int(round(t)), "call": d["call"], "x": d["x"], "z": d["z"],
-                    "suspect": "suspect_hit" in flags,
-                    "single": "single_camera" in flags, "pts": pts,
-                    "spokes": list(cam_xz.values())})
+        out.append(
+            {
+                "f": int(round(t)),
+                "call": d["call"],
+                "x": d["x"],
+                "z": d["z"],
+                "suspect": "suspect_hit" in flags,
+                "single": "single_camera" in flags,
+                "pts": pts,
+                "spokes": list(cam_xz.values()),
+            }
+        )
     return out
 
 
@@ -132,8 +138,7 @@ def render(take_dir, calib_dir, out, start=0, end=None, fps=None):
     caps = {c: cap for c in rig.load_rig().ids if (cap := _open(take_dir, c, start)) is not None}
     if end is None:
         end = _end_default(caps, mov)
-    dets = {k: g[["cx", "cy"]].to_numpy() * SCALE
-            for k, g in mov.groupby(["camera_id", "frame"])}
+    dets = {k: g[["cx", "cy"]].to_numpy() * SCALE for k, g in mov.groupby(["camera_id", "frame"])}
     events = _events(take_dir, cals)
     mp = MapPanel()
     canvas = mp.base.copy()
@@ -159,8 +164,16 @@ def render(take_dir, calib_dir, out, start=0, end=None, fps=None):
                 if ok:
                     tile = cv2.resize(img, (TILE_W, TILE_H), interpolation=cv2.INTER_AREA)
                 else:
-                    cv2.putText(tile, "no video" if cam not in caps else "end of video",
-                                (150, 140), FONT, 0.7, (200, 200, 200), 1, cv2.LINE_AA)
+                    cv2.putText(
+                        tile,
+                        "no video" if cam not in caps else "end of video",
+                        (150, 140),
+                        FONT,
+                        0.7,
+                        (200, 200, 200),
+                        1,
+                        cv2.LINE_AA,
+                    )
                 if cam in overlays:
                     mask, lines = overlays[cam]
                     tile[mask] = lines[mask]
@@ -172,14 +185,13 @@ def render(take_dir, calib_dir, out, start=0, end=None, fps=None):
                         col = GREEN if e["call"] == "IN" else RED
                         pt = (int(round(u)), int(round(v)))
                         cv2.circle(tile, pt, 9, col, 2, cv2.LINE_AA)
-                        cv2.putText(tile, e["call"], (pt[0] + 12, pt[1] - 8), FONT, 0.6, col, 2,
-                                    cv2.LINE_AA)
+                        cv2.putText(tile, e["call"], (pt[0] + 12, pt[1] - 8), FONT, 0.6, col, 2, cv2.LINE_AA)
                 cv2.putText(tile, f"cam {cam}", (6, 18), FONT, 0.55, (255, 255, 255), 1, cv2.LINE_AA)
                 r, c = divmod(cam, 3)
-                frame[r * TILE_H:(r + 1) * TILE_H, c * TILE_W:(c + 1) * TILE_W] = tile
+                frame[r * TILE_H : (r + 1) * TILE_H, c * TILE_W : (c + 1) * TILE_W] = tile
             panel = canvas.copy()
             mp.header(panel, f, fps)
-            frame[:, 3 * TILE_W:] = panel
+            frame[:, 3 * TILE_W :] = panel
             vw.write(frame)
             n += 1
     finally:
@@ -197,8 +209,7 @@ def main():
     ap.add_argument("--fps", type=float, help="the take's frame rate (default: read from its videos)")
     a = ap.parse_args()
     take = ROOT / "recordings" / a.take
-    n = render(take, ROOT / "calibration" / a.take.split("/")[0],
-               take / "analysis/demo.mp4", a.start, a.end, fps=a.fps)
+    n = render(take, ROOT / "calibration" / a.take.split("/")[0], take / "analysis/demo.mp4", a.start, a.end, fps=a.fps)
     print(f"wrote {n} frames to {take / 'analysis/demo.mp4'}")
 
 

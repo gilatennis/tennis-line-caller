@@ -6,6 +6,7 @@ r = TUNED_FPS / fps: frame counts and windows scale by 1/r, px/frame speeds
 by r, px/frame^2 accelerations by r^2. At 30 fps r is exactly 1.0, so every
 value is unchanged.
 """
+
 import math
 import sys
 from pathlib import Path
@@ -53,6 +54,7 @@ def take_fps(take_dir):
     videos or the metadata is unusable. Raises ValueError when the cameras'
     frame rates differ by more than 0.5 fps."""
     import cv2
+
     videos = sorted(Path(take_dir).glob("camera_*.mp4"))
     if not videos:
         print(f"warning: no camera_*.mp4 in {take_dir}; assuming {TUNED_FPS} fps", file=sys.stderr)

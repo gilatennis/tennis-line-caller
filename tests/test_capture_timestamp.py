@@ -23,10 +23,26 @@ import time
 
 from linecaller.live.sei_timestamp import de_emulate, parse_sei_capture_ns
 
-SEI_UUID = bytes([
-    0x47, 0x49, 0x4C, 0x41, 0x54, 0x45, 0x4E, 0x4E,
-    0x49, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-])
+SEI_UUID = bytes(
+    [
+        0x47,
+        0x49,
+        0x4C,
+        0x41,
+        0x54,
+        0x45,
+        0x4E,
+        0x4E,
+        0x49,
+        0x53,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+    ]
+)
 
 RTP_VERSION = 2
 
@@ -52,9 +68,7 @@ def parse_rtp(data):
 
 
 def hexdump(b, limit=64):
-    return " ".join(f"{x:02x}" for x in b[:limit]) + (
-        f" …(+{len(b) - limit})" if len(b) > limit else ""
-    )
+    return " ".join(f"{x:02x}" for x in b[:limit]) + (f" …(+{len(b) - limit})" if len(b) > limit else "")
 
 
 def main():
@@ -65,17 +79,14 @@ def main():
     ap.add_argument("--tol-ms", type=int, default=500)
     ap.add_argument("--plausible-min", type=float, default=1.65e18)
     ap.add_argument("--plausible-max", type=float, default=1.85e18)
-    ap.add_argument("--dump-first", type=int, default=0,
-                    help="hexdump the first N RTP packet payloads (debug aid)")
+    ap.add_argument("--dump-first", type=int, default=0, help="hexdump the first N RTP packet payloads (debug aid)")
     args = ap.parse_args()
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((args.bind, args.rtp_port))
     sock.setblocking(False)
 
-    print(
-        f"listening RTP {args.bind}:{args.rtp_port}, duration {args.duration}s"
-    )
+    print(f"listening RTP {args.bind}:{args.rtp_port}, duration {args.duration}s")
 
     deadline = time.monotonic() + args.duration
     rtp_count = 0
@@ -123,10 +134,7 @@ def main():
                 samples.append((cap, now_ns, rtp_ts))
 
         if time.monotonic() - last_print >= 2.0:
-            print(
-                f"[{int(time.monotonic()-start):>3}s] rtp={rtp_count} "
-                f"sei={sei_count} last_capture={last_capture}"
-            )
+            print(f"[{int(time.monotonic() - start):>3}s] rtp={rtp_count} sei={sei_count} last_capture={last_capture}")
             last_print = time.monotonic()
 
     print()

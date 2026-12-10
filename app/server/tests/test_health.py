@@ -23,11 +23,13 @@ def test_spa_fallback_serves_index(paths):
 def test_cors_only_allows_vite_dev_origin(client):
     ok = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
     assert ok.headers["access-control-allow-origin"] == "http://localhost:5173"
-    pre = client.options("/api/health", headers={"Origin": "http://localhost:5173",
-                                                 "Access-Control-Request-Method": "GET"})
+    pre = client.options(
+        "/api/health", headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET"}
+    )
     assert pre.headers["access-control-allow-origin"] == "http://localhost:5173"
     bad = client.get("/api/health", headers={"Origin": "http://evil.example"})
     assert "access-control-allow-origin" not in bad.headers
-    pre = client.options("/api/health", headers={"Origin": "http://evil.example",
-                                                 "Access-Control-Request-Method": "GET"})
+    pre = client.options(
+        "/api/health", headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "GET"}
+    )
     assert "access-control-allow-origin" not in pre.headers

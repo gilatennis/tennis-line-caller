@@ -172,11 +172,7 @@ class MedianTargetSynchronizer(SyncStrategy):
         if not self._buffers:
             return frames
 
-        latest = [
-            buf[-1].capture_ns
-            for buf in self._buffers.values()
-            if buf and buf[-1].capture_ns is not None
-        ]
+        latest = [buf[-1].capture_ns for buf in self._buffers.values() if buf and buf[-1].capture_ns is not None]
         if not latest:
             return frames
         sorted_latest = sorted(latest)
@@ -281,9 +277,7 @@ class TimestampGridSynchronizer(SyncStrategy):
         # time, so the watermark comes from the data - a slot is complete once
         # every camera has delivered a frame past its end.
         self.wall_clock = wall_clock
-        self.max_delta_ns = (
-            max_delta_ns if max_delta_ns is not None else slot_duration_ns // 2
-        )
+        self.max_delta_ns = max_delta_ns if max_delta_ns is not None else slot_duration_ns // 2
         self._buffers: Dict[int, Deque] = {}
         self._next_slot_ns: Optional[int] = None
         self._lock = threading.Lock()
@@ -329,9 +323,7 @@ class TimestampGridSynchronizer(SyncStrategy):
                 if not buf:
                     group[camera_id] = None
                     continue
-                idx = min(
-                    range(len(buf)), key=lambda i: abs(buf[i].capture_ns - target)
-                )
+                idx = min(range(len(buf)), key=lambda i: abs(buf[i].capture_ns - target))
                 if abs(buf[idx].capture_ns - target) <= self.max_delta_ns:
                     group[camera_id] = buf[idx]
                     del buf[idx]  # consume: a frame belongs to at most one slot
@@ -385,19 +377,14 @@ class TimestampGridSynchronizer(SyncStrategy):
                 "next_slot_ns": self._next_slot_ns,
                 "watermark_ns": self.last_watermark_ns,
                 "slots_finalized": self.slots_finalized,
-                "buffer_depths": {
-                    cam: len(buf) for cam, buf in self._buffers.items()
-                },
+                "buffer_depths": {cam: len(buf) for cam, buf in self._buffers.items()},
             }
 
     def debug_lines(self, frame_objs: Optional[Group], receiver) -> List[str]:
         status = self.sync_status()
         wm = status["watermark_ns"]
         wm_str = "pending" if wm is None else f"+{(time.time_ns() - wm) / 1e6:.1f}ms"
-        depths = " ".join(
-            f"cam{cam}={depth}"
-            for cam, depth in sorted(status["buffer_depths"].items())
-        )
+        depths = " ".join(f"cam{cam}={depth}" for cam, depth in sorted(status["buffer_depths"].items()))
         return [
             f"[grid] watermark={wm_str} slots={status['slots_finalized']} "
             f"next_slot={status['next_slot_ns']} buffers=[{depths}]",
@@ -405,9 +392,7 @@ class TimestampGridSynchronizer(SyncStrategy):
         ]
 
 
-def make_sync_strategy(
-    strategy: str, receiver, fps: Optional[float] = None, live: bool = True
-) -> SyncStrategy:
+def make_sync_strategy(strategy: str, receiver, fps: Optional[float] = None, live: bool = True) -> SyncStrategy:
     """Build a sync strategy by name.
 
     `receiver` is used by the eager strategy (it reads the receiver's frame

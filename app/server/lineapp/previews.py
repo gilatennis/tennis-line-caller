@@ -1,4 +1,5 @@
 """Downscaled JPEG previews of a take's camera videos, about 10 per second per camera."""
+
 from pathlib import Path
 
 import cv2

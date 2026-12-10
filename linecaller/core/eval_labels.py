@@ -1,4 +1,5 @@
 """Label store for reviewed bounces, shared by the review page and the scorer."""
+
 import json
 import os
 import tempfile

@@ -45,8 +45,14 @@ def paths(tmp_path) -> Paths:
     rig = json.loads((REPO / "cameras.json").read_text())
     assert len(rig["cameras"]) == 6
     (tmp_path / "cameras.json").write_text(json.dumps(rig, indent=2))
-    return Paths(root=tmp_path, recordings=tmp_path / "recordings", calibration=tmp_path / "calibration",
-                 rig_file=tmp_path / "cameras.json", db=tmp_path / "app.db", web_dist=tmp_path / "web" / "dist")
+    return Paths(
+        root=tmp_path,
+        recordings=tmp_path / "recordings",
+        calibration=tmp_path / "calibration",
+        rig_file=tmp_path / "cameras.json",
+        db=tmp_path / "app.db",
+        web_dist=tmp_path / "web" / "dist",
+    )
 
 
 @pytest.fixture

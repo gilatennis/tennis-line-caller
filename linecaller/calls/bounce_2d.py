@@ -8,6 +8,7 @@ the intersection of parabolas fitted either side of the flip.
 Does not depend on court.py or calibration.py; uses timebase to scale its settings for
 the take's fps.
 """
+
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -18,27 +19,23 @@ from linecaller.core.timebase import TUNED_FPS, scale_accel, scale_count, scale_
 
 # Tuned on 2026-09-15/10-58-29 (30 fps), then frozen. Per-frame values are
 # converted to the take's frame rate by timebase (see _params).
-MEAS_SIGMA = 2.0      # px, detection noise
-ACC_SIGMA_U = 3.0     # px/frame², process noise (white acceleration), u
-ACC_SIGMA_V = 6.0     # px/frame², process noise, v
-GATE_CHI2 = 16.0      # Mahalanobis d² gate for linking
-MAX_GAP = 3           # frames a track may go unmatched before it ends
-MIN_TRACK = 5         # points; shorter tracks are dropped
-VY_MIN = 1.5          # px/frame, vertical speed needed either side of a flip
-NIS_BREAK = 9.0       # NIS below this at the flip -> "weak_break"
-FIT_POINTS = 6        # points per side for the sub-frame parabola fits
+MEAS_SIGMA = 2.0  # px, detection noise
+ACC_SIGMA_U = 3.0  # px/frame², process noise (white acceleration), u
+ACC_SIGMA_V = 6.0  # px/frame², process noise, v
+GATE_CHI2 = 16.0  # Mahalanobis d² gate for linking
+MAX_GAP = 3  # frames a track may go unmatched before it ends
+MIN_TRACK = 5  # points; shorter tracks are dropped
+VY_MIN = 1.5  # px/frame, vertical speed needed either side of a flip
+NIS_BREAK = 9.0  # NIS below this at the flip -> "weak_break"
+FIT_POINTS = 6  # points per side for the sub-frame parabola fits
 
-INIT_VEL_SIGMA = 40.0          # px/frame, prior on velocity of a new track
+INIT_VEL_SIGMA = 40.0  # px/frame, prior on velocity of a new track
 BOUNCE_RHOS = (0.4, 0.6, 0.8)  # restitution hypotheses for the bounce gate
-JOIN_RADIUS = 60.0             # px, max end->start distance to join at a bounce
+JOIN_RADIUS = 60.0  # px, max end->start distance to join at a bounce
 
-_F = np.array([[1, 0, 1, 0],
-               [0, 1, 0, 1],
-               [0, 0, 1, 0],
-               [0, 0, 0, 1]], dtype=float)
-_H = np.array([[1, 0, 0, 0],
-               [0, 1, 0, 0]], dtype=float)
-_R = np.eye(2) * MEAS_SIGMA ** 2
+_F = np.array([[1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1, 0], [0, 0, 0, 1]], dtype=float)
+_H = np.array([[1, 0, 0, 0], [0, 1, 0, 0]], dtype=float)
+_R = np.eye(2) * MEAS_SIGMA**2
 
 
 def _process_noise(fps=TUNED_FPS):
@@ -54,35 +51,38 @@ def _process_noise(fps=TUNED_FPS):
 @dataclass(frozen=True)
 class _Params:
     """The frame-based settings above, converted to one frame rate."""
+
     Q: np.ndarray
     init_vel_sigma: float
     vy_min: float
     max_gap: int
     min_track: int
     fit_points: int
-    d: int      # point offset for the in/out speed either side of a flip (2 at 30 fps)
-    dv_k: int   # points for a track's start/end vertical speed (3 at 30 fps)
+    d: int  # point offset for the in/out speed either side of a flip (2 at 30 fps)
+    dv_k: int  # points for a track's start/end vertical speed (3 at 30 fps)
 
 
 @lru_cache(maxsize=None)
 def _params(fps=TUNED_FPS):
-    return _Params(Q=_process_noise(fps),
-                   init_vel_sigma=scale_rate(INIT_VEL_SIGMA, fps),
-                   vy_min=scale_rate(VY_MIN, fps),
-                   max_gap=scale_count(MAX_GAP, fps),
-                   min_track=scale_count(MIN_TRACK, fps),
-                   fit_points=scale_count(FIT_POINTS, fps),
-                   d=scale_count(2, fps),
-                   dv_k=scale_count(3, fps))
+    return _Params(
+        Q=_process_noise(fps),
+        init_vel_sigma=scale_rate(INIT_VEL_SIGMA, fps),
+        vy_min=scale_rate(VY_MIN, fps),
+        max_gap=scale_count(MAX_GAP, fps),
+        min_track=scale_count(MIN_TRACK, fps),
+        fit_points=scale_count(FIT_POINTS, fps),
+        d=scale_count(2, fps),
+        dv_k=scale_count(3, fps),
+    )
 
 
 @dataclass
 class Bounce2D:
     camera_id: int
-    t: float          # sub-frame time, in frames
+    t: float  # sub-frame time, in frames
     u: float
     v: float
-    strength: float   # velocity in - velocity out, px/frame
+    strength: float  # velocity in - velocity out, px/frame
     flags: list[str] = field(default_factory=list)
 
 
@@ -90,8 +90,7 @@ class _Track:
     def __init__(self, frame, u, v, prm):
         self.prm = prm
         self.x = np.array([u, v, 0.0, 0.0])
-        self.P = np.diag([MEAS_SIGMA ** 2, MEAS_SIGMA ** 2,
-                          prm.init_vel_sigma ** 2, prm.init_vel_sigma ** 2])
+        self.P = np.diag([MEAS_SIGMA**2, MEAS_SIGMA**2, prm.init_vel_sigma**2, prm.init_vel_sigma**2])
         self.last = frame
         self.points = [(frame, u, v, 0.0)]
 
@@ -187,8 +186,7 @@ class TrackLinker:
                 self.active.append(_Track(frame, float(z[0]), float(z[1]), self.prm))
 
     def snapshot(self) -> list[np.ndarray]:
-        return _join_junctions([np.array(tr.points, dtype=float)
-                                for tr in self.done + self.active], self.prm)
+        return _join_junctions([np.array(tr.points, dtype=float) for tr in self.done + self.active], self.prm)
 
     def close(self) -> list[np.ndarray]:
         out = [a for a in self.snapshot() if len(a) >= self.prm.min_track]
@@ -230,8 +228,7 @@ def _join_junctions(tracks: list[np.ndarray], prm=None) -> list[np.ndarray]:
     prm = prm or _params()
     tracks = [a for a in tracks if len(a) > 0]
     ends = [i for i, a in enumerate(tracks) if len(a) >= 2 and _end_dv(a, prm.dv_k) > prm.vy_min]
-    starts = [j for j, a in enumerate(tracks)
-              if len(a) >= 2 and _start_dv(a, prm.dv_k) < -prm.vy_min]
+    starts = [j for j, a in enumerate(tracks) if len(a) >= 2 and _start_dv(a, prm.dv_k) < -prm.vy_min]
     pairs = []
     for i in ends:
         a = tracks[i]
@@ -312,7 +309,7 @@ def _detect_bounces_at(track, camera_id, fps=TUNED_FPS):
         ai = slice(i + 1, min(n, i + 1 + fp))
         t_star = None
         if (bi.stop - bi.start) >= 3 and (ai.stop - ai.start) >= 3:
-            tb, ta = f[bi] - fi, f[ai] - fi   # centred on the flip frame
+            tb, ta = f[bi] - fi, f[ai] - fi  # centred on the flip frame
             cb = np.polyfit(tb, v[bi], 2)
             ca = np.polyfit(ta, v[ai], 2)
             root = _intersect(cb, ca, -1.0, 1.0)
@@ -324,13 +321,11 @@ def _detect_bounces_at(track, camera_id, fps=TUNED_FPS):
         if t_star is None:
             t_star, bu, bv = fi, u[i], v[i]
             flags.append("coarse_timing")
-        out.append((i, Bounce2D(camera_id, float(t_star), float(bu), float(bv),
-                                float(vel_in - vel_out), flags)))
+        out.append((i, Bounce2D(camera_id, float(t_star), float(bu), float(bv), float(vel_in - vel_out), flags)))
     return out
 
 
-def final_bounces(tracks: list[np.ndarray], camera_id: int, now: float,
-                  fps: float = TUNED_FPS) -> list[Bounce2D]:
+def final_bounces(tracks: list[np.ndarray], camera_id: int, now: float, fps: float = TUNED_FPS) -> list[Bounce2D]:
     """Bounces of live tracks (TrackLinker.snapshot) that can no longer change.
 
     A bounce at flip index i is final once its track has fit_points points after i
@@ -351,8 +346,9 @@ def final_bounces(tracks: list[np.ndarray], camera_id: int, now: float,
     return out
 
 
-def detect_camera_bounces(mov: pd.DataFrame, rallies: pd.DataFrame,
-                          camera_id: int, fps: float = TUNED_FPS) -> list[Bounce2D]:
+def detect_camera_bounces(
+    mov: pd.DataFrame, rallies: pd.DataFrame, camera_id: int, fps: float = TUNED_FPS
+) -> list[Bounce2D]:
     """Link and detect bounces for one camera within each rally [start, end)."""
     if mov is None or len(mov) == 0 or rallies is None or len(rallies) == 0:
         return []

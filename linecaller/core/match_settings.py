@@ -10,6 +10,7 @@ Every key is optional; no file means singles, no moves, not excluded.
   excluded      true hides the take from lists and scoring.
   note          free text.
 """
+
 import json
 import os
 import tempfile
@@ -30,8 +31,9 @@ def load_take(take_dir) -> dict:
     take_dir = Path(take_dir)
     for name in OLD_FILES:
         if (take_dir / name).exists():
-            raise ValueError(f"{take_dir / name}: old settings file; run tools/migrate_take_json.py "
-                             f"to move it into {TAKE_FILE}")
+            raise ValueError(
+                f"{take_dir / name}: old settings file; run tools/migrate_take_json.py to move it into {TAKE_FILE}"
+            )
     p = take_dir / TAKE_FILE
     if not p.exists():
         return {}
@@ -40,7 +42,7 @@ def load_take(take_dir) -> dict:
     except json.JSONDecodeError as e:
         raise ValueError(f"{p}: not valid JSON ({e})")
     if not isinstance(data, dict):
-        raise ValueError(f"{p}: expected an object like {{\"mode\": \"doubles\"}}")
+        raise ValueError(f'{p}: expected an object like {{"mode": "doubles"}}')
     check_take(data, p)
     return data
 
@@ -95,7 +97,7 @@ def is_excluded(take_dir) -> bool:
 
 def _parse_moves(data, p) -> dict:
     if not isinstance(data, dict):
-        raise ValueError(f"{p}: camera_moves: expected an object like {{\"0\": 4508}}")
+        raise ValueError(f'{p}: camera_moves: expected an object like {{"0": 4508}}')
     moves = {}
     for k, v in data.items():
         if not (isinstance(k, str) and k.isdigit() and int(k) in rig.load_rig().ids):

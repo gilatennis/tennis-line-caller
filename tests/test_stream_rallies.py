@@ -17,8 +17,7 @@ def run(seen, fps=30.0):
 
 def closes(events, confirmed_only=True):
     ok = {e.start for e in events if e.kind == "confirm"}
-    return [(e.start, e.end) for e in events
-            if e.kind == "close" and (e.start in ok or not confirmed_only)]
+    return [(e.start, e.end) for e in events if e.kind == "close" and (e.start in ok or not confirmed_only)]
 
 
 def steady(n_cams, n, spans, every=2):
@@ -68,7 +67,7 @@ class TestRallyTracker(unittest.TestCase):
         seen[1, 200:2000:20] = True
         self.assertEqual(find_rallies(seen), [])  # whole-rally coverage too low
         _, ev = run(seen)
-        self.assertEqual(len(closes(ev)), 1)     # streaming confirmed it early
+        self.assertEqual(len(closes(ev)), 1)  # streaming confirmed it early
 
     def test_single_camera_rig_lowered_thresholds(self):
         seen = steady(1, 600, [(100, 400)])
@@ -84,7 +83,7 @@ class TestRallyTracker(unittest.TestCase):
         self.assertIs(rt.rally_at(e + 5), False)
         rt2 = RallyTracker(4, 30.0)
         rt2.push(0, seen[:, 0])
-        self.assertIsNone(rt2.rally_at(500))     # not decided yet
+        self.assertIsNone(rt2.rally_at(500))  # not decided yet
 
     def test_fps60(self):
         rt = RallyTracker(4, 60.0)

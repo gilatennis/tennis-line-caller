@@ -30,6 +30,7 @@ class CalibSessionTest(unittest.TestCase):
 
     def session(self, **kw):
         from linecaller.core.calib_session import CalibSession
+
         return CalibSession(self.take, self.calib, range(6), **kw)
 
     def test_calib_session_click_persist_reload(self):

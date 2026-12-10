@@ -27,10 +27,26 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import Gst  # noqa: E402  (after gi.require_version)
 
-SEI_UUID = bytes([
-    0x47, 0x49, 0x4C, 0x41, 0x54, 0x45, 0x4E, 0x4E,
-    0x49, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-])
+SEI_UUID = bytes(
+    [
+        0x47,
+        0x49,
+        0x4C,
+        0x41,
+        0x54,
+        0x45,
+        0x4E,
+        0x4E,
+        0x49,
+        0x53,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+    ]
+)
 
 
 def de_emulate(data: bytes) -> bytes:
@@ -56,13 +72,8 @@ def parse_sei_capture_ns(payload: bytes) -> Optional[int]:
     i = 0
     while i + 3 < len(payload):
         if (payload[i] & 0x1F) == 6 and payload[i + 1] == 0x05:
-            rbsp = de_emulate(payload[i + 1:])
-            if (
-                len(rbsp) >= 2 + 16 + 8
-                and rbsp[0] == 0x05
-                and rbsp[1] == 0x18
-                and rbsp[2:18] == SEI_UUID
-            ):
+            rbsp = de_emulate(payload[i + 1 :])
+            if len(rbsp) >= 2 + 16 + 8 and rbsp[0] == 0x05 and rbsp[1] == 0x18 and rbsp[2:18] == SEI_UUID:
                 return int.from_bytes(rbsp[18:26], "big")
         i += 1
     return None
@@ -86,9 +97,7 @@ class CaptureTimestampExtractor:
         """Attach a buffer probe to the depayloader's src pad."""
         if pad is None:
             return
-        self._probe_id = pad.add_probe(
-            Gst.PadProbeType.BUFFER, self._on_buffer
-        )
+        self._probe_id = pad.add_probe(Gst.PadProbeType.BUFFER, self._on_buffer)
 
     def _on_buffer(self, pad, info):
         buffer = info.get_buffer()
@@ -110,9 +119,7 @@ class CaptureTimestampExtractor:
         if len(self._pts_to_capture) <= self.max_entries:
             return
         # dict preserves insertion order; drop the oldest half.
-        for pts in list(self._pts_to_capture.keys())[
-            : len(self._pts_to_capture) - self.max_entries
-        ]:
+        for pts in list(self._pts_to_capture.keys())[: len(self._pts_to_capture) - self.max_entries]:
             del self._pts_to_capture[pts]
 
     def capture_ns_for(self, pts) -> Optional[int]:

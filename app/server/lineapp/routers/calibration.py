@@ -62,38 +62,69 @@ def _call(fn, *a, **kw):
 
 
 @router.get("/calibration/{cam}")
-def get_calibration(cam: int, request: Request, take: str | None = None, s: Session = Depends(get_session),
-                    paths: Paths = Depends(get_paths)):
+def get_calibration(
+    cam: int,
+    request: Request,
+    take: str | None = None,
+    s: Session = Depends(get_session),
+    paths: Paths = Depends(get_paths),
+):
     sess, _ = _ctx(request, take, s, paths)
     _call(sess.check_cam, cam)
     return sess.view(cam)
 
 
 @router.post("/calibration/{cam}/click")
-def click(cam: int, body: Click, request: Request, take: str | None = None, s: Session = Depends(get_session),
-          paths: Paths = Depends(get_paths), rm: RunManager = Depends(get_run_manager)):
+def click(
+    cam: int,
+    body: Click,
+    request: Request,
+    take: str | None = None,
+    s: Session = Depends(get_session),
+    paths: Paths = Depends(get_paths),
+    rm: RunManager = Depends(get_run_manager),
+):
     sess, _ = _ctx(request, take, s, paths, rm)
     return _call(sess.click, cam, body.kind, body.name, body.u, body.v, body.frame)
 
 
 @router.post("/calibration/{cam}/delete")
-def delete(cam: int, body: Delete, request: Request, take: str | None = None, s: Session = Depends(get_session),
-           paths: Paths = Depends(get_paths), rm: RunManager = Depends(get_run_manager)):
+def delete(
+    cam: int,
+    body: Delete,
+    request: Request,
+    take: str | None = None,
+    s: Session = Depends(get_session),
+    paths: Paths = Depends(get_paths),
+    rm: RunManager = Depends(get_run_manager),
+):
     sess, _ = _ctx(request, take, s, paths, rm)
     return _call(sess.delete, cam, body.kind, body.name, body.index)
 
 
 @router.post("/calibration/{cam}/frame")
-def set_frame(cam: int, body: SetFrame, request: Request, take: str | None = None,
-              s: Session = Depends(get_session), paths: Paths = Depends(get_paths),
-              rm: RunManager = Depends(get_run_manager)):
+def set_frame(
+    cam: int,
+    body: SetFrame,
+    request: Request,
+    take: str | None = None,
+    s: Session = Depends(get_session),
+    paths: Paths = Depends(get_paths),
+    rm: RunManager = Depends(get_run_manager),
+):
     sess, _ = _ctx(request, take, s, paths, rm)
     return _call(sess.set_frame, cam, body.frame)
 
 
 @router.post("/calibration/{cam}/fit")
-def fit(cam: int, request: Request, take: str | None = None, s: Session = Depends(get_session),
-        paths: Paths = Depends(get_paths), rm: RunManager = Depends(get_run_manager)):
+def fit(
+    cam: int,
+    request: Request,
+    take: str | None = None,
+    s: Session = Depends(get_session),
+    paths: Paths = Depends(get_paths),
+    rm: RunManager = Depends(get_run_manager),
+):
     sess, d = _ctx(request, take, s, paths, rm)
     _call(sess.check_cam, cam)
     if takes.video_of(d, cam) is None:  # the picker lists every rig camera, not only those with video
@@ -102,8 +133,13 @@ def fit(cam: int, request: Request, take: str | None = None, s: Session = Depend
 
 
 @router.get("/calibration/{cam}/overlay")
-def overlay(cam: int, request: Request, take: str | None = None, s: Session = Depends(get_session),
-            paths: Paths = Depends(get_paths)):
+def overlay(
+    cam: int,
+    request: Request,
+    take: str | None = None,
+    s: Session = Depends(get_session),
+    paths: Paths = Depends(get_paths),
+):
     sess, _ = _ctx(request, take, s, paths)
     _call(sess.check_cam, cam)
     p = sess.calib / f"overlay_cam{cam}.png"

@@ -39,7 +39,7 @@ class TestMatchSettings(unittest.TestCase):
         self.assertEqual(ms.load_mode(self.d), "doubles")
 
     def test_bad_values_raise(self):
-        for text in ('{"mode": "mixed"}', '{"mode": "Doubles"}', '["doubles"]', 'not json'):
+        for text in ('{"mode": "mixed"}', '{"mode": "Doubles"}', '["doubles"]', "not json"):
             (self.d / "take.json").write_text(text)
             with self.assertRaises(ValueError, msg=text):
                 ms.load_mode(self.d)
@@ -67,7 +67,7 @@ class TestCameraMoves(unittest.TestCase):
         self.assertEqual(ms.load_camera_moves(self.take), {0: 4508})
 
     def test_bad_file_raises(self):
-        for moves in ('[1]', '{"x": 1}', '{"0": "a"}', '{"0": -1}', '{"9": 5}'):
+        for moves in ("[1]", '{"x": 1}', '{"0": "a"}', '{"0": -1}', '{"9": 5}'):
             bad = '{"camera_moves": %s}' % moves
             (self.take / "take.json").write_text(bad)
             with self.assertRaises(ValueError, msg=bad):
@@ -95,6 +95,7 @@ class TestCameraMoves(unittest.TestCase):
 
     def test_drop_moved(self):
         import pandas as pd
+
         mov = pd.DataFrame({"camera_id": [0, 0, 1, 1], "frame": [99, 100, 99, 100]})
         out = ms.drop_moved(mov, {0: 100})
         self.assertEqual(list(zip(out.camera_id, out.frame)), [(0, 99), (1, 99), (1, 100)])
@@ -113,7 +114,9 @@ class TestTakeFile(unittest.TestCase):
         self.assertFalse(ms.is_excluded(self.take))
 
     def test_reads_all_keys(self):
-        (self.take / "take.json").write_text('{"mode": "doubles", "camera_moves": {"0": 1100}, "excluded": true, "note": "x"}')
+        (self.take / "take.json").write_text(
+            '{"mode": "doubles", "camera_moves": {"0": 1100}, "excluded": true, "note": "x"}'
+        )
         self.assertEqual(ms.load_mode(self.take), "doubles")
         self.assertEqual(ms.load_camera_moves(self.take), {0: 1100})
         self.assertTrue(ms.is_excluded(self.take))

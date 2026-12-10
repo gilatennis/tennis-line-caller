@@ -1,4 +1,5 @@
 """Where the repo's data lives. The only module that works out locations from its own path."""
+
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

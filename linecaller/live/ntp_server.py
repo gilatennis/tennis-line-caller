@@ -107,9 +107,7 @@ class SntpServer:
             self._thread.join(timeout=2.0)
         self._thread = None
         if self.verbose and self._query_counts:
-            parts = " ".join(
-                f"{ip}={n}" for ip, n in self._query_counts.most_common()
-            )
+            parts = " ".join(f"{ip}={n}" for ip, n in self._query_counts.most_common())
             print(f"[ntp] queries (total): {parts}")
             self._query_counts.clear()
 
@@ -149,10 +147,10 @@ class SntpServer:
         reply += struct.pack("!II", root_delay_int, root_dispersion_int)
         # Reference ID: "LOCL" for a local clock reference.
         reply += struct.pack("!4s", b"LOCL")
-        reply += _now_ntp()          # reference timestamp
-        reply += originate           # originate timestamp (from client)
-        reply += _now_ntp()          # receive timestamp
-        reply += _now_ntp()          # transmit timestamp
+        reply += _now_ntp()  # reference timestamp
+        reply += originate  # originate timestamp (from client)
+        reply += _now_ntp()  # receive timestamp
+        reply += _now_ntp()  # transmit timestamp
         return reply
 
     def _serve(self) -> None:
@@ -164,9 +162,7 @@ class SntpServer:
                 if self.verbose and self._query_counts:
                     now = time.monotonic()
                     if now - self._last_log_time >= 10.0:
-                        parts = " ".join(
-                            f"{ip}={n}" for ip, n in self._query_counts.most_common()
-                        )
+                        parts = " ".join(f"{ip}={n}" for ip, n in self._query_counts.most_common())
                         print(f"[ntp] queries (last 10s): {parts}")
                         self._query_counts.clear()
                         self._last_log_time = now

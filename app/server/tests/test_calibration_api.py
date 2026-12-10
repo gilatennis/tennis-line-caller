@@ -65,6 +65,7 @@ def test_calibration_fit_and_overlay(client, paths):
 
 def test_calibration_api_locked_during_run_409(paths):
     import threading
+
     gate = threading.Event()
     with TestClient(create_app(paths, speed=1.0, gate=(5, gate))) as c:
         c.put("/api/settings", json={"take": TAKE_ID})
@@ -73,8 +74,12 @@ def test_calibration_api_locked_during_run_409(paths):
         try:
             assert c.get("/api/calibration/0", params={"take": TAKE_ID}).status_code == 200
             assert click(c).status_code == 409
-            assert c.post("/api/calibration/0/delete", params={"take": TAKE_ID},
-                          json={"kind": "point", "name": PT}).status_code == 409
+            assert (
+                c.post(
+                    "/api/calibration/0/delete", params={"take": TAKE_ID}, json={"kind": "point", "name": PT}
+                ).status_code
+                == 409
+            )
             assert c.post("/api/calibration/0/frame", params={"take": TAKE_ID}, json={"frame": 3}).status_code == 409
             assert c.post("/api/calibration/0/fit", params={"take": TAKE_ID}).status_code == 409
         finally:

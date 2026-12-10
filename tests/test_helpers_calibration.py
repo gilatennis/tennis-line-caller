@@ -1,4 +1,5 @@
 """Synthetic-camera helpers shared by calibration tests (and later tasks)."""
+
 import numpy as np
 
 from linecaller.core import court
@@ -34,9 +35,9 @@ class SyntheticCamera:
         with np.errstate(divide="ignore", invalid="ignore"):
             uv = p[:, :2] / w[:, None]
         c = np.array(self.dcenter, float)
-        r2 = (np.sum((uv - c) ** 2, axis=1)) / W ** 2
+        r2 = (np.sum((uv - c) ** 2, axis=1)) / W**2
         d = uv - c
-        uv = c + d * (1 + self.k1 * r2 + self.k2 * r2 ** 2)[:, None]
+        uv = c + d * (1 + self.k1 * r2 + self.k2 * r2**2)[:, None]
         # guard against fold-back: NaN beyond the monotonic limit or 1.5x half-diagonal
         bad = ~(1 + 3 * self.k1 * r2 > 0) | ~(np.sqrt(r2) * W <= 1.5 * 0.5 * np.hypot(W, HT))
         uv[bad] = np.nan
@@ -87,6 +88,7 @@ def make_obs(cam, sigma=0.5, seed=0, lines_per=3):
 def synthetic_cal(k1=-0.15, camera_id=0, sigma=0.5, seed=0) -> CameraCalibration:
     """A fitted CameraCalibration of the synthetic camera."""
     from linecaller.core import calibration
+
     cam = synthetic_camera(k1)
     pts, lines = make_obs(cam, sigma, seed)
     return calibration.fit_calibration(camera_id, (W, HT), pts, lines)

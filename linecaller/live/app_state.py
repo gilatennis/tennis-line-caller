@@ -4,8 +4,8 @@ from enum import Enum, auto
 
 
 class AppState(Enum):
-  INIT = auto()
-  DISCOVERING = auto()
-  STREAMING = auto()
-  STOPPED = auto()
-  QUIT = auto()
+    INIT = auto()
+    DISCOVERING = auto()
+    STREAMING = auto()
+    STOPPED = auto()
+    QUIT = auto()

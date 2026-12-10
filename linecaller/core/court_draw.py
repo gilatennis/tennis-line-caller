@@ -1,4 +1,5 @@
 """Drawing the calibrated court onto camera frames (shared by the tools and the app)."""
+
 import cv2
 import numpy as np
 
@@ -21,13 +22,15 @@ def draw_court_overlay(img: np.ndarray, cal: CameraCalibration, show_clicks: boo
         idx = np.flatnonzero(ok)
         for g in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1):
             if len(g) >= 2:
-                cv2.polylines(out, [np.round(uv[g]).astype(np.int32).reshape(-1, 1, 2)], False,
-                              LINE_COLOR, 2, cv2.LINE_AA)
+                cv2.polylines(
+                    out, [np.round(uv[g]).astype(np.int32).reshape(-1, 1, 2)], False, LINE_COLOR, 2, cv2.LINE_AA
+                )
     if show_clicks:
         obs = list(cal.points) + list(cal.lines)
         for o, r in zip(obs, cal.residuals):
             p = (int(round(o.u)), int(round(o.v)))
             cv2.circle(out, p, 5, CLICK_COLOR, -1, cv2.LINE_AA)
-            cv2.putText(out, f"{r:.1f}", (p[0] + 7, p[1] - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
-                        CLICK_COLOR, 1, cv2.LINE_AA)
+            cv2.putText(
+                out, f"{r:.1f}", (p[0] + 7, p[1] - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, CLICK_COLOR, 1, cv2.LINE_AA
+            )
     return out

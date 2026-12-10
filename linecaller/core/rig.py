@@ -1,4 +1,5 @@
 """Camera rig: which half of the court each camera watches, from cameras.json positions."""
+
 import json
 from dataclasses import dataclass
 from functools import lru_cache

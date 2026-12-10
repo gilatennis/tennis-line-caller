@@ -73,8 +73,15 @@ class PlanTest(unittest.TestCase):
 
     def test_stages_run_package_modules(self):
         mods = [s.cmd[s.cmd.index("-m") + 1] for s in self.stages]
-        self.assertEqual(mods, ["linecaller.detect.offline_detect", "linecaller.calls.clean_rallies",
-                                "linecaller.calls.call_lines", "linecaller.tools.render_demo"])
+        self.assertEqual(
+            mods,
+            [
+                "linecaller.detect.offline_detect",
+                "linecaller.calls.clean_rallies",
+                "linecaller.calls.call_lines",
+                "linecaller.tools.render_demo",
+            ],
+        )
 
     def test_missing_output_reruns_stage(self):
         self.finish(self.t0 + 10)
@@ -120,14 +127,19 @@ class CheckTest(unittest.TestCase):
 
 class ScriptTest(unittest.TestCase):
     """Runs the module as the user does, from another directory, so a path tied to the cwd fails."""
-    TAKE = "2026-09-15/07-06-25"   # a 60 fps take
+
+    TAKE = "2026-09-15/07-06-25"  # a 60 fps take
 
     def test_dry_run_from_another_directory(self):
         if not (REPO_ROOT / "recordings" / self.TAKE).exists():
             self.skipTest("recording not on this machine")
         with tempfile.TemporaryDirectory() as d:
-            r = subprocess.run([sys.executable, "-m", "linecaller.tools.process_take", self.TAKE, "--dry-run"],
-                               cwd=d, capture_output=True, text=True)
+            r = subprocess.run(
+                [sys.executable, "-m", "linecaller.tools.process_take", self.TAKE, "--dry-run"],
+                cwd=d,
+                capture_output=True,
+                text=True,
+            )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("60 fps", r.stdout)
         self.assertIn("settings are converted from 30 fps", r.stdout)

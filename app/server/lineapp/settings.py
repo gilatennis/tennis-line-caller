@@ -1,4 +1,5 @@
 """Operator settings (selected take, singles/doubles), stored in SQLite; take.json is never written."""
+
 from sqlalchemy.orm import Session
 
 from linecaller.core import match_settings

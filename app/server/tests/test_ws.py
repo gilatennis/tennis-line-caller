@@ -12,6 +12,7 @@ def read_json(ws):
         m = ws.receive()
         if m.get("text") is not None:
             import json
+
             return json.loads(m["text"])
 
 

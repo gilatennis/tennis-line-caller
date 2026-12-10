@@ -4,6 +4,7 @@ detections.csv -> moving.csv, rallies.csv -> calls.csv. Writers take their colum
 order from here; readers fail with a SchemaError naming the file and the missing
 columns instead of a KeyError deep in the pipeline.
 """
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -47,7 +48,9 @@ RALLIES: tuple[Column, ...] = (
 CALLS_BASE: tuple[Column, ...] = (
     Column("event", "", "bounce number within the take"),
     Column("rally", "", "rally the bounce belongs to"),
-    Column("t", "frames since take start, fractional", "bounce time (not renamed: eval/bounces.json and every tool use t)"),
+    Column(
+        "t", "frames since take start, fractional", "bounce time (not renamed: eval/bounces.json and every tool use t)"
+    ),
     Column("half", "", "court half of the bounce: near or far"),
     Column("cams", "", "space-separated cameras that agreed on the bounce"),
     Column("x", "m", "court x of the combined bounce"),

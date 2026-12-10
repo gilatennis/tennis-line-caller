@@ -30,6 +30,7 @@ def loop():
 def on_loop(loop, fn, *args):
     async def call():
         return fn(*args)
+
     return asyncio.run_coroutine_threadsafe(call(), loop).result(5)
 
 
@@ -57,6 +58,7 @@ def make(paths, sf, loop):
         client = on_loop(loop, bc.register)
         managers.append(rm)
         return rm, client
+
     yield build
     for rm in managers:
         rm.stop()
@@ -85,8 +87,13 @@ def test_run_stores_and_publishes_same_calls_as_replay_take(paths, sf, loop, mak
     assert rm.state == "idle" and rm.snapshot()["status"] == "done"
     with sf() as s:
         run = store.get_run(s, run_id)
-        assert (run.status, run.mode, run.take_mode, run.fps, run.source) == ("done", "singles", "singles", 30.0,
-                                                                              "cache")
+        assert (run.status, run.mode, run.take_mode, run.fps, run.source) == (
+            "done",
+            "singles",
+            "singles",
+            30.0,
+            "cache",
+        )
         stored = [(c.event, c.t_s, c.half, c.call, c.signed_distance) for c in store.list_calls(s, run_id)]
 
     take = paths.recordings / TAKE_ID
@@ -151,6 +158,7 @@ def test_missing_detections_raises_before_thread(paths, sf, make):
 def test_worker_exception_sets_error_and_allows_restart(sf, loop, make, monkeypatch):
     def boom(self):
         raise RuntimeError("boom")
+
     monkeypatch.setattr(replay_session.ReplaySession, "steps", boom)
     rm, client = make()
     run_id = rm.start(TAKE_ID, "singles", "cache")
@@ -194,6 +202,7 @@ def test_thread_start_failure_does_not_wedge_later_starts(sf, make, monkeypatch)
             failed.append(self.name)
             raise RuntimeError("can't start new thread")
         return real_start(self)
+
     monkeypatch.setattr(threading.Thread, "start", start_once_fails)
     rm, _ = make()
     with pytest.raises(RuntimeError, match="can't start new thread"):
@@ -214,6 +223,7 @@ def test_thread_start_failure_with_finish_run_failure_still_sets_error(sf, make,
 
     def bad_finish(*a, **kw):
         raise OSError("db gone")
+
     monkeypatch.setattr(threading.Thread, "start", no_start)
     monkeypatch.setattr(store, "finish_run", bad_finish)
     rm, _ = make()

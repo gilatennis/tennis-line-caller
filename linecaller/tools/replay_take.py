@@ -8,6 +8,7 @@
 Writes analysis/replay/calls.csv (call_lines columns plus emit_frame and delay_s) and
 analysis/replay/summary.json. Compare with the offline calls via compare_calls.py.
 """
+
 import argparse
 import json
 import time
@@ -28,8 +29,10 @@ from linecaller.paths import REPO_ROOT as ROOT
 
 def format_line(call, delay_s, fps):
     s = call.t / fps
-    line = (f"{int(s // 60)}:{s % 60:04.1f}  {call.half:4s}  {call.call:3s}  "
-            f"{call.signed_distance:+.2f} m  cams {' '.join(map(str, call.cams))}  (+{delay_s:.2f} s)")
+    line = (
+        f"{int(s // 60)}:{s % 60:04.1f}  {call.half:4s}  {call.call:3s}  "
+        f"{call.signed_distance:+.2f} m  cams {' '.join(map(str, call.cams))}  (+{delay_s:.2f} s)"
+    )
     return line + (f"  [rejected: {call.rejected}]" if call.rejected else "")
 
 
@@ -63,15 +66,25 @@ def run(take_dir, calib_dir, mode=None, fps=None, source="cache", seconds=None, 
 
     def stat(a, q):
         return round(float(np.percentile(a, q)), 3) if len(a) else None
+
     summary = {
-        "source": source, "fps": fps, "mode": mode, "camera_moves": moves,
-        "frames": n_frames, "cameras": cams, "cameras_calibrated": sorted(cals),
-        "n_events": len(out), "n_rejected": int(sum(bool(a.call.rejected) for a in out)),
-        "delay_median_s": stat(delays, 50), "delay_p95_s": stat(delays, 95),
+        "source": source,
+        "fps": fps,
+        "mode": mode,
+        "camera_moves": moves,
+        "frames": n_frames,
+        "cameras": cams,
+        "cameras_calibrated": sorted(cals),
+        "n_events": len(out),
+        "n_rejected": int(sum(bool(a.call.rejected) for a in out)),
+        "delay_median_s": stat(delays, 50),
+        "delay_p95_s": stat(delays, 95),
         "delay_max_s": stat(delays, 100),
-        "delay_median_s_rally_start": stat(first, 50), "delay_median_s_mid_rally": stat(rest, 50),
+        "delay_median_s_rally_start": stat(first, 50),
+        "delay_median_s_mid_rally": stat(rest, 50),
         "delay_p95_s_mid_rally": stat(rest, 95),
-        "wall_s": round(wall, 1), "speed_x_realtime": round(n_frames / fps / wall, 2) if wall else None,
+        "wall_s": round(wall, 1),
+        "speed_x_realtime": round(n_frames / fps / wall, 2) if wall else None,
     }
     (ana / "summary.json").write_text(json.dumps(summary, indent=2))
     return summary
@@ -86,8 +99,15 @@ def main():
     ap.add_argument("--fps", type=float, help="the take's frame rate (default: read from its videos)")
     ap.add_argument("--quiet", action="store_true", help="don't print each call")
     a = ap.parse_args()
-    s = run(ROOT / "recordings" / a.take, ROOT / "calibration" / a.take.split("/")[0],
-            a.mode, a.fps, a.source, a.seconds, a.quiet)
+    s = run(
+        ROOT / "recordings" / a.take,
+        ROOT / "calibration" / a.take.split("/")[0],
+        a.mode,
+        a.fps,
+        a.source,
+        a.seconds,
+        a.quiet,
+    )
     for k, v in s.items():
         print(f"{k}: {v}")
 

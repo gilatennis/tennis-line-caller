@@ -102,8 +102,7 @@ class TestCalibration(unittest.TestCase):
         cam = net_camera(-0.15)
         pts, lines = make_obs(cam, 0.5, 2)
         # some generated line obs are on lines partly behind the camera
-        partly = [l for l in lines
-                  if (cam.project(_samples(l.line))[1] <= 0).any()]
+        partly = [l for l in lines if (cam.project(_samples(l.line))[1] <= 0).any()]
         self.assertGreater(len(partly), 0)
         # no ghosts: every obs un-distorts back onto its own line / key point
         for l in lines:

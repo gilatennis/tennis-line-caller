@@ -5,6 +5,7 @@
 Old files are renamed to <name>.migrated, never deleted. Takes listed in EXCLUDED
 get "excluded": true and a note. Running it again changes nothing.
 """
+
 import argparse
 import json
 from pathlib import Path

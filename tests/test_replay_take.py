@@ -16,12 +16,18 @@ class TestReplayTake(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             take = Path(d)
             (take / "analysis").mkdir()
-            pd.DataFrame([(0, 0, "det", 1.0, 2.0, 0.9, ""), (1, 3, "det", 5.0, 6.0, 0.8, ""),
-                          (1, 3, "confirmed", 5.0, 6.0, 0.8, 7), (0, 5, "tentative", 1, 1, 0.1, 2)],
-                         columns=schema.names(schema.DETECTIONS)).to_csv(take / "analysis/detections.csv", index=False)
+            pd.DataFrame(
+                [
+                    (0, 0, "det", 1.0, 2.0, 0.9, ""),
+                    (1, 3, "det", 5.0, 6.0, 0.8, ""),
+                    (1, 3, "confirmed", 5.0, 6.0, 0.8, 7),
+                    (0, 5, "tentative", 1, 1, 0.1, 2),
+                ],
+                columns=schema.names(schema.DETECTIONS),
+            ).to_csv(take / "analysis/detections.csv", index=False)
             n_frames, cams, frames = replay_take.cache_frames(take)
             got = list(frames)
-        self.assertEqual(n_frames, 6)       # last frame + 1 over all row kinds
+        self.assertEqual(n_frames, 6)  # last frame + 1 over all row kinds
         self.assertEqual(cams, [0, 1])
         self.assertEqual([f for f, _ in got], [0, 1, 2, 3, 4, 5])
         self.assertEqual(got[0][1], {0: [(1.0, 2.0, 0.9)]})
@@ -49,9 +55,11 @@ class TestReplayTake(unittest.TestCase):
             self.assertIn(k, summary)
 
     def test_line_format(self):
-        line = replay_take.format_line(type("C", (), dict(
-            t=1626.0, half="near", call="IN", signed_distance=-0.31, cams=[0, 1, 2],
-            rejected=""))(), delay_s=0.86, fps=30.0)
+        line = replay_take.format_line(
+            type("C", (), dict(t=1626.0, half="near", call="IN", signed_distance=-0.31, cams=[0, 1, 2], rejected=""))(),
+            delay_s=0.86,
+            fps=30.0,
+        )
         self.assertEqual(line, "0:54.2  near  IN   -0.31 m  cams 0 1 2  (+0.86 s)")
 
 

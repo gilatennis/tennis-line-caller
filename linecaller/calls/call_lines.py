@@ -9,6 +9,7 @@ Reads <take>/analysis/moving.csv + rallies.csv, runs per-camera bounce detection
 (cameras with a calibration only), combines them, and writes
 <take>/analysis/calls.csv and court_map.png. Prints the summary, one key per line.
 """
+
 import argparse
 from pathlib import Path
 
@@ -33,13 +34,26 @@ CAMERAS = rig.load_rig().ids
 def _rows(calls):
     rows = []
     for c in calls:
-        r = {"event": c.event, "rally": c.rally, "t": c.t, "half": c.half,
-             "cams": " ".join(map(str, c.cams)), "x": c.x, "z": c.z,
-             "spread": c.spread, "agree_min_spread": c.agree_min_spread,
-             "agree_offset": c.agree_offset, "signed_distance": c.signed_distance,
-             "call": c.call, "flags": " ".join(c.flags), "mode": c.mode,
-             "rejected": c.rejected, "ground_gap": c.ground_gap, "ground_n": c.ground_n,
-             "ground_air": c.ground_air}
+        r = {
+            "event": c.event,
+            "rally": c.rally,
+            "t": c.t,
+            "half": c.half,
+            "cams": " ".join(map(str, c.cams)),
+            "x": c.x,
+            "z": c.z,
+            "spread": c.spread,
+            "agree_min_spread": c.agree_min_spread,
+            "agree_offset": c.agree_offset,
+            "signed_distance": c.signed_distance,
+            "call": c.call,
+            "flags": " ".join(c.flags),
+            "mode": c.mode,
+            "rejected": c.rejected,
+            "ground_gap": c.ground_gap,
+            "ground_n": c.ground_n,
+            "ground_air": c.ground_air,
+        }
         for n in CAMERAS:
             xz = c.per_cam_xz.get(n)
             r[f"x_cam{n}"] = xz[0] if xz else np.nan
@@ -56,8 +70,7 @@ def half_spread_medians(calls):
     """Median spread per camera half, multi-camera events only."""
     out = {}
     for half in ("near", "far"):
-        out[half] = _median([c.spread for c in calls
-                             if c.half == half and len(c.cams) > 1])
+        out[half] = _median([c.spread for c in calls if c.half == half and len(c.cams) > 1])
     return out
 
 
@@ -67,8 +80,7 @@ def _fmt(v):
 
 def draw_map(calls, path, summary):
     fig, ax = plt.subplots(figsize=(6, 11))
-    S, D, L, SV = (court.SINGLES_HALF_WIDTH, court.DOUBLES_HALF_WIDTH,
-                   court.HALF_LENGTH, court.SERVICE_LINE_Z)
+    S, D, L, SV = (court.SINGLES_HALF_WIDTH, court.DOUBLES_HALF_WIDTH, court.HALF_LENGTH, court.SERVICE_LINE_Z)
     for (x0, z0), (x1, z1) in court.LINES.values():
         ax.plot([x0, x1], [z0, z1], color="black", lw=1)
     ax.plot([-D - 0.5, D + 0.5], [0, 0], color="dimgray", lw=3)  # net
@@ -78,9 +90,15 @@ def draw_map(calls, path, summary):
     for c in calls:
         suspect = bool(c.rejected)
         col = "green" if c.call == "IN" else "red"
-        ax.scatter([c.x], [c.z], s=25, zorder=2,
-                   marker="s" if "single_camera" in c.flags else "o",
-                   facecolors="none" if suspect else col, edgecolors=col)
+        ax.scatter(
+            [c.x],
+            [c.z],
+            s=25,
+            zorder=2,
+            marker="s" if "single_camera" in c.flags else "o",
+            facecolors="none" if suspect else col,
+            edgecolors=col,
+        )
     handles = [
         Line2D([], [], marker="o", ls="", color="green", label="IN (multi-camera)"),
         Line2D([], [], marker="o", ls="", color="red", label="OUT (multi-camera)"),
@@ -88,8 +106,7 @@ def draw_map(calls, path, summary):
         Line2D([], [], marker="s", ls="", color="dimgray", label="single camera, no cross-check"),
         Line2D([], [], color="lightgrey", lw=1.5, label="grey spokes = per-camera positions"),
     ]
-    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.07),
-              fontsize=8, frameon=False)
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.07), fontsize=8, frameon=False)
     ax.set_xlim(D + 2, -D - 2)  # X+ on the left, as seen from behind the near baseline
     ax.set_ylim(L + 3, -L - 3)  # Z+ (near) at bottom
     ax.set_aspect("equal")
@@ -97,10 +114,12 @@ def draw_map(calls, path, summary):
     ax.text(0, -L - 2.2, "far baseline (Z-)", ha="center")
     ax.set_xlabel("X (m)")
     ax.set_ylabel("Z (m)")
-    ax.set_title(f"{summary['mode']}  events={summary['n_events']} IN={summary['n_in']} "
-                 f"OUT={summary['n_out']} rejected={summary['n_rejected']}\n"
-                 f"median spread near={_fmt(summary['median_spread_near'])} "
-                 f"far={_fmt(summary['median_spread_far'])}")
+    ax.set_title(
+        f"{summary['mode']}  events={summary['n_events']} IN={summary['n_in']} "
+        f"OUT={summary['n_out']} rejected={summary['n_rejected']}\n"
+        f"median spread near={_fmt(summary['median_spread_near'])} "
+        f"far={_fmt(summary['median_spread_far'])}"
+    )
     fig.savefig(path, dpi=100, bbox_inches="tight")
     plt.close(fig)
 
@@ -145,8 +164,7 @@ def run(take_dir, calib_dir, mode=None, fps=None):
         "n_out": sum(c.call == "OUT" for c in real),
         "n_suspect_hit": sum("suspect_hit" in c.flags for c in calls),
         "n_rejected": n - len(real),
-        "share_single_camera": (sum("single_camera" in c.flags for c in calls) / n
-                                if n else 0.0),
+        "share_single_camera": (sum("single_camera" in c.flags for c in calls) / n if n else 0.0),
         "median_spread_near": medians["near"],
         "median_spread_far": medians["far"],
         "cameras_used": sorted(cals),
@@ -162,12 +180,10 @@ def run(take_dir, calib_dir, mode=None, fps=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("take", help="<date>/<time> under recordings/")
-    ap.add_argument("--mode", choices=court.MODES,
-                    help="override <take>/take.json (default: file, else singles)")
+    ap.add_argument("--mode", choices=court.MODES, help="override <take>/take.json (default: file, else singles)")
     ap.add_argument("--fps", type=float, help="the take's frame rate (default: read from its videos)")
     a = ap.parse_args()
-    s = run(ROOT / "recordings" / a.take,
-            ROOT / "calibration" / a.take.split("/")[0], a.mode, fps=a.fps)
+    s = run(ROOT / "recordings" / a.take, ROOT / "calibration" / a.take.split("/")[0], a.mode, fps=a.fps)
     for k, v in s.items():
         print(f"{k}: {v}")
     for h in s["halves_without_cameras"]:

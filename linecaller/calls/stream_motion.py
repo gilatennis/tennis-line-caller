@@ -10,6 +10,7 @@ streaming version that waits for the window's future part reproduces them exactl
 
 Frames must be pushed in order, one call per frame, empty frames included.
 """
+
 from collections import deque
 
 import numpy as np
@@ -28,12 +29,12 @@ class MotionFilter:
         self.lo, self.hi = scale_rate(FAST_MIN, fps), scale_rate(FAST_MAX, fps)
         self.static_delay = self.win
         self.seen_delay = self.win + self.look
-        self._raw = {}                       # frame -> {cam: [(x, y, conf)]}
-        self._mov = {}                       # frame -> {cam: [(x, y)]}
-        self._fast = {}                      # frame -> set(cam index)
-        self._last = None                    # last pushed frame
-        self._next_static = None             # next frame to classify
-        self._next_fast = None               # next frame whose points get the fast test
+        self._raw = {}  # frame -> {cam: [(x, y, conf)]}
+        self._mov = {}  # frame -> {cam: [(x, y)]}
+        self._fast = {}  # frame -> set(cam index)
+        self._last = None  # last pushed frame
+        self._next_static = None  # next frame to classify
+        self._next_fast = None  # next frame whose points get the fast test
         self._pending_seen = deque()
 
     def push(self, frame, dets):

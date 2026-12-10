@@ -7,8 +7,17 @@ from linecaller.core import eval_labels as el
 
 
 def mk(frame=100.0, half="near", take="t1", session="s1", label="IN", **kw):
-    d = dict(session=session, take=take, half=half, frame=frame, label=label,
-             close=False, note="", labelled_at="2026-01-01T00:00:00", event_hint=None)
+    d = dict(
+        session=session,
+        take=take,
+        half=half,
+        frame=frame,
+        label=label,
+        close=False,
+        note="",
+        labelled_at="2026-01-01T00:00:00",
+        event_hint=None,
+    )
     d.update(kw)
     return d
 
@@ -23,8 +32,7 @@ class LabelStoreTest(unittest.TestCase):
                 raw = json.load(f)
             self.assertEqual(raw["version"], 1)
             got = el.load_labels(p)
-            self.assertEqual([(x["take"], x["frame"]) for x in got],
-                             [("a", 10.0), ("b", 5.0), ("b", 50.0)])
+            self.assertEqual([(x["take"], x["frame"]) for x in got], [("a", 10.0), ("b", 5.0), ("b", 50.0)])
 
     def test_missing_file(self):
         self.assertEqual(el.load_labels("/nonexistent/zzz.json"), [])

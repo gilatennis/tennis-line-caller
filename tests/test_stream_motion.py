@@ -58,9 +58,10 @@ class TestMotionFilter(unittest.TestCase):
     def test_moving_matches_static_mask(self):
         moving, _, _ = run_stream(self.df, self.cams)
         got = sorted((int(c), int(f), round(x, 6), round(y, 6)) for f, c, x, y, _ in moving)
-        want = sorted((int(c), int(f), round(x, 6), round(y, 6))
-                      for c, f, x, y in self.batch_moving()[["camera_id", "frame", "cx", "cy"]]
-                      .itertuples(index=False))
+        want = sorted(
+            (int(c), int(f), round(x, 6), round(y, 6))
+            for c, f, x, y in self.batch_moving()[["camera_id", "frame", "cx", "cy"]].itertuples(index=False)
+        )
         self.assertEqual(got, want)
         self.assertLess(len(got), len(self.df))  # the parked ball was removed
 

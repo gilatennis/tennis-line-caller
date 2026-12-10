@@ -6,6 +6,7 @@ publishes it, and on every exit path closes the run row, sets the final state an
 run_state. State is guarded by self._lock; self._start_lock serialises start() calls without
 holding the state lock while the session loads.
 """
+
 import logging
 import math
 import threading
@@ -36,11 +37,22 @@ def _finite(v: float | None) -> float | None:
 
 def call_message(row) -> dict:
     """The `call` WebSocket message for a stored db.Call row."""
-    return {"type": "call", "run_id": row.run_id, "event": row.event, "rally": row.rally, "t_s": row.t_s,
-            "half": row.half, "call": row.call, "signed_distance": _finite(row.signed_distance),
-            "x": _finite(row.x), "z": _finite(row.z),
-            "cams": [int(c) for c in row.cams.split()], "flags": row.flags.split(), "rejected": row.rejected,
-            "delay_s": row.delay_s}
+    return {
+        "type": "call",
+        "run_id": row.run_id,
+        "event": row.event,
+        "rally": row.rally,
+        "t_s": row.t_s,
+        "half": row.half,
+        "call": row.call,
+        "signed_distance": _finite(row.signed_distance),
+        "x": _finite(row.x),
+        "z": _finite(row.z),
+        "cams": [int(c) for c in row.cams.split()],
+        "flags": row.flags.split(),
+        "rejected": row.rejected,
+        "delay_s": row.delay_s,
+    }
 
 
 def run_active(rm: "RunManager") -> bool:
@@ -49,8 +61,15 @@ def run_active(rm: "RunManager") -> bool:
 
 
 class RunManager:
-    def __init__(self, paths: Paths, session_factory, broadcaster: Broadcaster, speed: float | None = 1.0, *,
-                 gate: tuple[int, threading.Event] | None = None):
+    def __init__(
+        self,
+        paths: Paths,
+        session_factory,
+        broadcaster: Broadcaster,
+        speed: float | None = 1.0,
+        *,
+        gate: tuple[int, threading.Event] | None = None,
+    ):
         self._paths, self._sf, self._bc = paths, session_factory, broadcaster
         self._speed, self._gate = speed, gate
         self._lock = threading.Lock()
@@ -88,8 +107,14 @@ class RunManager:
             return self._snapshot_locked()
 
     def _snapshot_locked(self) -> dict:
-        return {"state": self._state, "run_id": self._run_id, **self._info, "frame": self._frame,
-                "status": self._status, "error": self._error}
+        return {
+            "state": self._state,
+            "run_id": self._run_id,
+            **self._info,
+            "frame": self._frame,
+            "status": self._status,
+            "error": self._error,
+        }
 
     def _publish_state_locked(self) -> None:
         self._bc.publish_threadsafe({"type": "run_state", **self._snapshot_locked()})
@@ -109,16 +134,21 @@ class RunManager:
             preview = PreviewReader(take_dir, sess.fps)
             try:
                 with self._sf() as s:
-                    run_id = store.create_run(s, take, sess.mode, take_mode, sess.fps, source,
-                                              engine_version()).id
+                    run_id = store.create_run(s, take, sess.mode, take_mode, sess.fps, source, engine_version()).id
                 stop = threading.Event()
-                thread = threading.Thread(target=self._work, args=(sess, preview, run_id, stop, source),
-                                          name=f"run-{run_id}", daemon=True)
+                thread = threading.Thread(
+                    target=self._work, args=(sess, preview, run_id, stop, source), name=f"run-{run_id}", daemon=True
+                )
                 with self._lock:
                     self._state, self._run_id, self._error, self._frame = "running", run_id, None, 0
                     self._status = "running"
-                    self._info = {"take": take, "mode": sess.mode, "source": source, "n_frames": sess.n_frames,
-                                  "fps": sess.fps}
+                    self._info = {
+                        "take": take,
+                        "mode": sess.mode,
+                        "source": source,
+                        "n_frames": sess.n_frames,
+                        "fps": sess.fps,
+                    }
                     self._stop, self._thread = stop, thread
                     self._publish_state_locked()
                 try:
@@ -162,8 +192,9 @@ class RunManager:
         if thread is not None:
             thread.join(timeout)
 
-    def _work(self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event,
-              source: str) -> None:
+    def _work(
+        self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event, source: str
+    ) -> None:
         status, err = "error", "worker exited unexpectedly"
         try:
             status = self._steps(sess, preview, run_id, stop, paced=source == "cache")
@@ -185,8 +216,9 @@ class RunManager:
                 self._status, self._error = status, err
                 self._publish_state_locked()
 
-    def _steps(self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event,
-               paced: bool) -> str:
+    def _steps(
+        self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event, paced: bool
+    ) -> str:
         """Paced to `speed` for cached detections only: source=detect runs as fast as the GPU allows."""
         fps, n_frames = sess.fps, sess.n_frames
         speed = self._speed if paced else None

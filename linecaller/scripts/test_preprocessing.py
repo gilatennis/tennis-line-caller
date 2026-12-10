@@ -40,45 +40,59 @@ CELL_H = 360
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Test preprocessing variants on recorded tennis sessions"
-    )
+    parser = argparse.ArgumentParser(description="Test preprocessing variants on recorded tennis sessions")
     parser.add_argument(
-        "--session-date", required=True,
+        "--session-date",
+        required=True,
         help="Session date (e.g. 2026-05-19)",
     )
     parser.add_argument(
-        "--session-time", required=True,
+        "--session-time",
+        required=True,
         help="Session time (e.g. 14-57-54)",
     )
     parser.add_argument(
-        "--camera", type=int, default=0,
+        "--camera",
+        type=int,
+        default=0,
         help="Camera ID (default: 0 = BASELINE_NEAR)",
     )
     parser.add_argument(
-        "--frame", type=int, default=100,
+        "--frame",
+        type=int,
+        default=100,
         help="Starting frame index (default: 100)",
     )
     parser.add_argument(
-        "--model", type=str, default=DEFAULT_MODEL,
+        "--model",
+        type=str,
+        default=DEFAULT_MODEL,
         help="Path to YOLO model weights",
     )
     parser.add_argument(
-        "--variant", type=str, nargs="+", default=None,
+        "--variant",
+        type=str,
+        nargs="+",
+        default=None,
         choices=["none", "clahe", "unsharp", "clahe+unsharp"],
         help="Variants to display (space-separated). Default: all 4 in 2x2 grid. "
-             "1 variant = full-res, 2 = side-by-side, 3-4 = grid.",
+        "1 variant = full-res, 2 = side-by-side, 3-4 = grid.",
     )
     parser.add_argument(
-        "--conf", type=float, default=None,
+        "--conf",
+        type=float,
+        default=None,
         help="Lock confidence threshold (disables 1/2/3 keys). Use with --variant.",
     )
     parser.add_argument(
-        "--headless", action="store_true",
+        "--headless",
+        action="store_true",
         help="Run without GUI — print stats only",
     )
     parser.add_argument(
-        "--num-frames", type=int, default=1,
+        "--num-frames",
+        type=int,
+        default=1,
         help="Number of frames to process in headless mode (default: 1)",
     )
     return parser.parse_args()
@@ -170,21 +184,25 @@ def draw_detections(frame: np.ndarray, dets: list, color=(0, 255, 0)) -> np.ndar
         x1, y1, x2, y2 = map(int, box)
         cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
         label = f"{conf_val:.2f}"
-        cv2.putText(annotated, label, (x1, y1 - 5),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+        cv2.putText(annotated, label, (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
     return annotated
 
 
-def draw_text_block(img: np.ndarray, lines: list[str], xy: tuple[int, int],
-                    font_scale: float = 0.45, thickness: int = 1,
-                    fg=(255, 255, 255), bg=(0, 0, 0)) -> None:
+def draw_text_block(
+    img: np.ndarray,
+    lines: list[str],
+    xy: tuple[int, int],
+    font_scale: float = 0.45,
+    thickness: int = 1,
+    fg=(255, 255, 255),
+    bg=(0, 0, 0),
+) -> None:
     x, y = xy
     for i, line in enumerate(lines):
         y_pos = y + i * 18
         (tw, th), _ = cv2.getTextSize(line, cv2.FONT_HERSHEY_SIMPLEX, font_scale, thickness)
         cv2.rectangle(img, (x, y_pos - th - 2), (x + tw + 4, y_pos + 2), bg, -1)
-        cv2.putText(img, line, (x + 2, y_pos),
-                    cv2.FONT_HERSHEY_SIMPLEX, font_scale, fg, thickness)
+        cv2.putText(img, line, (x + 2, y_pos), cv2.FONT_HERSHEY_SIMPLEX, font_scale, fg, thickness)
 
 
 def build_dynamic_grid(
@@ -220,11 +238,11 @@ def build_dynamic_grid(
         cell = np.zeros((ch, cw, 3), dtype=np.uint8)
         ox = (cw - fit_w) // 2
         oy = (ch - fit_h) // 2
-        cell[oy:oy + fit_h, ox:ox + fit_w] = resized
+        cell[oy : oy + fit_h, ox : ox + fit_w] = resized
         n_dets = len(dets_by_name.get((name, conf), []))
         lines = [f"{name}", f"conf={conf:.2f}  dets={n_dets}"]
         draw_text_block(cell, lines, (5, 5))
-        canvas[r * ch:(r + 1) * ch, c * cw:(c + 1) * cw] = cell
+        canvas[r * ch : (r + 1) * ch, c * cw : (c + 1) * cw] = cell
     return canvas
 
 
@@ -240,9 +258,7 @@ def print_stats_table(frame_idx: int, all_results: dict) -> None:
             print(f"{variant:<15} {conf:<6.2f} {len(dets):<5} {max_conf:<8.4f} {confs_str}")
 
 
-def process_frame(
-    model: YOLO, frame: np.ndarray, device: str
-) -> tuple[list[np.ndarray], dict]:
+def process_frame(model: YOLO, frame: np.ndarray, device: str) -> tuple[list[np.ndarray], dict]:
     variants = []
     all_results: dict = {}
     for name in VARIANT_NAMES:
@@ -254,8 +270,12 @@ def process_frame(
 
 
 def run_headless(
-    video_path: str, model: YOLO, start_frame: int, num_frames: int,
-    total_frames: int, device: str,
+    video_path: str,
+    model: YOLO,
+    start_frame: int,
+    num_frames: int,
+    total_frames: int,
+    device: str,
 ) -> None:
     summaries: dict = {}
     for name in VARIANT_NAMES:
@@ -292,16 +312,18 @@ def run_headless(
 
 
 def run_interactive(
-    video_path: str, model: YOLO, start_frame: int,
-    total_frames: int, device: str,
+    video_path: str,
+    model: YOLO,
+    start_frame: int,
+    total_frames: int,
+    device: str,
     display_variants: Optional[list[str]] = None,
     conf_override: Optional[float] = None,
 ) -> None:
     current_frame = start_frame
     conf_locked = conf_override is not None
     conf = conf_override if conf_locked else CONF_THRESHOLDS[1]
-    conf_idx = (CONF_THRESHOLDS.index(conf_override)
-                if conf_override is not None else 1)
+    conf_idx = CONF_THRESHOLDS.index(conf_override) if conf_override is not None else 1
 
     dvs = display_variants or VARIANT_NAMES
     n_variants = len(dvs)
@@ -335,13 +357,11 @@ def run_interactive(
         if n_variants == 1:
             name = dvs[0]
             var_idx = VARIANT_NAMES.index(name)
-            display_frame = draw_detections(variants[var_idx],
-                                            all_results[(name, conf)])
+            display_frame = draw_detections(variants[var_idx], all_results[(name, conf)])
             display_frame = cv2.resize(display_frame, (1280, 720))
             title = f"Frame {current_frame}/{total_frames}  {name}  conf={conf:.2f}"
         else:
-            display_frame = build_dynamic_grid(dvs, variants, all_results, conf,
-                                               CELL_W, CELL_H)
+            display_frame = build_dynamic_grid(dvs, variants, all_results, conf, CELL_W, CELL_H)
             title = f"Frame {current_frame}/{total_frames}  conf={conf:.2f} (1/2/3 to change)"
 
         cv2.setWindowTitle(window_name, title)
@@ -397,11 +417,17 @@ def main():
     start_frame = max(0, min(args.frame, total_frames - 1))
 
     if args.headless:
-        run_headless(str(video_path), model, start_frame, args.num_frames,
-                     total_frames, device)
+        run_headless(str(video_path), model, start_frame, args.num_frames, total_frames, device)
     else:
-        run_interactive(str(video_path), model, start_frame, total_frames, device,
-                        display_variants=args.variant, conf_override=args.conf)
+        run_interactive(
+            str(video_path),
+            model,
+            start_frame,
+            total_frames,
+            device,
+            display_variants=args.variant,
+            conf_override=args.conf,
+        )
 
     print("Done.")
 

@@ -35,8 +35,17 @@ def _iso(d: datetime | None) -> str | None:
 
 
 def _row(r) -> dict:
-    return {"id": r.id, "take": r.take, "started_at": _iso(r.started_at), "ended_at": _iso(r.ended_at),
-            "mode": r.mode, "take_mode": r.take_mode, "source": r.source, "status": r.status, "n_events": r.n_events}
+    return {
+        "id": r.id,
+        "take": r.take,
+        "started_at": _iso(r.started_at),
+        "ended_at": _iso(r.ended_at),
+        "mode": r.mode,
+        "take_mode": r.take_mode,
+        "source": r.source,
+        "status": r.status,
+        "n_events": r.n_events,
+    }
 
 
 def _calls(s: Session, run_id: int) -> list[dict]:
@@ -45,15 +54,27 @@ def _calls(s: Session, run_id: int) -> list[dict]:
 
 def _idle_state(run) -> dict:
     """A snapshot-shaped state for a stored run (nothing is live: after a restart, or once finished)."""
-    return {"state": "idle", "run_id": run.id if run else None, "take": run.take if run else None,
-            "mode": run.mode if run else None, "source": run.source if run else None, "frame": 0, "n_frames": 0,
-            "fps": run.fps if run else None, "error": run.error if run else None,
-            "status": run.status if run else None}
+    return {
+        "state": "idle",
+        "run_id": run.id if run else None,
+        "take": run.take if run else None,
+        "mode": run.mode if run else None,
+        "source": run.source if run else None,
+        "frame": 0,
+        "n_frames": 0,
+        "fps": run.fps if run else None,
+        "error": run.error if run else None,
+        "status": run.status if run else None,
+    }
 
 
 @router.post("/runs", status_code=201)
-def start_run(body: StartRun, rm: RunManager = Depends(get_run_manager), s: Session = Depends(get_session),
-              paths: Paths = Depends(get_paths)):
+def start_run(
+    body: StartRun,
+    rm: RunManager = Depends(get_run_manager),
+    s: Session = Depends(get_session),
+    paths: Paths = Depends(get_paths),
+):
     take = store.get_setting(s, "take")
     if not take:
         raise HTTPException(422, "no take selected")

@@ -35,6 +35,7 @@ def test_slow_client_does_not_lose_calls():
         b.publish({"type": "call", "event": 50})
         assert len(stalled.messages) == 50
         assert (await reader.next())["event"] == 50
+
     asyncio.run(scenario())
 
 
@@ -47,6 +48,7 @@ def test_next_waits_for_a_message():
         assert not task.done()
         b.publish_preview(3, b"x")
         assert await asyncio.wait_for(task, 1.0) == b"\x03x"
+
     asyncio.run(scenario())
 
 

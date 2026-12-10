@@ -23,8 +23,13 @@ def get_settings(s: Session = Depends(get_session), paths: Paths = Depends(get_p
 
 
 @router.put("/settings")
-def put_settings(body: SettingsUpdate, request: Request, s: Session = Depends(get_session),
-                 paths: Paths = Depends(get_paths), rm: RunManager = Depends(get_run_manager)):
+def put_settings(
+    body: SettingsUpdate,
+    request: Request,
+    s: Session = Depends(get_session),
+    paths: Paths = Depends(get_paths),
+    rm: RunManager = Depends(get_run_manager),
+):
     if run_active(rm):
         raise HTTPException(409, "settings are locked during a run")
     if body.mode is not None and body.mode not in court.MODES:

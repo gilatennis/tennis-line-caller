@@ -8,6 +8,7 @@
 The session is the <date> part; calibration lives in calibration/<date>/
 (clicks_cam<N>.json, cam<N>.json, overlay_cam<N>.png).
 """
+
 import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,10 +19,10 @@ import cv2
 
 from linecaller.core import calib_session, rig
 from linecaller.core.calib_session import (  # noqa: F401
-  CalibSession,
-  load_clicks,
-  read_frame,
-  save_clicks,
+    CalibSession,
+    load_clicks,
+    read_frame,
+    save_clicks,
 )
 from linecaller.core.calibration import load_calibration
 from linecaller.core.court_draw import draw_court_overlay
@@ -31,8 +32,8 @@ CAMERAS = rig.load_rig().ids
 
 
 def fit_camera(take, calib, cam):
-  """Fit from saved clicks; writes cam<N>.json + overlay_cam<N>.png. Raises ValueError."""
-  return calib_session.fit_camera(take, calib, cam)
+    """Fit from saved clicks; writes cam<N>.json + overlay_cam<N>.png. Raises ValueError."""
+    return calib_session.fit_camera(take, calib, cam)
 
 
 PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Court calibration</title>
@@ -125,107 +126,109 @@ $('fit').onclick=async()=>{$('msg').className='';$('msg').textContent='fitting..
 
 
 def make_handler(take, calib):
-  sess = CalibSession(take, calib, CAMERAS, fit_fn=lambda t, c, cam: fit_camera(t, c, cam))
+    sess = CalibSession(take, calib, CAMERAS, fit_fn=lambda t, c, cam: fit_camera(t, c, cam))
 
-  class H(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-      pass
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
 
-    def send(self, body, ctype, code=200):
-      self.send_response(code)
-      self.send_header("Content-Type", ctype)
-      self.send_header("Content-Length", str(len(body)))
-      self.end_headers()
-      self.wfile.write(body)
+        def send(self, body, ctype, code=200):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
-    def js(self, obj, code=200):
-      self.send(json.dumps(obj).encode(), "application/json", code)
+        def js(self, obj, code=200):
+            self.send(json.dumps(obj).encode(), "application/json", code)
 
-    def do_GET(self):
-      u = urlparse(self.path)
-      q = {k: v[0] for k, v in parse_qs(u.query).items()}
-      try:
-        if u.path == "/":
-          self.send(PAGE.encode(), "text/html; charset=utf-8")
-        elif u.path == "/favicon.ico":
-          self.send(b"", "text/plain", 204)
-        elif u.path == "/state":
-          self.js(sess.view(int(q.get("cam", 0))))
-        elif u.path == "/frame":
-          img, _ = read_frame(take, int(q["cam"]), int(q.get("n", 0)))
-          ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])
-          self.send(buf.tobytes(), "image/jpeg")
-        elif u.path == "/overlay":
-          p = calib / f"overlay_cam{int(q['cam'])}.png"
-          if p.exists():
-            self.send(p.read_bytes(), "image/png")
-          else:
-            self.send(b"", "text/plain", 404)
-        else:
-          self.send(b"", "text/plain", 404)
-      except Exception as e:
-        self.js({"error": f"{type(e).__name__}: {e}"}, 400)
+        def do_GET(self):
+            u = urlparse(self.path)
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            try:
+                if u.path == "/":
+                    self.send(PAGE.encode(), "text/html; charset=utf-8")
+                elif u.path == "/favicon.ico":
+                    self.send(b"", "text/plain", 204)
+                elif u.path == "/state":
+                    self.js(sess.view(int(q.get("cam", 0))))
+                elif u.path == "/frame":
+                    img, _ = read_frame(take, int(q["cam"]), int(q.get("n", 0)))
+                    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+                    self.send(buf.tobytes(), "image/jpeg")
+                elif u.path == "/overlay":
+                    p = calib / f"overlay_cam{int(q['cam'])}.png"
+                    if p.exists():
+                        self.send(p.read_bytes(), "image/png")
+                    else:
+                        self.send(b"", "text/plain", 404)
+                else:
+                    self.send(b"", "text/plain", 404)
+            except Exception as e:
+                self.js({"error": f"{type(e).__name__}: {e}"}, 400)
 
-    def do_POST(self):
-      try:
-        b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        cam = int(b["cam"])
-        sess.check_cam(cam)
-        if self.path == "/click":
-          return self.js(sess.click(cam, b["kind"], b["name"], b["u"], b["v"], b["frame"]))
-        elif self.path == "/delete":
-          return self.js(sess.delete(cam, b["kind"], b["name"], b.get("index")))
-        elif self.path == "/setframe":
-          return self.js(sess.set_frame(cam, b["frame"]))
-        elif self.path == "/fit":
-          return self.js(sess.fit(cam))
-        else:
-          self.send(b"", "text/plain", 404)
-      except Exception as e:  # never drop the connection; the page shows the message
-        self.js({"error": str(e) if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"})
+        def do_POST(self):
+            try:
+                b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                cam = int(b["cam"])
+                sess.check_cam(cam)
+                if self.path == "/click":
+                    return self.js(sess.click(cam, b["kind"], b["name"], b["u"], b["v"], b["frame"]))
+                elif self.path == "/delete":
+                    return self.js(sess.delete(cam, b["kind"], b["name"], b.get("index")))
+                elif self.path == "/setframe":
+                    return self.js(sess.set_frame(cam, b["frame"]))
+                elif self.path == "/fit":
+                    return self.js(sess.fit(cam))
+                else:
+                    self.send(b"", "text/plain", 404)
+            except Exception as e:  # never drop the connection; the page shows the message
+                self.js({"error": str(e) if isinstance(e, ValueError) else f"{type(e).__name__}: {e}"})
 
-  return H
+    return H
 
 
 def main():
-  ap = argparse.ArgumentParser()
-  ap.add_argument("take", help="<date>/<time>")
-  ap.add_argument("--port", type=int, default=8091)
-  ap.add_argument("--fit-only", action="store_true")
-  ap.add_argument("--check", action="store_true")
-  ap.add_argument("--calib-dir", type=Path, default=None, help=argparse.SUPPRESS)
-  a = ap.parse_args()
-  take = ROOT / "recordings" / a.take
-  calib = a.calib_dir or ROOT / "calibration" / a.take.split("/")[0]
-  calib.mkdir(parents=True, exist_ok=True)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("take", help="<date>/<time>")
+    ap.add_argument("--port", type=int, default=8091)
+    ap.add_argument("--fit-only", action="store_true")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--calib-dir", type=Path, default=None, help=argparse.SUPPRESS)
+    a = ap.parse_args()
+    take = ROOT / "recordings" / a.take
+    calib = a.calib_dir or ROOT / "calibration" / a.take.split("/")[0]
+    calib.mkdir(parents=True, exist_ok=True)
 
-  if a.fit_only:
-    for cam in CAMERAS:
-      if not (calib / f"clicks_cam{cam}.json").exists():
-        print(f"cam{cam}: no clicks")
-        continue
-      try:
-        cal = fit_camera(take, calib, cam)
-        print(f"cam{cam}: rms {cal.rms_px:.2f} px  flags {cal.flags}  "
-              f"({len(cal.points)} points, {len(cal.lines)} line clicks)")
-      except ValueError as e:
-        print(f"cam{cam}: FAILED {e}")
-  elif a.check:
-    (take / "analysis").mkdir(exist_ok=True)
-    for cam in CAMERAS:
-      cj = calib / f"cam{cam}.json"
-      if not cj.exists():
-        print(f"cam{cam}: no calibration")
-        continue
-      frame, _, _ = load_clicks(calib / f"clicks_cam{cam}.json")
-      img, _ = read_frame(take, cam, frame)
-      out = take / "analysis" / f"overlay_cam{cam}.png"
-      cv2.imwrite(str(out), draw_court_overlay(img, load_calibration(cj)))
-      print(f"cam{cam}: wrote {out}")
-  else:
-    print(f"calibration dir {calib}\nopen http://localhost:{a.port}/", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(take, calib)).serve_forever()
+    if a.fit_only:
+        for cam in CAMERAS:
+            if not (calib / f"clicks_cam{cam}.json").exists():
+                print(f"cam{cam}: no clicks")
+                continue
+            try:
+                cal = fit_camera(take, calib, cam)
+                print(
+                    f"cam{cam}: rms {cal.rms_px:.2f} px  flags {cal.flags}  "
+                    f"({len(cal.points)} points, {len(cal.lines)} line clicks)"
+                )
+            except ValueError as e:
+                print(f"cam{cam}: FAILED {e}")
+    elif a.check:
+        (take / "analysis").mkdir(exist_ok=True)
+        for cam in CAMERAS:
+            cj = calib / f"cam{cam}.json"
+            if not cj.exists():
+                print(f"cam{cam}: no calibration")
+                continue
+            frame, _, _ = load_clicks(calib / f"clicks_cam{cam}.json")
+            img, _ = read_frame(take, cam, frame)
+            out = take / "analysis" / f"overlay_cam{cam}.png"
+            cv2.imwrite(str(out), draw_court_overlay(img, load_calibration(cj)))
+            print(f"cam{cam}: wrote {out}")
+    else:
+        print(f"calibration dir {calib}\nopen http://localhost:{a.port}/", flush=True)
+        ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(take, calib)).serve_forever()
 
 
 if __name__ == "__main__":
-  main()
+    main()

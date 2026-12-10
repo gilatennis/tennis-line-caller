@@ -43,4 +43,5 @@ venv = "tennis-analysis-env"
 pythonVersion = "3.11"
 
 [tool.ruff]
-indent-width = 2
+indent-width = 4
+line-length = 120

@@ -14,14 +14,35 @@ def calls(rows):
     out = []
     for i, r in enumerate(rows):
         flags = r[3] if len(r) > 3 else ""
-        out.append(dict(event=i + 1, rally=1, t=r[0], half=r[1], call=r[2], flags=flags,
-                        cams="0", x=0.0, z=0.0, signed_distance=0.0))
+        out.append(
+            dict(
+                event=i + 1,
+                rally=1,
+                t=r[0],
+                half=r[1],
+                call=r[2],
+                flags=flags,
+                cams="0",
+                x=0.0,
+                z=0.0,
+                signed_distance=0.0,
+            )
+        )
     return pd.DataFrame(out)
 
 
 def lab(frame, label, half="near", close=False):
-    return dict(session="s", take="t", half=half, frame=frame, label=label, close=close,
-                note="", labelled_at="x", event_hint=None)
+    return dict(
+        session="s",
+        take="t",
+        half=half,
+        frame=frame,
+        label=label,
+        close=close,
+        note="",
+        labelled_at="x",
+        event_hint=None,
+    )
 
 
 class MatchTest(unittest.TestCase):
@@ -76,8 +97,7 @@ class ScoreTest(unittest.TestCase):
 
     def test_close_clear(self):
         df = calls([(10.0, "near", "IN"), (50.0, "near", "IN"), (90.0, "near", "OUT")])
-        s = re_.score(df, [lab(10.0, "IN", close=True), lab(50.0, "OUT", close=True),
-                           lab(90.0, "OUT")])
+        s = re_.score(df, [lab(10.0, "IN", close=True), lab(50.0, "OUT", close=True), lab(90.0, "OUT")])
         self.assertEqual(s["acc_close"], (1, 2))
         self.assertEqual(s["acc_clear"], (1, 1))
 
@@ -89,8 +109,7 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(s["n_labelled"], 2)
 
     def test_by_flag(self):
-        df = calls([(10.0, "near", "IN", "suspect_hit single_camera"),
-                    (50.0, "near", "OUT", "")])
+        df = calls([(10.0, "near", "IN", "suspect_hit single_camera"), (50.0, "near", "OUT", "")])
         s = re_.score(df, [lab(10.0, "OUT"), lab(50.0, "OUT")])
         self.assertEqual(s["by_flag"]["suspect_hit"]["acc"], (0, 1))
         self.assertEqual(s["by_flag"]["not_suspect"]["acc"], (1, 1))
@@ -105,8 +124,8 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(s["precision"], (1, 1))
         self.assertEqual(s["acc_all"], (1, 1))
         self.assertEqual(s["n_rejected"], 2)
-        self.assertEqual(s["rejected_real"], (1, 2))   # 1 of 2 scored rejected events was real
-        self.assertEqual(s["kept_real"], (1, 2))       # 1 of 2 real bounces survived
+        self.assertEqual(s["rejected_real"], (1, 2))  # 1 of 2 scored rejected events was real
+        self.assertEqual(s["kept_real"], (1, 2))  # 1 of 2 real bounces survived
         self.assertEqual(s["confusion"]["REJECTED"], {"NOT_BOUNCE": 1, "IN": 1})
         self.assertNotIn("OUT", s["confusion"])
         self.assertEqual(s["by_flag"]["not_suspect"]["precision"], (1, 1))
@@ -144,21 +163,27 @@ class ProvenanceTest(unittest.TestCase):
         return l
 
     def test_counts(self):
-        s = self.prov([
-            self.mk(0, "OUT", blind=True, first_label="IN", revealed_label="IN"),  # revised
-            self.mk(1, "IN", blind=True, first_label="IN"),          # fine
-            self.mk(2, "IN", blind=True, first_label="UNSURE"),      # unsure never revealed
-            self.mk(3, "IN", blind=False, first_label="IN"),         # visible
-            self.mk(4, "IN"),                                        # legacy, unknown
-            self.mk(5, "OUT"),                                       # legacy, unknown
-            self.mk(6, "OUT", blind=True, first_label="UNSURE", revealed_label="IN"),  # U,I,O revised
-            self.mk(7, "OUT", blind=True, first_label="UNSURE"),     # still hidden, not revised
-        ])
+        s = self.prov(
+            [
+                self.mk(0, "OUT", blind=True, first_label="IN", revealed_label="IN"),  # revised
+                self.mk(1, "IN", blind=True, first_label="IN"),  # fine
+                self.mk(2, "IN", blind=True, first_label="UNSURE"),  # unsure never revealed
+                self.mk(3, "IN", blind=False, first_label="IN"),  # visible
+                self.mk(4, "IN"),  # legacy, unknown
+                self.mk(5, "OUT"),  # legacy, unknown
+                self.mk(6, "OUT", blind=True, first_label="UNSURE", revealed_label="IN"),  # U,I,O revised
+                self.mk(7, "OUT", blind=True, first_label="UNSURE"),  # still hidden, not revised
+            ]
+        )
         self.assertEqual((s["n_revised"], s["n_visible"], s["n_unknown"]), (2, 1, 2))
 
     def test_report_lines_per_take_and_total(self):
-        s = self.prov([self.mk(0, "OUT", blind=True, first_label="IN", revealed_label="IN"),
-                       self.mk(1, "IN", blind=False, first_label="IN")])
+        s = self.prov(
+            [
+                self.mk(0, "OUT", blind=True, first_label="IN", revealed_label="IN"),
+                self.mk(1, "IN", blind=False, first_label="IN"),
+            ]
+        )
         txt = re_.report("s", {"a": s, "b": s})
         self.assertEqual(txt.count("labels revised after reveal: 1"), 2)  # one per take
         self.assertIn("labels revised after reveal: 2", txt)
@@ -189,8 +214,11 @@ class ModeTest(unittest.TestCase):
 
     def test_mismatch_counted_and_warned(self):
         df = calls([(10.0, "near", "IN"), (50.0, "near", "OUT")]).assign(mode="doubles")
-        labs = [dict(lab(10.0, "IN"), mode="singles"), dict(lab(50.0, "OUT"), mode="doubles"),
-                dict(lab(90.0, "OUT"), mode="singles")]  # unmatched label still counted
+        labs = [
+            dict(lab(10.0, "IN"), mode="singles"),
+            dict(lab(50.0, "OUT"), mode="doubles"),
+            dict(lab(90.0, "OUT"), mode="singles"),
+        ]  # unmatched label still counted
         s = re_.score(df, labs)
         self.assertEqual((s["mode"], s["n_mode_mismatch"]), ("doubles", 2))
         txt = re_.report("s", {"a": s})
@@ -200,8 +228,7 @@ class ModeTest(unittest.TestCase):
 
     def test_total_lists_modes(self):
         a = re_.score(calls([(10.0, "near", "IN")]), [])
-        b = re_.score(calls([(10.0, "near", "IN")]).assign(mode="doubles"),
-                      [dict(lab(10.0, "IN"), mode="singles")])
+        b = re_.score(calls([(10.0, "near", "IN")]).assign(mode="doubles"), [dict(lab(10.0, "IN"), mode="singles")])
         tot = re_._merge([a, b])
         self.assertEqual((tot["mode"], tot["n_mode_mismatch"]), ("doubles, singles", 1))
 
@@ -218,6 +245,7 @@ class ModeTest(unittest.TestCase):
 class MainTest(unittest.TestCase):
     def test_main_writes_out(self):
         from linecaller.core import eval_labels as el
+
         with tempfile.TemporaryDirectory() as d:
             ad = os.path.join(d, "recordings", "s", "t1", "analysis")
             os.makedirs(ad)
@@ -229,8 +257,7 @@ class MainTest(unittest.TestCase):
             out = os.path.join(d, "out", "report.md")
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                re_.main(["--root", d, "--labels", lp, "--session", "s",
-                          "--takes", "t1", "t2", "--out", out])
+                re_.main(["--root", d, "--labels", lp, "--session", "s", "--takes", "t1", "t2", "--out", out])
             with open(out) as f:
                 txt = f.read()
             self.assertIn("1/1", txt)
@@ -243,6 +270,7 @@ class MainTest(unittest.TestCase):
         import numpy as np
 
         from linecaller.core import eval_labels as el
+
         with tempfile.TemporaryDirectory() as d:
             for take, fps in (("t30", None), ("t60", 60)):
                 ad = os.path.join(d, "recordings", "s", take, "analysis")
@@ -250,8 +278,12 @@ class MainTest(unittest.TestCase):
                 calls([(10.0, "near", "IN")]).to_csv(os.path.join(ad, "calls.csv"), index=False)
                 if fps:
                     for c in (0, 1):
-                        w = cv2.VideoWriter(os.path.join(d, "recordings", "s", take, f"camera_{c}_X.mp4"),
-                                            cv2.VideoWriter_fourcc(*"mp4v"), fps, (64, 48))
+                        w = cv2.VideoWriter(
+                            os.path.join(d, "recordings", "s", take, f"camera_{c}_X.mp4"),
+                            cv2.VideoWriter_fourcc(*"mp4v"),
+                            fps,
+                            (64, 48),
+                        )
                         w.write(np.zeros((48, 64, 3), np.uint8))
                         w.release()
             ls = []
@@ -263,8 +295,7 @@ class MainTest(unittest.TestCase):
             el.save_labels(lp, ls)
             out = os.path.join(d, "report.md")
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                re_.main(["--root", d, "--labels", lp, "--session", "s", "--takes", "t30", "t60",
-                          "--out", out])
+                re_.main(["--root", d, "--labels", lp, "--session", "s", "--takes", "t30", "t60", "--out", out])
             txt = open(out).read()
             t30, t60 = txt.split("t60")[0], txt.split("t60")[1].split("## Total")[0]
             self.assertIn("matched: 0", t30)
@@ -273,12 +304,12 @@ class MainTest(unittest.TestCase):
     def _run(self, d, extra):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            re_.main(["--root", d, "--labels", os.path.join(d, "none.json"),
-                      "--session", "s"] + extra)
+            re_.main(["--root", d, "--labels", os.path.join(d, "none.json"), "--session", "s"] + extra)
         return buf.getvalue()
 
     def test_empty_calls_csv_skipped_with_label_count(self):
         from linecaller.core import eval_labels as el
+
         with tempfile.TemporaryDirectory() as d:
             ad = os.path.join(d, "recordings", "s", "t1", "analysis")
             os.makedirs(ad)
@@ -302,6 +333,7 @@ class MainTest(unittest.TestCase):
 
     def test_default_takes_union_of_labels_and_dirs(self):
         from linecaller.core import eval_labels as el
+
         with tempfile.TemporaryDirectory() as d:
             for t in ("b", "a"):
                 ad = os.path.join(d, "recordings", "s", t, "analysis")
@@ -339,6 +371,7 @@ class CallsOptionTest(unittest.TestCase):
     def test_run_eval_calls_option(self):
         """--calls scores another file under the take (replay output) instead of analysis/calls.csv."""
         from linecaller.core import eval_labels as el
+
         with tempfile.TemporaryDirectory() as d:
             ad = os.path.join(d, "recordings", "s", "t1", "analysis")
             os.makedirs(os.path.join(ad, "replay"))
@@ -350,8 +383,22 @@ class CallsOptionTest(unittest.TestCase):
             el.save_labels(lp, [l])
             out = os.path.join(d, "report.md")
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                re_.main(["--root", d, "--labels", lp, "--session", "s", "--takes", "t1",
-                          "--calls", "analysis/replay/calls.csv", "--out", out])
+                re_.main(
+                    [
+                        "--root",
+                        d,
+                        "--labels",
+                        lp,
+                        "--session",
+                        "s",
+                        "--takes",
+                        "t1",
+                        "--calls",
+                        "analysis/replay/calls.csv",
+                        "--out",
+                        out,
+                    ]
+                )
             txt = open(out).read()
         self.assertIn("1/1", txt)
         self.assertIn("analysis/replay/calls.csv", txt)

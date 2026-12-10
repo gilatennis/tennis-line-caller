@@ -20,14 +20,54 @@ NAN = float("nan")
 
 
 def calls_df():
-    cols = ["event", "rally", "t", "half", "cams", "x", "z", "spread", "agree_min_spread", "agree_offset",
-            "signed_distance", "call", "flags"] + [f"{a}_cam{c}" for c in range(6) for a in "xz"]
+    cols = [
+        "event",
+        "rally",
+        "t",
+        "half",
+        "cams",
+        "x",
+        "z",
+        "spread",
+        "agree_min_spread",
+        "agree_offset",
+        "signed_distance",
+        "call",
+        "flags",
+    ] + [f"{a}_cam{c}" for c in range(6) for a in "xz"]
     rows = [
-        dict(event=1, rally=1, t=10.2, half="near", cams="0 1", x=1.0, z=8.0, spread=0.3,
-             agree_min_spread=1.0, agree_offset=0.1, signed_distance=-1.5, call="IN", flags="suspect_hit",
-             x_cam0=1.1, z_cam0=8.1),
-        dict(event=2, rally=1, t=20.0, half="far", cams="3", x=-1.0, z=-8.0, spread=0.0,
-             agree_min_spread=NAN, agree_offset=NAN, signed_distance=0.4, call="OUT", flags="single_camera"),
+        dict(
+            event=1,
+            rally=1,
+            t=10.2,
+            half="near",
+            cams="0 1",
+            x=1.0,
+            z=8.0,
+            spread=0.3,
+            agree_min_spread=1.0,
+            agree_offset=0.1,
+            signed_distance=-1.5,
+            call="IN",
+            flags="suspect_hit",
+            x_cam0=1.1,
+            z_cam0=8.1,
+        ),
+        dict(
+            event=2,
+            rally=1,
+            t=20.0,
+            half="far",
+            cams="3",
+            x=-1.0,
+            z=-8.0,
+            spread=0.0,
+            agree_min_spread=NAN,
+            agree_offset=NAN,
+            signed_distance=0.4,
+            call="OUT",
+            flags="single_camera",
+        ),
     ]
     df = pd.DataFrame(rows, columns=cols)
     return df
@@ -63,19 +103,30 @@ class BouncePointTest(unittest.TestCase):
 
 
 class CalAtTest(unittest.TestCase):
-  def test_moved_camera_has_no_calibration_from_move_frame(self):
-    cals = {0: "cal0", 1: "cal1"}
-    moves = {0: 100}
-    self.assertEqual(rc.cal_at(cals, moves, 0, 99), "cal0")
-    self.assertIsNone(rc.cal_at(cals, moves, 0, 100))
-    self.assertEqual(rc.cal_at(cals, moves, 1, 500), "cal1")
-    self.assertIsNone(rc.cal_at(cals, moves, 2, 5))
+    def test_moved_camera_has_no_calibration_from_move_frame(self):
+        cals = {0: "cal0", 1: "cal1"}
+        moves = {0: 100}
+        self.assertEqual(rc.cal_at(cals, moves, 0, 99), "cal0")
+        self.assertIsNone(rc.cal_at(cals, moves, 0, 100))
+        self.assertEqual(rc.cal_at(cals, moves, 1, 500), "cal1")
+        self.assertIsNone(rc.cal_at(cals, moves, 2, 5))
 
 
 class PayloadTest(unittest.TestCase):
     def labels(self):
-        return [{"session": "s", "take": "t", "half": "near", "frame": 10.0, "label": "OUT",
-                 "close": True, "note": "n", "labelled_at": "x", "event_hint": 1}]
+        return [
+            {
+                "session": "s",
+                "take": "t",
+                "half": "near",
+                "frame": 10.0,
+                "label": "OUT",
+                "close": True,
+                "note": "n",
+                "labelled_at": "x",
+                "event_hint": 1,
+            }
+        ]
 
     def test_blind_hides_unlabelled(self):
         ev = rc.events_payload(calls_df(), self.labels(), blind=True)
@@ -131,8 +182,14 @@ class ExtractTest(unittest.TestCase):
             cache = take / "cache"
             rc.extract(take, calls_df(), cals, cache)
             names = sorted(p.name for p in cache.iterdir())
-            want = sorted([f"{k}_{e}_{fr}_{c}.jpg" for k in ("strip", "ctx") for e, fr, cs in ((1, 10, (0, 1, 2)), (2, 20, (3,)))
-                           for c in cs])
+            want = sorted(
+                [
+                    f"{k}_{e}_{fr}_{c}.jpg"
+                    for k in ("strip", "ctx")
+                    for e, fr, cs in ((1, 10, (0, 1, 2)), (2, 20, (3,)))
+                    for c in cs
+                ]
+            )
             self.assertEqual(names, want)
             strip = cv2.imread(str(cache / "strip_1_10_0.jpg"))
             self.assertEqual(strip.shape[:2], (220, 11 * 220))
@@ -244,8 +301,7 @@ class OnlyFlagServerTest(unittest.TestCase):
             df.to_csv(take / "analysis" / "calls.csv", index=False)
             (root / "calib").mkdir()
             labels = root / "bounces.json"
-            srv = rc.make_server(take, root / "calib", labels, 0, blind=True,
-                                 only="single_camera", host="127.0.0.1")
+            srv = rc.make_server(take, root / "calib", labels, 0, blind=True, only="single_camera", host="127.0.0.1")
             threading.Thread(target=srv.serve_forever, daemon=True).start()
             try:
                 base = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -266,10 +322,20 @@ class OnlyFlagServerTest(unittest.TestCase):
 
 class PageTest(unittest.TestCase):
     def test_js_guards(self):
-        for snippet in ("const idx=i", "E[idx]=j", "if(i===idx)draw()", "ev.ctrlKey||ev.metaKey||ev.altKey||ev.repeat",
-                        "no events", "catch(err)", "e.frame",
-                        "let Q=Promise.resolve()", "Q=Q.then(f,f)", "enqueue(()=>save({label:map[k]}))",
-                        "enqueue(()=>save({note:v}))", "id=\"hint\""):
+        for snippet in (
+            "const idx=i",
+            "E[idx]=j",
+            "if(i===idx)draw()",
+            "ev.ctrlKey||ev.metaKey||ev.altKey||ev.repeat",
+            "no events",
+            "catch(err)",
+            "e.frame",
+            "let Q=Promise.resolve()",
+            "Q=Q.then(f,f)",
+            "enqueue(()=>save({label:map[k]}))",
+            "enqueue(()=>save({note:v}))",
+            'id="hint"',
+        ):
             self.assertIn(snippet, rc.PAGE)
         self.assertNotIn("E[i]=j", rc.PAGE)
 
@@ -312,6 +378,7 @@ class Server60fpsTest(unittest.TestCase):
     def test_relabel_replaces_label_within_60fps_tolerance(self):
         """At 60 fps a label 3 frames from its event (tol 4) is edited in place, not duplicated."""
         from unittest import mock
+
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             take = root / "rec" / "2026-01-01" / "10-00-00"
@@ -320,9 +387,22 @@ class Server60fpsTest(unittest.TestCase):
             (root / "calib").mkdir()
             labels = root / "eval" / "bounces.json"
             t = float(calls_df().iloc[0]["t"])
-            eval_labels.save_labels(str(labels), [{
-                "session": "2026-01-01", "take": "10-00-00", "half": "near", "frame": t - 3.0,
-                "label": "IN", "close": False, "note": "", "labelled_at": "x", "event_hint": 1}])
+            eval_labels.save_labels(
+                str(labels),
+                [
+                    {
+                        "session": "2026-01-01",
+                        "take": "10-00-00",
+                        "half": "near",
+                        "frame": t - 3.0,
+                        "label": "IN",
+                        "close": False,
+                        "note": "",
+                        "labelled_at": "x",
+                        "event_hint": 1,
+                    }
+                ],
+            )
             with mock.patch.object(rc, "take_fps", return_value=60.0):
                 srv = rc.make_server(take, root / "calib", labels, 0, blind=True)
             threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -408,8 +488,17 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(s["first_label"], "UNSURE")
 
     def test_legacy_label_stays_unknown(self):
-        row = {"session": "2026-01-01", "take": "10-00-00", "half": "near", "frame": 10.2,
-               "label": "IN", "close": False, "note": "", "labelled_at": "x", "event_hint": 1}
+        row = {
+            "session": "2026-01-01",
+            "take": "10-00-00",
+            "half": "near",
+            "frame": 10.2,
+            "label": "IN",
+            "close": False,
+            "note": "",
+            "labelled_at": "x",
+            "event_hint": 1,
+        }
         eval_labels.save_labels(str(self.labels), [row])
         req(self.base + "/label", {"event": 1, "close": True})
         (s,) = eval_labels.load_labels(str(self.labels))
@@ -433,8 +522,13 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(req(self.base + "/events")[1][0]["frame"], 10)
 
     def test_path_traversal(self):
-        for p in ("/img/../../x", "/img/..%2F..%2Fx", "/img/%2e%2e/analysis/calls.csv", "/img/nothing.jpg",
-                  "/img/strip_1_10_0.tmp.jpg"):
+        for p in (
+            "/img/../../x",
+            "/img/..%2F..%2Fx",
+            "/img/%2e%2e/analysis/calls.csv",
+            "/img/nothing.jpg",
+            "/img/strip_1_10_0.tmp.jpg",
+        ):
             code, _ = req(self.base + p)
             self.assertGreaterEqual(code, 400, p)
             self.assertLess(code, 500, p)

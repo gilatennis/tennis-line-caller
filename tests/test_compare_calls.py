@@ -7,8 +7,7 @@ from linecaller.tools.compare_calls import compare
 
 def df(rows):
     """rows: (t, half, call, rejected)"""
-    return pd.DataFrame([dict(event=i + 1, t=t, half=h, call=c, rejected=r)
-                         for i, (t, h, c, r) in enumerate(rows)])
+    return pd.DataFrame([dict(event=i + 1, t=t, half=h, call=c, rejected=r) for i, (t, h, c, r) in enumerate(rows)])
 
 
 OFF = df([(100.0, "near", "IN", ""), (200.0, "far", "OUT", "suspect_hit"), (300.0, "near", "OUT", "")])

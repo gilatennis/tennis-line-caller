@@ -3,6 +3,7 @@
 ReplaySession loads a take's settings, calibration and frame source, and steps a Replay
 through the frames, so the terminal tool and the app make identical calls.
 """
+
 from pathlib import Path
 
 from linecaller.calls.replay import Replay
@@ -25,6 +26,7 @@ def cache_frames(take_dir):
     def frames():
         for f in range(n_frames):
             yield f, by.get(f, {})
+
     return n_frames, cams, frames()
 
 
@@ -34,6 +36,7 @@ def detect_frames(take_dir):
 
     from linecaller.detect.ball_detector import BallDetector
     from linecaller.detect.offline_detect import MODEL, detect_rows
+
     videos = sorted(Path(take_dir).glob("camera_*.mp4"))
     caps = {int(v.name.split("_")[1]): cv2.VideoCapture(str(v)) for v in videos}
     n_frames = min(int(c.get(cv2.CAP_PROP_FRAME_COUNT)) for c in caps.values())
@@ -49,6 +52,7 @@ def detect_frames(take_dir):
                 for r in detect_rows(det, img, cam, f):
                     out.setdefault(cam, []).append((float(r[3]), float(r[4]), float(r[5])))
             yield f, out
+
     return n_frames, sorted(caps), frames()
 
 
@@ -59,15 +63,17 @@ class ReplaySession:
         self.mode = match_settings.load_mode(take_dir, mode)
         self.moves = match_settings.load_camera_moves(take_dir)
         if source == "cache" and not (take_dir / "analysis" / "detections.csv").exists():
-            raise FileNotFoundError(f"{take_dir / 'analysis' / 'detections.csv'} not found; "
-                                    "run offline_detect first or use source=detect")
+            raise FileNotFoundError(
+                f"{take_dir / 'analysis' / 'detections.csv'} not found; run offline_detect first or use source=detect"
+            )
         n_frames, cams, self._frames = (cache_frames if source == "cache" else detect_frames)(take_dir)
         if seconds is not None:
             n_frames = min(n_frames, int(round(seconds * self.fps)))
         self.n_frames = n_frames
         self.cameras = cams
-        self.cals = {c: load_calibration(calib_dir / f"cam{c}.json") for c in cams
-                     if (calib_dir / f"cam{c}.json").exists()}
+        self.cals = {
+            c: load_calibration(calib_dir / f"cam{c}.json") for c in cams if (calib_dir / f"cam{c}.json").exists()
+        }
 
     def steps(self):
         """(frame, announcements) for each frame the source yields below n_frames, then

@@ -1,4 +1,5 @@
 """App-wide exception handlers: domain errors map to one status code and message."""
+
 from fastapi.testclient import TestClient
 from lineapp import takes
 from lineapp.main import create_app

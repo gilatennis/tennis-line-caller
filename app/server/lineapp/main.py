@@ -31,8 +31,7 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
         migrate(paths.db)
         app.state.engine = make_engine(paths.db)
         app.state.session_factory = session_factory(app.state.engine)
-        app.state.run_manager = RunManager(paths, app.state.session_factory, app.state.broadcaster, speed,
-                                           gate=gate)
+        app.state.run_manager = RunManager(paths, app.state.session_factory, app.state.broadcaster, speed, gate=gate)
         with app.state.session_factory() as s:
             store.mark_interrupted(s)
         app.state.run_manager.bind_loop(asyncio.get_running_loop())
@@ -57,8 +56,9 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
     def run_busy(request: Request, exc: RunBusy):
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
-    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"],
-                       allow_headers=["*"])
+    app.add_middleware(
+        CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"], allow_headers=["*"]
+    )
     app.include_router(health.router, prefix="/api")
     app.include_router(runs.router, prefix="/api")
     app.include_router(takes.router, prefix="/api")
