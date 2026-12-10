@@ -1,10 +1,28 @@
-import type { Call } from '../types'
+import { useEffect, useState } from 'react'
+import * as api from '../api'
+import type { CameraTile, Call } from '../types'
 
 // Metres; copied from processing/court.py (SINGLES_HALF_WIDTH, DOUBLES_HALF_WIDTH, HALF_LENGTH, SERVICE_LINE_Z).
-// x runs sideline to sideline, z baseline to baseline, origin at court centre; near end (z > 0) is drawn at the bottom.
+// x runs sideline to sideline, z baseline to baseline, origin at court centre.
+// Drawn as seen from behind the near baseline: near end (z > 0) at the bottom and +x on the LEFT
+// (the same view as processing/tools/call_lines.py's court_map.png), so every x is negated when drawn.
 export const COURT = { singlesHalfWidth: 4.115, doublesHalfWidth: 5.485, halfLength: 11.885, serviceLineZ: 6.4 }
 
-const PAD = 1.5
+// Where each rig position sits, in court metres (same x/z as above). Schematic: the calibration is a
+// homography per camera and gives no camera position, so these mark which side and end each camera
+// covers, not its measured spot. LEFT/RIGHT are as seen from behind the near baseline (+x is left).
+const NET_X = COURT.doublesHalfWidth + 1.5
+const END_Z = COURT.halfLength + 2.2
+export const CAMERA_SPOTS: Record<string, { x: number; z: number }> = {
+  BASELINE_NEAR: { x: 0, z: END_Z },
+  NET_NEAR_LEFT: { x: NET_X, z: 1 },
+  NET_NEAR_RIGHT: { x: -NET_X, z: 1 },
+  NET_FAR_LEFT: { x: NET_X, z: -1 },
+  NET_FAR_RIGHT: { x: -NET_X, z: -1 },
+  BASELINE_FAR: { x: 0, z: -END_Z },
+}
+
+const PAD = 3.2
 const SCALE = 30 // px per metre
 const W = (COURT.doublesHalfWidth + PAD) * 2
 const H = (COURT.halfLength + PAD) * 2
@@ -19,6 +37,12 @@ export interface CallsViewProps {
 export default function CourtMap({ calls, showRejected, onSelect, selected }: CallsViewProps) {
   const { singlesHalfWidth: s, doublesHalfWidth: d, halfLength: l, serviceLineZ: sv } = COURT
   const line = { stroke: '#fff', strokeWidth: 0.06, fill: 'none' }
+  const [cams, setCams] = useState<CameraTile[]>([])
+  useEffect(() => {
+    let live = true
+    api.cameras().then((c) => { if (live) setCams(c) }, () => {}) // markers are decoration: no list, no markers
+    return () => { live = false }
+  }, [])
   const shown = calls.filter((c) => c.x != null && c.z != null && (showRejected || !c.rejected))
   return (
     <svg
@@ -35,12 +59,21 @@ export default function CourtMap({ calls, showRejected, onSelect, selected }: Ca
       <line x1={-s} y1={sv} x2={s} y2={sv} {...line} />
       <line x1={0} y1={-sv} x2={0} y2={sv} {...line} />
       <line x1={-d - 0.4} y1={0} x2={d + 0.4} y2={0} stroke="#ddd" strokeWidth={0.1} />
+      {cams.filter((c) => CAMERA_SPOTS[c.position]).map((c) => {
+        const p = CAMERA_SPOTS[c.position]
+        return (
+          <g key={c.id} data-testid="camera-mark" data-cam={c.id}>
+            <circle cx={-p.x} cy={p.z} r={0.45} fill="#246" stroke="#9cf" strokeWidth={0.08} />
+            <text x={-p.x} y={p.z + (p.z > 0 ? 1.2 : -0.75)} fontSize={0.8} fill="#cde" textAnchor="middle">cam {c.id}</text>
+          </g>
+        )
+      })}
       {shown.map((c) => (
         <circle
           key={`${c.run_id}:${c.event}`}
           data-testid="court-dot"
           data-call={c.call}
-          cx={c.x as number}
+          cx={-(c.x as number)}
           cy={c.z as number}
           r={selected && selected.run_id === c.run_id && selected.event === c.event ? 0.4 : 0.25}
           fill={c.call === 'IN' ? '#3c3' : '#e33'}
