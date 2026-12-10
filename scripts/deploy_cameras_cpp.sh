@@ -66,7 +66,8 @@ fi
 # One discovery pass: [{hostname, id, position, addr, state, ...}]. addr is the
 # address the Pi answered from, or (silent Pi) the first hint that pings.
 echo "Discovering Pis..."
-CAMERAS=$(cd "$(dirname "$0")/.." && python3 -m linecaller.live.camera_status \
+# PYTHONPATH (not cd) so --config stays relative to where the script was run, like jq and scp above/below.
+CAMERAS=$(PYTHONPATH="$(cd "$(dirname "$0")/.." && pwd)" python3 -m linecaller.live.camera_status \
   --config "$CONFIG_FILE" --json --timeout 1.5 | jq -c '.[]')
 
 # Reported by each Pi in its discovery status reply ("ver").

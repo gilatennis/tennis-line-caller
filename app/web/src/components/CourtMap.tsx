@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import * as api from '../api'
 import type { CameraTile, Call } from '../types'
 
-// Metres; copied from processing/court.py (SINGLES_HALF_WIDTH, DOUBLES_HALF_WIDTH, HALF_LENGTH, SERVICE_LINE_Z).
+// Metres; copied from linecaller/core/court.py (SINGLES_HALF_WIDTH, DOUBLES_HALF_WIDTH, HALF_LENGTH, SERVICE_LINE_Z).
 // x runs sideline to sideline, z baseline to baseline, origin at court centre.
 // Drawn as seen from behind the near baseline: near end (z > 0) at the bottom and +x on the LEFT
-// (the same view as processing/tools/call_lines.py's court_map.png), so every x is negated when drawn.
+// (the same view as linecaller/calls/call_lines.py's court_map.png), so every x is negated when drawn.
 export const COURT = { singlesHalfWidth: 4.115, doublesHalfWidth: 5.485, halfLength: 11.885, serviceLineZ: 6.4 }
 
 // Where each rig position sits, in court metres (same x/z as above). Schematic: the calibration is a
