@@ -5,7 +5,8 @@ Kalman filter, then bounces are found as down->up flips of image y (image y
 grows downward, so a bounce is a local MAXIMUM of v) with sub-frame timing from
 the intersection of parabolas fitted either side of the flip.
 
-Standalone: does not depend on court.py or calibration.py.
+Does not depend on court.py or calibration.py; uses timebase to scale its settings for
+the take's fps.
 """
 from dataclasses import dataclass, field
 from functools import lru_cache
