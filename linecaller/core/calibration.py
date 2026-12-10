@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
@@ -60,10 +60,6 @@ def _undistort(uv, k1, k2, c, w, iters=20):
         r2 = np.sum(u * u, axis=1, keepdims=True) / w ** 2
         u = d / (1 + k1 * r2 + k2 * r2 ** 2)
     return c + u
-
-
-def distort(cal, uv):
-    return _distort(np.atleast_2d(uv), cal.k1, cal.k2, cal.center, cal.image_size[0])
 
 
 def undistort(cal, uv):

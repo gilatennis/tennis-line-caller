@@ -330,31 +330,6 @@ class DisplayManager(ABC):
     self.close()
 
 
-class OpenCVDisplayManager(DisplayManager):
-  """OpenCV-based display (requires working X11/Qt backend)."""
-
-  def _init_window(self) -> None:
-    cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
-    cv2.resizeWindow(self.window_name, self.target_width, self.target_height)
-    try:
-      cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
-      cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 0)
-    except Exception:
-      pass
-    self.is_running = True
-    print(f"Display window created: {self.window_name}")
-
-  def _display_grid(self, grid: np.ndarray) -> int:
-    cv2.imshow(self.window_name, grid)
-    return cv2.waitKey(1) & 0xFF
-
-  def close(self) -> None:
-    if self.is_running:
-      cv2.destroyWindow(self.window_name)
-      self.is_running = False
-      print("Display window closed")
-
-
 class PygameDisplayManager(DisplayManager):
   """Pygame/SDL2-based display — Wayland-native, no Qt dependency."""
 

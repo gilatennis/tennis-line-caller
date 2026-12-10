@@ -35,20 +35,8 @@ def handle_display_key(key: int) -> Command:
     return Command("step_forward_10")
   elif key == ord("<"):
     return Command("step_backward_10")
-  # NOTE: live exposure/gain tuning keys (= - + _ ] [ a 0-5) are commented out
-  # while cameras_cpp does not implement `gain=`/`exposure=` control commands.
-  # Re-enable when cameras_cpp supports runtime exposure/gain control.
-  return Command("none")
-
-
-def handle_stdin_cmd(cmd_str: str) -> Command:
-  cmd = cmd_str.strip().lower()
-  if cmd == "q":
-    return Command("quit")
-  elif cmd == "r":
-    return Command("rediscover")
-  elif cmd == "h":
-    return Command("help")
+  # Gain/exposure keys were removed as dead code (2026-12-10): cameras_cpp has no
+  # `gain=`/`exposure=` commands yet. See the roadmap item for retiring live/main.py.
   return Command("none")
 
 

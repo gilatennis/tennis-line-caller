@@ -131,6 +131,8 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
 - Then delete what the app already replaces: `main.py`, `display_manager.py` (pygame window),
   `command_handler.py` and `app_state.py` (keyboard commands), `simulation.py` (replay mode
   does this), and the separate status page.
+- Gain/exposure keys were removed from `main.py` as dead code on 2026-12-10 (cameras_cpp has no
+  `gain=`/`exposure=` commands); add them to the app if runtime tuning is needed.
 
 **Operator tools** (connectivity plan phases 3–4; phases 0–2 done, see `docs/pi-setup.md`)
 - Pre-record check, and restart / reboot / preview actions on the status page (previews as

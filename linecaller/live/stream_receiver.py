@@ -14,7 +14,7 @@ import threading
 import queue
 import time
 from collections import deque
-from typing import Optional, Callable, cast
+from typing import Optional, cast
 from dataclasses import dataclass
 from linecaller.live.camera_discovery import CameraInfo
 from linecaller.live.sei_timestamp import CaptureTimestampExtractor
@@ -40,11 +40,8 @@ class Frame:
 class StreamReceiver(ABC):
   """Abstract base for stream receivers."""
 
-  def __init__(
-    self, camera: CameraInfo, frame_callback: Optional[Callable[[Frame], None]] = None
-  ):
+  def __init__(self, camera: CameraInfo):
     self.camera = camera
-    self.frame_callback = frame_callback
     self.frame_queue: queue.Queue = queue.Queue(maxsize=5)
     self.is_running = False
     self._frame_count = 0
@@ -55,10 +52,6 @@ class StreamReceiver(ABC):
     # The timestamp grid sizes its slots from this; override with --stream-fps.
     # File receivers override it with the file's fps.
     self.fps: float = DEFAULT_LIVE_FPS
-
-  @abstractmethod
-  def read_next_frame(self) -> Optional[np.ndarray]:
-    ...
 
   @abstractmethod
   def start(self) -> None: ...
@@ -87,10 +80,6 @@ class StreamReceiver(ABC):
       return self.frame_queue.get(timeout=timeout)
     except queue.Empty:
       return None
-
-  def get_frame_count(self) -> int:
-    """Get total number of frames received."""
-    return self._frame_count
 
   def diag_info(self) -> tuple[Optional[float], float]:
     """Return (median_clock_offset_ms, fps) for diagnostics.
@@ -131,10 +120,8 @@ class StreamReceiver(ABC):
 class CameraStreamReceiver(StreamReceiver):
   """Receives RTP/H264 stream from a single camera using GStreamer."""
 
-  def __init__(
-    self, camera: CameraInfo, frame_callback: Optional[Callable[[Frame], None]] = None
-  ):
-    super().__init__(camera, frame_callback)
+  def __init__(self, camera: CameraInfo):
+    super().__init__(camera)
     self.pipeline: Optional[Gst.Pipeline] = None
     self.appsink: Optional[GstApp.AppSink] = None
     self._pipeline_thread: Optional[threading.Thread] = None
@@ -227,9 +214,6 @@ class CameraStreamReceiver(StreamReceiver):
           except queue.Empty:
             pass
 
-        if self.frame_callback:
-          self.frame_callback(frame)
-
         self._frame_count += 1
 
       finally:
@@ -301,21 +285,17 @@ class CameraStreamReceiver(StreamReceiver):
       f"(received {self._frame_count} frames)"
     )
 
-  def read_next_frame(self) -> Optional[np.ndarray]:
-    frame = self.get_frame(timeout=0)
-    return frame.data if frame else None
 
 
 class VideoFileStreamReceiver(StreamReceiver):
-  """Reads video file synchronously. One frame per read_next_frame call."""
+  """Reads a video file synchronously: one frame per get_frame call."""
 
   def __init__(
     self,
     camera: CameraInfo,
     video_path: str,
-    frame_callback: Optional[Callable[[Frame], None]] = None,
   ):
-    super().__init__(camera, frame_callback)
+    super().__init__(camera)
     self.video_path = video_path
     self.cap: Optional[cv2.VideoCapture] = cv2.VideoCapture(video_path)
     self.fps: float = self.cap.get(cv2.CAP_PROP_FPS) if self.cap.isOpened() else 30.0
@@ -372,10 +352,6 @@ class VideoFileStreamReceiver(StreamReceiver):
     if pos_ms is not None and pos_ms >= 0:
       return int(pos_ms * 1_000_000)
     return time.time_ns()
-
-  def read_next_frame(self) -> Optional[np.ndarray]:
-    frame = self._next_frame()
-    return frame.data if frame else None
 
   def set_paused(self, paused: bool) -> None:
     self.paused = paused
@@ -487,17 +463,6 @@ class MultiStreamReceiver:
     """Get the latest Frame per camera (None if none seen yet)."""
     return self._frame_objs.copy()
 
-  def get_all_frames(self) -> dict[int, Optional[np.ndarray]]:
-    """Get the latest frame data per camera (None if none seen yet)."""
-    return {
-      camera_id: (f.data if f is not None else None)
-      for camera_id, f in self._frame_objs.items()
-    }
-
-  def get_camera_count(self) -> int:
-    """Get number of cameras being received."""
-    return len(self.receivers)
-
   def get_fps(self) -> float:
     """Stream fps of the first receiver that reports one, else DEFAULT_LIVE_FPS."""
     for receiver in self.receivers.values():
@@ -559,7 +524,7 @@ if __name__ == "__main__":
     start_time = time.time()
     while time.time() - start_time < 5:
       receivers.update_frames(synchronizer)
-      frames = receivers.get_all_frames()
+      frames = receivers.get_all_frame_objs()
       print(
         f"\rFrames received: "
         + " | ".join(

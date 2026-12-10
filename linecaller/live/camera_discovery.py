@@ -151,13 +151,6 @@ class CameraDiscovery:
     else:
       self._is_streaming.clear()
 
-  def get_camera_by_id(self, camera_id: int) -> Optional[CameraInfo]:
-    """Get camera info by ID."""
-    for cam in self.all_cameras:
-      if cam.id == camera_id:
-        return cam
-    return None
-
   def print_status(self) -> None:
     """Print current discovery status."""
     health = [c.health for c in self.all_cameras if c.health is not None]

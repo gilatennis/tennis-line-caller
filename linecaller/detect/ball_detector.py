@@ -22,7 +22,6 @@ class BallDetector:
   def __init__(
     self,
     model_path: str,
-    # imgsz: int = 960,
     imgsz: int = 1280,
     conf: float = 0.45,
     iou: float = 0.45,
@@ -39,7 +38,6 @@ class BallDetector:
     self.iou = iou
     self.class_names = self.model.names
     self._enabled = True
-    self._tick_count = 0
     self._tracker = tracker
 
   @property

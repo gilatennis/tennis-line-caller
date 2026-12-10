@@ -20,7 +20,7 @@ from linecaller.live.stream_receiver import MultiStreamReceiver
 from linecaller.live.display_manager import PygameDisplayManager
 from linecaller.live.recorder import RecordingManager
 from linecaller.live.app_state import AppState
-from linecaller.live.command_handler import Command, handle_display_key, handle_stdin_cmd, print_help
+from linecaller.live.command_handler import Command, handle_display_key, print_help
 from linecaller.live.stream_pipeline import StreamPipeline
 from linecaller.live.synchronizer import make_sync_strategy
 from linecaller.detect.ball_detector import BallDetector
@@ -57,12 +57,6 @@ class AppConfig:
     return 1.0 / self.display_fps
 
 
-def _resolve_model_path(config: AppConfig) -> str:
-  if config.model_path:
-    return config.model_path
-  return DEFAULT_MODEL_PATH
-
-
 class ProcessingProgram:
   def __init__(self, config: AppConfig):
     self.config = config
@@ -78,21 +72,11 @@ class ProcessingProgram:
     self.status_server = None
 
     self.cameras: list[CameraInfo] = []
-    self._selected_camera: Optional[int] = None
-    self._gain: dict[int, float] = {}
-    self._exposure: dict[int, int] = {}
-    self._GAIN_STEP = 0.5
-    self._GAIN_BIG_STEP = 2.0
-    self._EXPOSURE_STEP = 500
-    self._GAIN_MIN = 1.0
-    self._GAIN_MAX = 15.5
-    self._EXPOSURE_MIN = 29
-    self._EXPOSURE_MAX = 11000
 
     self.ball_detector: Optional[BallDetector] = None
 
     if config.detect or config.track:
-      model_path = _resolve_model_path(config)
+      model_path = config.model_path
       tracker = BallTracker() if config.track else None
       self.ball_detector = BallDetector(model_path=model_path, tracker=tracker)
       mode = "with tracking" if tracker else "detection only"
@@ -185,10 +169,6 @@ class ProcessingProgram:
     self.discovery.set_streaming_state(True)
     self.controller.start_streaming(self.cameras)
     time.sleep(1.0)
-
-    for cam in self.cameras:
-      self._gain[cam.id] = 1.0
-      self._exposure[cam.id] = 1500
 
     receiver = MultiStreamReceiver()
     receiver.add_cameras(self.cameras)
@@ -335,35 +315,6 @@ class ProcessingProgram:
       print(f"\nBall detection: {'ON' if enabled else 'OFF'}")
     else:
       print("\nNo ball detector loaded (use --detect)")
-
-  def _adjust_gain(self, delta: float) -> None:
-    assert self.controller
-    for cam in self._get_target_cameras():
-      new_val = self._gain.get(cam.id, 1.0) + delta
-      clamped = max(self._GAIN_MIN, min(self._GAIN_MAX, new_val))
-      if self.controller.set_gain(cam, clamped):
-        self._gain[cam.id] = clamped
-
-  def _adjust_exposure(self, delta: int) -> None:
-    assert self.controller
-    for cam in self._get_target_cameras():
-      new_val = self._exposure.get(cam.id, 1500) + delta
-      clamped = max(self._EXPOSURE_MIN, min(self._EXPOSURE_MAX, new_val))
-      if self.controller.set_exposure(cam, clamped):
-        self._exposure[cam.id] = clamped
-
-  def _get_target_cameras(self) -> list[CameraInfo]:
-    if self._selected_camera is None:
-      return self.cameras
-    target = next(
-      (c for c in self.cameras if c.id == self._selected_camera), None
-    )
-    if target is None:
-      print(
-        f"Camera {self._selected_camera} not connected, falling back to all"
-      )
-      return self.cameras
-    return [target]
 
   def _wait_stdin(self) -> None:
     print("\nCameras stopped. Commands: [r]ediscover, [q]uit")

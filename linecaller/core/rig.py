@@ -30,9 +30,6 @@ class Rig:
                 return c.half
         raise KeyError(f"unknown camera id {camera_id}")
 
-    def by_position(self) -> dict[str, Camera]:
-        return {c.position: c for c in self.cameras}
-
 
 def _half_of_position(camera_id: int, position: str) -> str:
     if "_NEAR" in position:

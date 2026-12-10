@@ -4,12 +4,6 @@ import socket
 from typing import List, Optional
 from linecaller.live.camera_discovery import CameraInfo
 
-GAIN_MIN = 1.0
-GAIN_MAX = 15.5
-EXPOSURE_MIN = 29
-EXPOSURE_MAX = 11000
-
-
 class CameraController:
   """Sends UDP control commands to cameras."""
 
@@ -81,46 +75,6 @@ class CameraController:
   def stop_streaming(self, cameras: List[CameraInfo]) -> int:
     """Send 'stop' command to all cameras."""
     return self.send_command_to_all(cameras, "stop")
-
-  def quit_cameras(self, cameras: List[CameraInfo]) -> int:
-    """Send 'quit' command to all cameras."""
-    return self.send_command_to_all(cameras, "quit")
-
-  # NOTE: these two target the legacy C camera program protocol
-  # (cameras/src/input/udp.c). cameras_cpp does not yet implement the
-  # `gain=`/`exposure=` commands — future work. Until then the processing
-  # UI keeps tuning disabled.
-  def set_gain(self, camera: CameraInfo, value: float) -> bool:
-    clamped = max(GAIN_MIN, min(GAIN_MAX, value))
-    if clamped != value:
-      print(
-        f"  Warning: gain {value} clamped to {clamped} "
-        f"(range {GAIN_MIN}-{GAIN_MAX})"
-      )
-    return self._send_with_retry(camera, f"gain={clamped}", f"gain {clamped}")
-
-  def set_exposure(self, camera: CameraInfo, value: int) -> bool:
-    clamped = max(EXPOSURE_MIN, min(EXPOSURE_MAX, value))
-    if clamped != value:
-      print(
-        f"  Warning: exposure {value} clamped to {clamped} "
-        f"(range {EXPOSURE_MIN}-{EXPOSURE_MAX})"
-      )
-    return self._send_with_retry(
-      camera, f"exposure={clamped}", f"exposure {clamped}"
-    )
-
-  def _send_with_retry(self, camera: CameraInfo, cmd: str, label: str) -> bool:
-    assert self._socket is not None
-    try:
-      data = cmd.encode("utf-8")
-      self._socket.sendto(data, (camera.ip, camera.control_port))
-      self._socket.sendto(data, (camera.ip, camera.control_port))
-      print(f"Camera {camera.id} {label}")
-      return True
-    except Exception as e:
-      print(f"Failed to set {label} on Camera {camera.id}: {e}")
-      return False
 
   def close(self) -> None:
     """Close the UDP socket."""
