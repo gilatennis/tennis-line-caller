@@ -87,7 +87,7 @@ class BallTracker:
     tracks = self._tracks_for(cam_id)
     for t in tracks:
       t.predict(dt)
-    self._remove_dead(cam_id)
+    tracks = self._remove_dead(cam_id)
     return [self._to_detection(t, cam_id) for t in tracks if t.status != "tentative"]
 
   def update(
@@ -114,7 +114,7 @@ class BallTracker:
         for t in tracks:
           b = t.bbox()
           print(f"  track #{t.track_id} {t.status} coast={t.coast_count} pred=({b[0]:.0f},{b[1]:.0f},{b[2]:.0f},{b[3]:.0f}) v=({t.velocity()[0]:.1f},{t.velocity()[1]:.1f})")
-      self._remove_dead(cam_id)
+      tracks = self._remove_dead(cam_id)
       return [self._to_detection(t, cam_id) for t in tracks if t.status != "tentative"]
 
     if self.verbose:
@@ -174,7 +174,7 @@ class BallTracker:
       ids = [t.track_id for t in deleted_tentative]
       print(f"  => tracks DELETED (unmatched tentative): {ids}")
 
-    self._remove_dead(cam_id)
+    tracks = self._remove_dead(cam_id)
 
     for t in tracks:
       if t.status == "tentative" and t.hit_streak >= self.confirmation_frames:
@@ -237,10 +237,12 @@ class BallTracker:
     unmatched_d = [d for i, d in enumerate(detections) if i not in matched_d_idx]
     return matched_tracks, matched_dets, unmatched_t, unmatched_d
 
-  def _remove_dead(self, cam_id: int) -> None:
+  def _remove_dead(self, cam_id: int) -> list[Track]:
+    """Drop tracks past max_coast; returns the surviving list (callers must use it)."""
     self._tracks[cam_id] = [
       t for t in self._tracks_for(cam_id) if t.coast_count <= self.max_coast
     ]
+    return self._tracks[cam_id]
 
   def _to_detection(self, track: Track, cam_id: int) -> Detection:
     bbox = track.bbox()
