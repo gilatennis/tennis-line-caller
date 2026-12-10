@@ -123,6 +123,15 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
 - **Restore gain/exposure in `cameras_cpp`** (only the legacy C app has it). Lighting changes
   between sessions; target values: 1500 µs exposure, gain 1 (`docs/camera-settings.md`).
 
+**Live capture in the operator app, then retire `main.py`** (added 2026-12-10)
+- The app judges recorded takes; recording still needs the old live program
+  (`linecaller/live/main.py`): stream receiving, frame sync, the recorder, the Pis' SNTP server.
+- Move those into the app: a **Record** button, live camera tiles from the streams, and calls
+  on the live streams instead of files.
+- Then delete what the app already replaces: `main.py`, `display_manager.py` (pygame window),
+  `command_handler.py` and `app_state.py` (keyboard commands), `simulation.py` (replay mode
+  does this), and the separate status page.
+
 **Operator tools** (connectivity plan phases 3–4; phases 0–2 done, see `docs/pi-setup.md`)
 - Pre-record check, and restart / reboot / preview actions on the status page (previews as
   ~640 px MJPEG re-served by the central machine). Needs discovery to keep polling while streaming.
