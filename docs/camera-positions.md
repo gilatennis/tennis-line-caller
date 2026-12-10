@@ -1,112 +1,111 @@
 # Camera Positions & Court Setup Guide
 
-This document describes the court geometry, camera placement positions, and calibration
-data for the tennis line calling system. Use this as a reference when setting up cameras
-on the court.
+Court geometry, camera placement and coordinate convention for the line calling system.
+Use it as a reference when setting up cameras on the court.
 
-All measurements are in **meters**. Coordinates use the following convention:
-- **Origin (0, 0, 0):** Center of the court (at the net, on the ground)
-- **X-axis:** Sideline to sideline (positive = right when facing the "near" baseline)
-- **Y-axis:** Vertical (positive = up)
-- **Z-axis:** Baseline to baseline (positive = "near" side, negative = "far" side)
+All measurements are in **metres**. Court coordinates (as used by `processing/court.py`,
+the calibration, and the app's court map):
+- **Origin (0, 0, 0):** centre of the court, at the net, on the ground.
+- **X-axis:** sideline to sideline. **Seen from behind the near baseline, looking at the
+  court, +X is on the LEFT** and −X on the right.
+- **Y-axis:** vertical (positive = up).
+- **Z-axis:** baseline to baseline (positive = "near" side, negative = "far" side).
+
+"Left" and "right" in camera names (`NET_NEAR_LEFT` etc.) use the same viewpoint: standing
+behind the near baseline. So the LEFT cameras sit at +X.
+
+Camera identity (id, position name, Pi hostname, stream port) lives in `cameras.json`;
+`system_config.json` is the legacy format still read by the C++ camera app.
 
 See also: [camera-settings.md](camera-settings.md) for sensor specs, GStreamer pipeline
-settings, and encoder configuration.
+settings and encoder configuration.
 
 
 ## Quick Reference
 
 Setup summary for when you're on the court:
 
-| ID | Position         | Where to mount                                            | Height | Facing                    |
-|----|------------------|-----------------------------------------------------------|--------|---------------------------|
-| 0  | BASELINE_NEAR    | Centered behind near baseline, 3.65m back from the line   | 3.5m   | Toward far baseline, ~20 deg down |
-| 1  | NET_NEAR_LEFT    | Left net post, 15cm outside doubles sideline              | 1.0m   | Diagonally down the near court, ~10 deg down |
-| 2  | NET_NEAR_RIGHT   | Right net post, 15cm outside doubles sideline             | 1.0m   | Diagonally down the near court, ~10 deg down |
-| 3  | NET_FAR_LEFT     | Left net post, 15cm outside doubles sideline              | 1.0m   | Diagonally down the far court, ~10 deg down |
-| 4  | NET_FAR_RIGHT    | Right net post, 15cm outside doubles sideline             | 1.0m   | Diagonally down the far court, ~10 deg down |
-| 5  | BASELINE_FAR     | Centered behind far baseline, 3.65m back from the line    | 3.5m   | Toward near baseline, ~20 deg down |
+| ID | Position       | Where to mount                                        | Height | Lens | Facing |
+|----|----------------|-------------------------------------------------------|--------|------|--------|
+| 0  | BASELINE_NEAR  | Centred behind the near baseline, ~3.5–6 m back        | ~3 m   | 135° | Toward the far baseline, tilted down |
+| 1  | NET_NEAR_LEFT  | Left net post (+X), just outside the doubles sideline  | ~1 m   | 90°  | Diagonally down the near court, slightly down |
+| 2  | NET_NEAR_RIGHT | Right net post (−X), just outside the doubles sideline | ~1 m   | 90°  | Diagonally down the near court, slightly down |
+| 3  | NET_FAR_LEFT   | Left net post (+X), just outside the doubles sideline  | ~1 m   | 90°  | Diagonally down the far court, slightly down |
+| 4  | NET_FAR_RIGHT  | Right net post (−X), just outside the doubles sideline | ~1 m   | 90°  | Diagonally down the far court, slightly down |
+| 5  | BASELINE_FAR   | Centred behind the far baseline, ~3–3.5 m back         | ~3 m   | 135° | Toward the near baseline, tilted down |
 
-**Net camera pairing:** Cameras 1 & 3 share the left post (angled in opposite
-directions). Cameras 2 & 4 share the right post.
+**Net camera pairing:** cameras 1 & 3 share the left post (angled in opposite
+directions); cameras 2 & 4 share the right post.
+
+Streams are 1280×720 (the OV9281's native 1280×800, cropped by 40 lines).
 
 ```
-                        [CAM 0] 3.5m high, 3.65m behind
-                              |
-        ______________________+______________________  Baseline Near
-       |                                              |
-       |                                              |
-       |                                              |
- [1]+[3]================= NET ==================[2]+[4]  1.0m high
-       |                                              |
-       |                                              |
-       |                                              |
-       |______________________+______________________|  Baseline Far
-                              |
-                        [CAM 5] 3.5m high, 3.65m behind
+   Seen from behind the near baseline (the app's court map uses the same view)
+
+                         [CAM 5]  behind far baseline, ~3 m high
+                               |
+        +X (left)  ____________+____________  −X (right)    Baseline Far  (Z = −11.885)
+                  |                         |
+                  |                         |
+          [1]+[3] |========== NET ==========| [2]+[4]       Net (Z = 0), cams ~1 m high
+                  |                         |
+                  |                         |
+                  |____________+____________|               Baseline Near (Z = +11.885)
+                               |
+                         [CAM 0]  behind near baseline, ~3 m high
 ```
 
 
 ## Court Geometry
 
-Standard ITF court dimensions. Court surface: **10.97m wide x 23.77m long**.
+Standard ITF court dimensions. Court surface: **10.97 m wide × 23.77 m long**.
+Values match `processing/court.py`.
 
 ### Court Lines
 
-| Line             | Position          | Length / Width |
-|------------------|-------------------|---------------|
-| Baseline Near    | Z = +11.885       | 10.97m wide   |
-| Baseline Far     | Z = -11.885       | 10.97m wide   |
-| Service Line Near| Z = +6.4          | 8.23m wide    |
-| Service Line Far | Z = -6.4          | 8.23m wide    |
-| Center Service   | X = 0             | 12.8m long (between service lines) |
-| Doubles Left     | X = +5.485        | 23.77m long   |
-| Doubles Right    | X = -5.485        | 23.77m long   |
-| Singles Left     | X = +4.115        | 23.77m long   |
-| Singles Right    | X = -4.115        | 23.77m long   |
-| Center Mark Near | X = 0, Z = +11.785| 0.1m          |
-| Center Mark Far  | X = 0, Z = -11.785| 0.1m          |
+| Line              | Position           | Length / Width |
+|-------------------|--------------------|----------------|
+| Baseline Near     | Z = +11.885        | 10.97 m wide   |
+| Baseline Far      | Z = −11.885        | 10.97 m wide   |
+| Service Line Near | Z = +6.4           | 8.23 m wide    |
+| Service Line Far  | Z = −6.4           | 8.23 m wide    |
+| Centre Service    | X = 0              | 12.8 m long (between service lines) |
+| Doubles Left      | X = +5.485         | 23.77 m long   |
+| Doubles Right     | X = −5.485         | 23.77 m long   |
+| Singles Left      | X = +4.115         | 23.77 m long   |
+| Singles Right     | X = −4.115         | 23.77 m long   |
+| Centre Mark Near  | X = 0, Z = +11.785 | 0.1 m          |
+| Centre Mark Far   | X = 0, Z = −11.785 | 0.1 m          |
 
 ### Net
 
-- **Position:** Z = 0, Y = 0.457m (center of net mesh)
-- **Height:** 0.9m
-- **Width:** 10.97m (full doubles width)
+- **Position:** Z = 0
+- **Height:** 0.914 m at the centre, 1.07 m at the posts
+- **Width:** 10.97 m (full doubles width)
 
-### Court Diagram (Top-Down View)
+### Court Diagram (Top-Down, seen from behind the near baseline)
 
 ```
-         X- (Left)              X=0              X+ (Right)
-         -5.485  -4.115          0          +4.115  +5.485
-           |       |             |             |       |
+         X+ (Left)              X=0              X− (Right)
+         +5.485  +4.115          0          −4.115  −5.485
            |       |             |             |       |
 
- Z=+11.885 +-------+-------------+-------------+-------+  Baseline Near
+ Z=−11.885 +-------+-------------+-------------+-------+  Baseline Far
+           |       |      Centre Mark          |       |
            |       |             |             |       |
-           |       |      Center Mark          |       |
+ Z=−6.4    |       +-------------+-------------+       |  Service Line Far
            |       |             |             |       |
-           |       |             |             |       |
- Z=+6.4   |       +-------------+-------------+       |  Service Line Near
-           |       |             |             |       |
-           |       |             |             |       |
-           |       |    Center   |             |       |
-           |       |   Service   |             |       |
-           |       |    Line     |             |       |
+           |       |    Centre Service Line    |       |
            |       |             |             |       |
  Z=0       +=======+=============+=============+=======+  NET
            |       |             |             |       |
+           |       |    Centre Service Line    |       |
            |       |             |             |       |
-           |       |    Center   |             |       |
-           |       |   Service   |             |       |
-           |       |    Line     |             |       |
+ Z=+6.4    |       +-------------+-------------+       |  Service Line Near
            |       |             |             |       |
- Z=-6.4   |       +-------------+-------------+       |  Service Line Far
-           |       |             |             |       |
-           |       |             |             |       |
-           |       |      Center Mark          |       |
-           |       |             |             |       |
- Z=-11.885 +-------+-------------+-------------+-------+  Baseline Far
-           |       |             |             |       |
+           |       |      Centre Mark          |       |
+ Z=+11.885 +-------+-------------+-------------+-------+  Baseline Near
+
         Doubles Singles                    Singles  Doubles
          Left     Left                     Right    Right
 ```
@@ -114,131 +113,44 @@ Standard ITF court dimensions. Court surface: **10.97m wide x 23.77m long**.
 
 ## Camera Positions
 
-Six cameras are used, mounted around the court. Each camera maps to an entry in
-`system_config.json`.
-
 ### Summary Table
 
-| ID | Config Position   | Location          | X      | Y   | Z      | FOV  | Resolution |
-|----|-------------------|-------------------|--------|-----|--------|------|------------|
-| 0  | BASELINE_NEAR     | Behind near baseline | 0    | 3.5 | +15.5  | ~75  | 1280x800   |
-| 1  | NET_NEAR_LEFT     | Net, left side, near | -5.635| 1.0 | +0.5  | 90   | 1280x800   |
-| 2  | NET_NEAR_RIGHT    | Net, right side, near| +5.635| 1.0 | +0.5  | 90   | 1280x800   |
-| 3  | NET_FAR_LEFT      | Net, left side, far  | -5.635| 1.0 | -0.5  | 90   | 1280x800   |
-| 4  | NET_FAR_RIGHT     | Net, right side, far | +5.635| 1.0 | -0.5  | 90   | 1280x800   |
-| 5  | BASELINE_FAR      | Behind far baseline  | 0     | 3.5 | -15.5 | ~75  | 1280x800   |
+Approximate positions, estimated from the 2026-09-15 court calibration (each camera's
+court-to-image homography decomposed with an estimated focal length, so treat them as
+±1 m). The system itself does not use these numbers: each camera is calibrated by
+clicking court points, which maps its picture onto the court plane directly.
 
-### Camera Placement Diagram (Top-Down View)
+| ID | Position       | X      | Y (height) | Z      | Lens |
+|----|----------------|--------|------------|--------|------|
+| 0  | BASELINE_NEAR  | 0      | ~2.9       | ~+18   | 135° |
+| 1  | NET_NEAR_LEFT  | ~+6.4  | ~1.0       | ~+0.1  | 90°  |
+| 2  | NET_NEAR_RIGHT | ~−5.7  | ~0.9       | ~+0.1  | 90°  |
+| 3  | NET_FAR_LEFT   | ~+5.3  | ~0.9       | ~−0.2  | 90°  |
+| 4  | NET_FAR_RIGHT  | ~−6.1  | ~0.9       | ~−0.2  | 90°  |
+| 5  | BASELINE_FAR   | 0      | ~3.0       | ~−14.8 | 135° |
 
-```
-                                    Z+
-                                    |
-                                    |
-                          [CAM 0: BASELINE_NEAR]
-                             (0, 3.5, +15.5)
-                                    |
-                                    |
-              --+-------------------+-------------------+--
-                |                                       |   Baseline Near
-                |                                       |
-                |                                       |
-                |           Service Line Near           |
-                |                                       |
-                |                                       |
-  [CAM 1]------*===============NET (Z=0)================*------[CAM 2]
-  NET_NEAR_LEFT |                                       |  NET_NEAR_RIGHT
- (-5.635,1,+0.5)|                                       | (+5.635,1,+0.5)
-                |                                       |
-  [CAM 3]      |                                       |      [CAM 4]
-  NET_FAR_LEFT  |                                       |  NET_FAR_RIGHT
- (-5.635,1,-0.5)|          Service Line Far             | (+5.635,1,-0.5)
-                |                                       |
-                |                                       |
-                |                                       |   Baseline Far
-              --+-------------------+-------------------+--
-                                    |
-                                    |
-                          [CAM 5: BASELINE_FAR]
-                             (0, 3.5, -15.5)
-                                    |
-                                    |
-                                    Z-
-```
+The original mounting plan was: baseline cameras 3.5 m high and 3.65 m behind the
+baseline (Z = ±15.5); net cameras 1.0 m high at X = ±5.635 (15 cm outside the doubles
+sideline), 0.5 m either side of the net. On the 2026-09-15 rig the net cameras ended up
+closer to the net and the baseline cameras a little lower.
 
-### Camera Details
+### Coverage
 
-#### Camera 0 -- BASELINE_NEAR
+- **Cameras 0 and 5 (baseline):** a full-length view of the court from each end;
+  each mainly calls its own half's baseline and sidelines.
+- **Cameras 1 and 2 (net, near):** look diagonally down the near half; they cover the
+  near sidelines and service boxes.
+- **Cameras 3 and 4 (net, far):** the same for the far half.
 
-- **Position:** (0, 3.5, +15.5) -- centered behind the near baseline, 3.65m beyond the baseline
-- **Height:** 3.5m above ground
-- **Orientation:** Facing toward the far baseline (negative Z direction)
-- **Tilt:** ~20 degrees downward
-- **FOV:** ~75 degrees (Godot default)
-- **Primary coverage:** Near baseline, full court length view
-
-#### Camera 1 -- NET_NEAR_LEFT
-
-- **Position:** (-5.635, 1.0, +0.5) -- left side of the net, slightly toward the near side
-- **Distance from sidelines:** 0.15m (15cm) outside the doubles sideline, 1.52m outside the singles sideline
-- **Height:** 1.0m above ground
-- **Orientation:** Angled to look down the near side of the court
-- **Yaw:** ~58 degrees from the baseline (looking diagonally inward toward the near-side court)
-- **Downward tilt:** ~10 degrees below horizontal
-- **Roll:** ~8.5 degrees
-- **FOV:** 90 degrees
-- **Primary coverage:** Near-side sidelines and service box area
-
-#### Camera 2 -- NET_NEAR_RIGHT
-
-- **Position:** (+5.635, 1.0, +0.5) -- right side of the net, slightly toward the near side
-- **Distance from sidelines:** 0.15m (15cm) outside the doubles sideline, 1.52m outside the singles sideline
-- **Height:** 1.0m above ground
-- **Orientation:** Angled to look down the near side of the court
-- **Yaw:** ~58 degrees from the baseline (looking diagonally inward toward the near-side court)
-- **Downward tilt:** ~10 degrees below horizontal
-- **Roll:** ~8.5 degrees
-- **FOV:** 90 degrees
-- **Primary coverage:** Near-side sidelines and service box area
-
-#### Camera 3 -- NET_FAR_LEFT
-
-- **Position:** (-5.635, 1.0, -0.5) -- left side of the net, slightly toward the far side
-- **Distance from sidelines:** 0.15m (15cm) outside the doubles sideline, 1.52m outside the singles sideline
-- **Height:** 1.0m above ground
-- **Orientation:** Angled to look down the far side of the court
-- **Yaw:** ~58 degrees from the baseline (looking diagonally inward toward the far-side court)
-- **Downward tilt:** ~10 degrees below horizontal
-- **Roll:** ~8.5 degrees
-- **FOV:** 90 degrees
-- **Primary coverage:** Far-side sidelines and service box area
-
-#### Camera 4 -- NET_FAR_RIGHT
-
-- **Position:** (+5.635, 1.0, -0.5) -- right side of the net, slightly toward the far side
-- **Distance from sidelines:** 0.15m (15cm) outside the doubles sideline, 1.52m outside the singles sideline
-- **Height:** 1.0m above ground
-- **Orientation:** Angled to look down the far side of the court
-- **Yaw:** ~58 degrees from the baseline (looking diagonally inward toward the far-side court)
-- **Downward tilt:** ~10 degrees below horizontal
-- **Roll:** ~8.5 degrees
-- **FOV:** 90 degrees
-- **Primary coverage:** Far-side sidelines and service box area
-
-#### Camera 5 -- BASELINE_FAR
-
-- **Position:** (0, 3.5, -15.5) -- centered behind the far baseline, 3.65m beyond the baseline
-- **Height:** 3.5m above ground
-- **Orientation:** Facing toward the near baseline (positive Z direction)
-- **Tilt:** ~20 degrees downward
-- **FOV:** ~75 degrees (Godot default)
-- **Primary coverage:** Far baseline, full court length view
+Which half a camera judges comes from its position name (`processing/rig.py`):
+`*_NEAR*` cameras judge the near half, `*_FAR*` cameras the far half.
 
 ### Mounting Notes
 
-- **Baseline cameras** are mounted high (3.5m) and far back (3.65m behind the baseline)
-  to get a full-court overhead-ish view.
-- **Net cameras** are mounted low (1.0m) at the net posts (X = +/-5.635, which is ~15cm
-  outside the doubles sideline). They are offset 0.5m forward/backward from the net to
-  look down their respective half of the court.
-- Net cameras are paired: cameras 1 & 3 share the left post (same physical
-  post), just angled in opposite directions. Same for cameras 2 & 4 on the right post.
+- **Baseline cameras** are mounted high and well back to see the whole court; the
+  135° lenses are what make the full width fit at that distance.
+- **Net cameras** are mounted low (~1 m) at the net posts, just outside the doubles
+  sideline, each angled down its own half.
+- After moving or knocking any camera, recalibrate it (Calibrate screen in the app, or
+  `processing/tools/calibrate_court.py`); a moved camera with an old calibration gives
+  wrong calls. A known mid-take bump can be recorded in the take's `take.json`.
