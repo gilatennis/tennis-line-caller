@@ -1,4 +1,5 @@
 import importlib
+import pathlib
 import subprocess
 import sys
 
@@ -29,3 +30,16 @@ def test_package_runs_from_another_directory(tmp_path):
                      cwd=tmp_path, capture_output=True, text=True)
   assert r.returncode == 0, r.stderr
   assert r.stdout.strip() == str(paths.CAMERAS_JSON)
+
+
+SCRIPTS = ["process-take", "replay-take", "calibrate-court", "review-calls", "run-eval"]
+
+
+def test_console_scripts_installed():
+  import shutil
+  bindir = str(pathlib.Path(sys.executable).parent)
+  for name in SCRIPTS:
+    exe = shutil.which(name, path=bindir)
+    assert exe, f"{name} not installed in {bindir}"
+    r = subprocess.run([exe, "--help"], capture_output=True, text=True)
+    assert r.returncode == 0, f"{name}: {r.stderr}"
