@@ -62,3 +62,6 @@ app/server/*.db
 app/server/*.db-wal
 app/server/*.db-shm
 .superpowers/
+
+# context-mode plugin routing rules (tool config, not project docs)
+CLAUDE.md
