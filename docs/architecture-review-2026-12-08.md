@@ -54,7 +54,7 @@ The scripts in `tools/` are thin wrappers around these. That's a sound shape: ea
 | ball_tracker.py | 258 | update 93 | 33 | 0% | 100% |
 
 - **Tests:** 3,843 lines of tests against about 8,200 lines of `processing/`, 217 tests in total.
-- **Modules with no tests:** `offline_detect`, `ball_detector`, `ball_tracker`, and the older `find_bounces` and `label_bounces`.
+- **Modules with no tests:** `offline_detect`, `ball_detector`, `ball_tracker`, and the older `find_bounces` and `label_bounces` (both deleted 2026-12-10).
 
 ## Strengths
 
@@ -100,7 +100,7 @@ The scripts in `tools/` are thin wrappers around these. That's a sound shape: ea
 
    **Fix:** one formatter (`ruff format`), `argparse` everywhere, and run the tools as `python -m processing.tools.x`, or install the package (`pyproject.toml` already exists) so the path workarounds go away.
 8. **Old code and stale docs.**
-   - `find_bounces.py` and `label_bounces.py` were superseded by `review_calls`; nothing references them except old plans.
+   - `find_bounces.py` and `label_bounces.py` were superseded by `review_calls`; nothing references them except old plans. (Deleted 2026-12-10.)
    - `docs/architecture.md` was last changed on 2026-12-03 and doesn't mention the offline pipeline.
 
    **Fix:** delete or archive the old scripts, and add an "Offline pipeline" section, essentially the diagram above.

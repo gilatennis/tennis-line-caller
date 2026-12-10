@@ -104,8 +104,8 @@ calls → demo video, 95–99% on the labelled takes).
    detection on the labelled bounces. Decides whether replay can become live.
 4. **Small fixes, folded into the steps that touch them:** store fps in `calls.csv`;
    skip (not crash on) mixed-fps takes in the scorer and review page; review cache keyed
-   by window size; `clean_rallies.py` CLI reads fps from the videos; convert
-   `tools/timeline.py` and `tools/find_bounces.py`.
+   by window size; `clean_rallies.py` CLI reads fps from the videos. (`tools/timeline.py`
+   and `tools/find_bounces.py` were deleted on 2026-12-10 instead of converted.)
 
 Not on this list, because it needs the 60 fps session: accuracy at 60 fps, ≥ 50 close
 calls, and retuning `suspect_hit` (every labelled take has now been looked at, so a

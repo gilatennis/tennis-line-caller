@@ -52,7 +52,7 @@ page: [`docs/pi-setup.md`](../docs/pi-setup.md).
 | `detect/` | `ball_detector.py` (YOLO), `ball_tracker.py` (per-camera Kalman), `detection_types.py`, `offline_detect.py` |
 | `calls/` | `clean_rallies.py`, `bounce_2d.py`, `line_judge.py`, `call_lines.py`, `replay.py`, `replay_session.py`, `stream_motion.py`, `stream_rallies.py` |
 | `live/` | Live program: `main.py`, `app_state.py`, `command_handler.py`, `stream_pipeline.py`, `display_manager.py`; cameras: `camera_discovery.py`, `camera_status.py` (health table), `status_server.py` (status page), `camera_controller.py`, `bandwidth_monitor.py`; streams and sync: `stream_receiver.py` (GStreamer per camera), `sei_timestamp.py`, `synchronizer.py`, `ntp_server.py`, `recorder.py`, `simulation.py` |
-| `tools/` | `process_take.py` runs `offline_detect` → `clean_rallies` → `call_lines` → `render_demo.py`; also `calibrate_court.py`, `review_calls.py`, `replay_take.py`, `run_eval.py`, `fps_probe.py`, and diagnostics (`timeline.py`, `find_bounces.py`, `label_bounces.py`, `ball_count_scan.py`, `compare_calls.py`) |
+| `tools/` | `process_take.py` runs `offline_detect` → `clean_rallies` → `call_lines` → `render_demo.py`; also `calibrate_court.py`, `review_calls.py`, `replay_take.py`, `run_eval.py`, `fps_probe.py` (on-Pi frame rate), and `compare_calls.py` (diagnostic) |
 
 Also: `paths.py` (where `recordings/`, `cameras.json`, the model weights live) and `testing.py`
 (synthetic takes shared by `tests/` and the app's tests).
