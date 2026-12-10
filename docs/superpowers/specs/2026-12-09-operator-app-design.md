@@ -87,10 +87,11 @@ it too.
 
 Agreed in outline; details get corrected as they are built.
 
-**Top bar (every screen):** tabs Cameras · Calibrate · Live · History; the source (a recorded take
+**Top bar (every screen):** tabs Calibrate · Live · History (the Cameras tab was merged into Live on
+2026-12-10, and the app opens on Live); the source (a recorded take
 for now); the **Singles / Doubles** switch; the run state.
 
-**1. Cameras.** A *Find cameras* button runs discovery. Tiles are laid out like the court seen
+**1. Cameras** (since 2026-12-10 the left column of the Live screen, not a tab of its own). A *Find cameras* button runs discovery. Tiles are laid out like the court seen
 from above, far end at the top (user's layout; matches each camera's `position` in `cameras.json`):
 
 ```
@@ -109,7 +110,8 @@ point or line at a time; click it (Undo / Skip); *Fit* draws the fitted court li
 and shows the error in pixels; *Save* writes `calibration/<date>/` exactly as today, so the offline
 tools keep working.
 
-**3. Live.** Start / Stop, progress through the take, the Match / Practice switch (if wanted).
+**3. Live.** Camera tiles (screen 1) on the left; court map, call list and bounce picture on the right,
+wrapping under the tiles on a narrow window. Start / Stop, progress through the take, the Match / Practice switch (if wanted).
 A court map with a dot per bounce (IN green, OUT red); a list of calls with serves marked. Each
 call flashes large and is spoken by the browser ("Out"). Clicking a call shows a still of the
 bounce with the court lines drawn on, from the best camera. Rejected events are hidden behind a

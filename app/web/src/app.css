@@ -36,9 +36,13 @@ button, select { font: inherit; }
 .live-controls, .live-progress { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .5rem; }
 .live-progress progress { width: 300px; }
 .live-main { display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
-.live-cams { flex: 1 1 560px; min-width: 0; }
+.live-cams { flex: 0 1 640px; min-width: 0; }
 .live-cams .cam-grid { max-width: none; }
+/* four rows of tiles fit the window height; full-width baseline tiles keep their shape (centred) */
+.live-cams .cam-tile img { width: auto; max-width: 100%; max-height: calc((100vh - 300px) / 4); margin: 0 auto; }
 .live-right { flex: 1 1 520px; display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; min-width: 0; }
+.live-right .court-map { max-height: calc(100vh - 170px); }
+.live-side { flex: 1 1 280px; min-width: 0; }
 .court-map { max-height: 80vh; width: auto; }
 .call-list { border-collapse: collapse; font-size: .9rem; }
 .call-list th, .call-list td { padding: 2px 8px; text-align: left; }
