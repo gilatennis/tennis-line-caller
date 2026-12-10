@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import settings, store, takes
 from ..config import Paths
 from ..deps import get_paths, get_run_manager, get_session
-from ..runs import RunBusy, RunManager, call_message
+from ..runs import RunManager, call_message
 
 router = APIRouter()
 
@@ -59,10 +59,6 @@ def start_run(body: StartRun, rm: RunManager = Depends(get_run_manager), s: Sess
     mode = settings.effective_mode(s, paths)
     try:
         return {"run_id": rm.start(take, mode, body.source)}
-    except RunBusy as e:
-        raise HTTPException(409, str(e))
-    except takes.TakeNotFound:
-        raise HTTPException(404, f"{take}: take not found")
     except FileNotFoundError as e:
         if "detections.csv" in str(e):
             raise HTTPException(422, f"{take}: no analysis/detections.csv; run process_take.py first")
@@ -111,10 +107,7 @@ def call_still(run_id: int, event: int, s: Session = Depends(get_session), paths
     call = next((c for c in store.list_calls(s, run_id) if c.event == event), None)
     if call is None:
         raise HTTPException(404, "call not found")
-    try:
-        d = takes.resolve(paths, run.take)
-    except takes.TakeNotFound:
-        raise HTTPException(404, f"{run.take}: take not found")
+    d = takes.resolve(paths, run.take)
     cal_dir = takes.calib_dir(paths, run.take)
     cams = [int(c) for c in call.cams.split()]
     cam = next((c for c in cams if (cal_dir / f"cam{c}.json").is_file() and takes.video_of(d, c)), None)

@@ -1,7 +1,6 @@
 import threading
 
 from linecaller.core import calib_session
-import cv2
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel

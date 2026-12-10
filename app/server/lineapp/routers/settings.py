@@ -30,10 +30,7 @@ def put_settings(body: SettingsUpdate, request: Request, s: Session = Depends(ge
         raise HTTPException(422, f"bad mode {body.mode!r}, expected one of {list(court.MODES)}")
     mode = body.mode
     if body.take is not None:
-        try:
-            takes.resolve(paths, body.take)
-        except takes.TakeNotFound:
-            raise HTTPException(404, f"{body.take}: take not found")
+        takes.resolve(paths, body.take)
         if mode is None:
             mode = settings.take_mode(paths, body.take)  # None for an unreadable take.json: keep the stored mode
         store.set_setting(s, "take", body.take)

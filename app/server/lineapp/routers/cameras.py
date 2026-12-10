@@ -19,10 +19,7 @@ def _take_dir(paths: Paths, s: Session, take: str | None):
     take = take or store.get_setting(s, "take")
     if not take:
         raise HTTPException(422, "take is required (query parameter or the take setting)")
-    try:
-        return take, takes.resolve(paths, take)
-    except takes.TakeNotFound:
-        raise HTTPException(404, f"{take}: take not found")
+    return take, takes.resolve(paths, take)
 
 
 def _calibration_file(paths: Paths, take: str, cam: int):

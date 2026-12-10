@@ -2,11 +2,10 @@ import asyncio
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse
 
 from . import store
 from .config import Paths
@@ -14,7 +13,8 @@ from .db import make_engine, migrate, session_factory
 from .broadcaster import Broadcaster
 from .deps import get_discovery, get_paths, get_run_manager, get_session  # noqa: F401  (re-exported providers)
 from .routers import calibration, cameras, health, runs, settings, takes, ws
-from .runs import RunManager
+from .runs import RunBusy, RunManager
+from .takes import TakeNotFound
 
 
 def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threading.Event] | None = None) -> FastAPI:
@@ -43,6 +43,15 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
     app.state.paths = paths
     app.state.speed = speed
     app.state.broadcaster = Broadcaster()
+
+    @app.exception_handler(TakeNotFound)
+    def take_not_found(request: Request, exc: TakeNotFound):
+        return JSONResponse({"detail": f"{exc.args[0]}: take not found"}, status_code=404)
+
+    @app.exception_handler(RunBusy)
+    def run_busy(request: Request, exc: RunBusy):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"],
                        allow_headers=["*"])
     app.include_router(health.router, prefix="/api")
