@@ -14,6 +14,8 @@
 # Pis are deployed in parallel (one log per Pi; --serial for one at a time).
 # uvgRTP is built once per Pi (cameras_cpp/scripts/build_uvgrtp.sh) so our
 # builds only compile our own sources.
+# A Pi whose clock is behind (no RTC: true after every power cycle without a
+# time server) always gets a clean build, as if --clean were given.
 
 set -euo pipefail
 
@@ -129,19 +131,25 @@ build_binary() {
   ssh kevin@"$ip" <<EOF
 echo "Connected to \$(hostname)"
 set -e
-if [ "${CLEAN_BUILD:-false}" = "true" ]; then
-  echo "  --clean: removing build/ entirely"
-  rm -rf ./cameras_cpp/build
-  rm -f ./cameras_cpp/.cmake_config_stamp
-fi
-
-# The Pis have no RTC: with no time server reachable the clock can be days
-# behind, so rsync'd sources look like they're from the future and ninja loops
-# ("manifest still dirty ... perhaps system time is not set"). Clamp them.
+# The Pis have no RTC: after a power cycle, with no time server reachable, the
+# clock can be months behind, so rsync'd sources (and build outputs from a
+# deploy made while the clock was right) look like they're from the future.
+# Clamping only the sources would leave ninja looping ("manifest still dirty");
+# clamping the build outputs too gives them the sources' timestamp, so changed
+# sources are silently not recompiled (link errors, or a stale binary). The only
+# safe answer is a clean build: clamp the sources, discard build/.
+clean=${CLEAN_BUILD:-false}
 future=\$(find ./cameras_cpp -newermt now -type f 2>/dev/null | wc -l)
 if [ "\$future" -gt 0 ]; then
-  echo "  clock behind (\$(date)): touching \$future future-dated file(s)"
-  find ./cameras_cpp -newermt now -type f -exec touch {} +
+  echo "  clock behind (\$(date)): \$future future-dated file(s); clamping sources and building clean"
+  find ./cameras_cpp -path ./cameras_cpp/build -prune -o -newermt now -type f -exec touch {} +
+  clean=true
+elif [ "\$clean" = "true" ]; then
+  echo "  --clean: removing build/ entirely"
+fi
+if [ "\$clean" = "true" ]; then
+  rm -rf ./cameras_cpp/build
+  rm -f ./cameras_cpp/.cmake_config_stamp
 fi
 
 # Skip cmake reconfigure if CMakeLists.txt unchanged.
