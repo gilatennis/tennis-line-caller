@@ -1,0 +1,192 @@
+"""One detector call on a list of same-size images (full frames or crops).
+
+Backends:
+  torch          best.pt through ultralytics (what the pipeline uses today)
+  torch-graph    the same network, its forward pass captured once as a GPU graph per input shape and
+                 replayed; removes the ~5 ms of kernel-launch overhead per call. Batch is fixed: shorter
+                 lists are padded and the padding's results dropped
+  onnx-rocm      best.pt exported once to ONNX, run by onnxruntime's ROCm provider
+  onnx-migraphx  the same ONNX file, run by onnxruntime's MIGraphX provider
+
+ultralytics' own ONNX runner only offers the CUDA and CPU providers, so on ROCm it would
+silently fall back to the CPU; the ONNX path here runs onnxruntime directly. The exported
+model is not end-to-end: its output is (batch, 4 + classes, anchors), so the ONNX path
+filters by confidence and runs NMS itself.
+"""
+
+import os
+from pathlib import Path
+
+# ultralytics' export otherwise pip-installs onnxruntime-gpu (CUDA), which overwrites the ROCm build
+os.environ.setdefault("YOLO_AUTOINSTALL", "False")
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+
+from linecaller.detect.ball_detector import _resolve_device  # noqa: E402
+
+BACKENDS = ("torch", "torch-graph", "onnx-rocm", "onnx-migraphx")
+_PROVIDERS = {"onnx-rocm": "ROCMExecutionProvider", "onnx-migraphx": "MIGraphXExecutionProvider"}
+
+Dets = list[tuple[float, float, float]]
+
+
+def _pad32(n: int) -> int:
+    return (n + 31) // 32 * 32
+
+
+def onnx_path(model_path: str, shape: tuple[int, int], batch: int, half: bool) -> Path:
+    p = Path(model_path)
+    return p.with_name(f"{p.stem}_{shape[0]}x{shape[1]}_b{batch}_{'fp16' if half else 'fp32'}.onnx")
+
+
+class BatchDetector:
+    def __init__(
+        self,
+        model_path: str,
+        imgsz: int,
+        backend: str = "torch",
+        half: bool = False,
+        conf: float = 0.45,
+        iou: float = 0.45,
+        batch: int = 1,
+    ):
+        if backend not in BACKENDS:
+            raise ValueError(f"unknown backend {backend!r}; one of {BACKENDS}")
+        self.model_path, self.imgsz, self.backend, self.half = model_path, imgsz, backend, half
+        self.conf, self.iou, self.batch = conf, iou, batch
+        self.device = _resolve_device("auto")
+        self._session = None  # onnx: built on the first call, for that call's image shape
+        self._shape = None
+        if backend in ("torch", "torch-graph"):
+            from ultralytics import YOLO
+
+            self.model = YOLO(model_path)
+        self._graph = None  # torch-graph: (graph, static input, static output), built on the first call
+
+    # ---- public -------------------------------------------------------------------------
+
+    def detect(self, images: list[np.ndarray]) -> list[Dets]:
+        """(cx, cy, conf) per detection, one list per image, in that image's pixels."""
+        if not images:
+            return []
+        if self.backend == "torch":
+            return self._detect_torch(images)
+        run = self._detect_graph if self.backend == "torch-graph" else self._detect_onnx
+        out: list[Dets] = []
+        for i in range(0, len(images), self.batch):
+            out += run(list(images[i : i + self.batch]))
+        return out
+
+    @property
+    def providers(self) -> list[str]:
+        return self._session.get_providers() if self._session is not None else []
+
+    # ---- torch --------------------------------------------------------------------------
+
+    def _detect_torch(self, images):
+        res = self.model(
+            list(images), imgsz=self.imgsz, conf=self.conf, iou=self.iou, half=self.half, device=self.device,
+            verbose=False,
+        )
+        out = []
+        for r in res:
+            dets = []
+            if r.boxes is not None and len(r.boxes):
+                xyxy = r.boxes.xyxy.cpu().numpy()
+                cf = r.boxes.conf.cpu().numpy()
+                dets = [(float(x1 + x2) / 2.0, float(y1 + y2) / 2.0, float(c)) for (x1, y1, x2, y2), c in zip(xyxy, cf)]
+            out.append(dets)
+        return out
+
+    # ---- torch-graph --------------------------------------------------------------------
+
+    def _build_graph(self, shape):
+        import torch
+
+        dtype = torch.float16 if self.half else torch.float32
+        net = self.model.model.to("cuda").eval()
+        net = net.half() if self.half else net.float()
+        x = torch.zeros((self.batch, 3, *shape), device="cuda", dtype=dtype)
+        with torch.inference_mode():
+            side = torch.cuda.Stream()
+            side.wait_stream(torch.cuda.current_stream())
+            with torch.cuda.stream(side):
+                for _ in range(3):
+                    net(x)
+            torch.cuda.current_stream().wait_stream(side)
+            g = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(g):
+                y = net(x)
+        y = y[0] if isinstance(y, (list, tuple)) else y
+        self._graph = (g, x, y)
+        self._shape = shape
+
+    def _detect_graph(self, chunk):
+        import torch
+
+        h, w = chunk[0].shape[:2]
+        shape = (_pad32(h), _pad32(w))
+        if self._graph is None:
+            self._build_graph(shape)
+        elif shape != self._shape:
+            raise ValueError(f"image shape {shape} differs from the graph's {self._shape}")
+        g, x, y = self._graph
+        n = len(chunk)
+        with torch.inference_mode():
+            u8 = torch.from_numpy(np.stack(chunk)).to("cuda", non_blocking=True)  # (n, h, w, 3) BGR
+            x.zero_()
+            x[:n, :, :h, :w] = u8.flip(-1).permute(0, 3, 1, 2).to(x.dtype) / 255.0
+            g.replay()
+            pred = y[:n].float().cpu().numpy()
+        return [self._nms(pred[i]) for i in range(n)]
+
+    # ---- onnx ---------------------------------------------------------------------------
+
+    def _build(self, shape):
+        import onnxruntime as ort
+
+        path = onnx_path(self.model_path, shape, self.batch, self.half)
+        if not path.exists():
+            from ultralytics import YOLO
+
+            exported = YOLO(self.model_path).export(
+                format="onnx", imgsz=shape, half=self.half, batch=self.batch, dynamic=False, device=self.device,
+                verbose=False,
+            )
+            Path(exported).rename(path)
+        provider = _PROVIDERS[self.backend]
+        if provider not in ort.get_available_providers():
+            raise RuntimeError(f"{provider} not available in onnxruntime")
+        session = ort.InferenceSession(str(path), providers=[provider, "CPUExecutionProvider"])
+        if session.get_providers()[0] != provider:
+            raise RuntimeError(f"{provider} failed to load; onnxruntime fell back to {session.get_providers()[0]}")
+        self._session = session
+        self._input = self._session.get_inputs()[0].name
+        self._shape = shape
+
+    def _detect_onnx(self, chunk):
+        h, w = chunk[0].shape[:2]
+        shape = (_pad32(h), _pad32(w))
+        if self._session is None:
+            self._build(shape)
+        elif shape != self._shape:
+            raise ValueError(f"image shape {shape} differs from the session's {self._shape}")
+        n = len(chunk)
+        x = np.zeros((self.batch, 3, *shape), np.float16 if self.half else np.float32)
+        for i, img in enumerate(chunk):
+            x[i, :, :h, :w] = img[:, :, ::-1].transpose(2, 0, 1) * (1.0 / 255.0)  # BGR -> RGB, CHW
+        pred = self._session.run(None, {self._input: x})[0]  # (batch, 4 + classes, anchors)
+        return [self._nms(pred[i]) for i in range(n)]
+
+    def _nms(self, p) -> Dets:
+        p = p.astype(np.float32, copy=False)
+        scores = p[4:].max(0)
+        keep = scores >= self.conf
+        if not keep.any():
+            return []
+        cx, cy, bw, bh = p[0, keep], p[1, keep], p[2, keep], p[3, keep]
+        sc = scores[keep]
+        boxes = np.stack([cx - bw / 2, cy - bh / 2, bw, bh], 1)
+        idx = cv2.dnn.NMSBoxes(boxes.tolist(), sc.tolist(), self.conf, self.iou)
+        return [(float(cx[i]), float(cy[i]), float(sc[i])) for i in np.array(idx).reshape(-1)]

@@ -1,0 +1,90 @@
+micro benchmark: model best.pt, sample 11-05-57 cam 2 frame 1614, 100 runs after 10 warm-up
+
+backend        prec  size batch   p50 ms   p95 ms  ms/img   img/s
+torch          fp32  1280     1    16.14    16.44   16.14    62.0
+torch          fp32  1280     6    85.05    85.87   14.17    70.5
+torch          fp32  1280    12   172.84   174.69   14.40    69.4
+torch          fp32   384     1    12.76    13.15   12.76    78.4
+torch          fp32   384     6    17.78    18.06    2.96   337.5
+torch          fp32   384    12    30.57    31.03    2.55   392.5
+torch          fp32   256     1    12.65    13.64   12.65    79.1
+torch          fp32   256     6    15.23    15.87    2.54   394.0
+torch          fp32   256    12    18.53    18.64    1.54   647.6
+torch          fp16  1280     1    16.01    16.15   16.01    62.5
+torch          fp16  1280     6    62.84    63.86   10.47    95.5
+torch          fp16  1280    12   126.81   129.23   10.57    94.6
+torch          fp16   384     1    12.83    13.54   12.83    77.9
+torch          fp16   384     6    16.38    16.73    2.73   366.3
+torch          fp16   384    12    25.56    26.01    2.13   469.5
+torch          fp16   256     1    12.52    12.75   12.52    79.9
+torch          fp16   256     6    15.01    15.84    2.50   399.7
+torch          fp16   256    12    18.07    18.16    1.51   664.1
+onnx-rocm      fp32  1280     1    33.30    33.82   33.30    30.0
+onnx-rocm      fp32  1280     6   189.72   192.98   31.62    31.6
+onnx-rocm      fp32  1280    12   439.89   451.32   36.66    27.3
+onnx-rocm      fp32   384     1     8.22     8.73    8.22   121.7
+onnx-rocm      fp32   384     6    29.14    32.41    4.86   205.9
+onnx-rocm      fp32   384    12    56.27    62.00    4.69   213.3
+onnx-rocm      fp32   256     1     6.86     7.12    6.86   145.8
+onnx-rocm      fp32   256     6    15.83    16.17    2.64   379.0
+onnx-rocm      fp32   256    12    26.81    27.19    2.23   447.6
+onnx-rocm      fp16  1280     1    53.70    59.55   53.70    18.6
+onnx-rocm      fp16  1280     6   242.96   245.21   40.49    24.7
+onnx-rocm      fp16  1280    12   473.00   481.55   39.42    25.4
+onnx-rocm      fp16   384     1    16.74    18.87   16.74    59.7
+onnx-rocm      fp16   384     6    51.02    55.86    8.50   117.6
+onnx-rocm      fp16   384    12    86.65    92.56    7.22   138.5
+onnx-rocm      fp16   256     1     6.95     7.29    6.95   143.9
+onnx-rocm      fp16   256     6    27.75    32.01    4.62   216.2
+onnx-rocm      fp16   256    12    46.87    50.79    3.91   256.0
+onnx-migraphx  fp32  1280     1 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp32  1280     6 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp32  1280    12 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp32   384     1 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp32   384     6 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp32   384    12 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp32   256     1 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp32   256     6 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp32   256    12 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp16  1280     1 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp16  1280     6 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp16  1280    12 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp16   384     1 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp16   384     6 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp16   384    12 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp16   256     1 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp16   256     6 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+onnx-migraphx  fp16   256    12 skipped: RuntimeError: MIGraphXExecutionProvider failed to load; onnxruntime fell back to CPUExecutionProvider
+
+decode, 1280x720 H.264, 300 frames per video:
+  cv2.VideoCapture, 1 video:        0.84 ms/frame
+  PyAV (1 thread), 1 video:         1.25 ms/frame
+  cv2.VideoCapture, 6 videos / 6 threads:  1335.7 frames/s total
+
+## torch-graph backend (added after the first run; see ledger ruling)
+micro benchmark: model best.pt, sample 11-05-57 cam 2 frame 1614, 100 runs after 10 warm-up
+backend        prec  size batch   p50 ms   p95 ms  ms/img   img/s
+torch-graph    fp32  1280     1    14.34    14.53   14.34    69.7
+torch-graph    fp32  1280     6    67.40    68.22   11.23    89.0
+torch-graph    fp32  1280    12   139.77   140.61   11.65    85.9
+torch-graph    fp32   384     1     4.77     5.01    4.77   209.6
+torch-graph    fp32   384     6    12.91    13.03    2.15   464.8
+torch-graph    fp32   384    12    21.96    22.45    1.83   546.4
+torch-graph    fp32   320     1     4.55     4.57    4.55   219.8
+torch-graph    fp32   320     6    10.54    10.70    1.76   569.3
+torch-graph    fp32   320    12    17.19    17.34    1.43   698.1
+torch-graph    fp32   256     1     4.06     4.10    4.06   246.3
+torch-graph    fp32   256     6     8.07     8.28    1.34   743.5
+torch-graph    fp32   256    12    12.40    12.57    1.03   967.7
+torch-graph    fp16  1280     1    10.77    11.11   10.77    92.9
+torch-graph    fp16  1280     6    43.41    43.92    7.23   138.2
+torch-graph    fp16  1280    12    88.25    88.74    7.35   136.0
+torch-graph    fp16   384     1     4.86     5.07    4.86   205.8
+torch-graph    fp16   384     6    10.99    11.24    1.83   546.0
+torch-graph    fp16   384    12    17.54    17.85    1.46   684.2
+torch-graph    fp16   320     1     4.60     4.62    4.60   217.4
+torch-graph    fp16   320     6     8.81     8.89    1.47   681.0
+torch-graph    fp16   320    12    13.39    13.85    1.12   896.2
+torch-graph    fp16   256     1     4.19     4.21    4.19   238.7
+torch-graph    fp16   256     6     7.29     7.33    1.22   823.0
+torch-graph    fp16   256    12    10.41    10.47    0.87  1152.7
