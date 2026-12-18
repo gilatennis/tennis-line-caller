@@ -71,3 +71,6 @@ CLAUDE.md
 
 # call sound clips cut from third-party videos: local only, never committed
 app/web/public/sounds/
+
+# ONNX exports made by linecaller/speed (re-created on demand)
+models/ball_detection/weights/*.onnx
