@@ -72,7 +72,8 @@ same calls.) **No setting passes**, so the held-out takes were not run (there wa
   to 5 after a bounce (c384 r1: 76–90%), so the tracker is not thrown off by the bounce
   itself. In 44 (r1) to 73 (r2) of 319 bounce-camera views the crop run never saw the
   ball at all: with one full-frame search per set shared by six cameras, a camera
-  without a track is searched only every 6–12 frames (0.2–0.4 s at 30 fps).
+  without a track is searched only every 6–12 frames (0.2–0.4 s at 30 fps). Searching
+  twice as often helped less than this suggests (see "Reduced-size search and one side").
 
 ## Bugs found on the way (fixed)
 
@@ -87,11 +88,50 @@ fixed with tests; that alone took full frames from 88% to 99.8% detections kept.
 1. **Seed crops from other cameras.** When one camera tracks the ball, project it
    through the court calibration into the other cameras and crop there. This targets
    the fully missed views directly and costs crops, not full frames.
-2. **Cheaper acquisition search:** run full frames for untracked cameras at a smaller
-   input size (e.g. 640 px) or with a smaller model, so every untracked camera is
-   searched every set or two.
+2. ~~**Cheaper acquisition search** at a smaller input size~~: tried, loses far balls
+   (see "Reduced-size search" below). A smaller model was not tried.
 3. ~~Fix the metric~~ (done: moving-ball column and pass mark above).
 4. **Re-check at 60 fps.** At 30 fps the ball moves twice as far between frames as it
    will live, the worst case for crops. Rerun the best settings on the first 60 fps
    session from the fixed cameras.
 5. If none of that reaches the pass mark: faster or second GPU.
+
+## Reduced-size search and one side (2026-12-18)
+
+Plan: `docs/superpowers/plans/2026-12-18-moving-metric-and-search-resolution.md`. The
+full-frame search shrinks each frame on the GPU (exact `INTER_AREA` weights; a CPU shrink
+of six 720p frames took 30.5 ms, more than it saved) and maps detections back.
+
+**Full frames at reduced size, six cameras, tuning take** (match tolerance 3 px × 1280/size):
+
+| Size | Sets/s | p50 ms | Moving-ball det. kept | Calls (real bounces) |
+|---|---|---|---|---|
+| 1280 | 21.3 | 46.8 | 99.9% | 62 (58) |
+| 960 | 28.1 | 35.4 | 71.7% | 57 (54) |
+| 800 | 32.6 | 30.5 | 64.7% | 49 (45) |
+| 640 | 39.4 | 25.2 | 56.3% | 46 (42) |
+
+The lost balls are not found at all (the figures do not move at 10 or 20 px tolerance), and
+the baseline cameras lose most (960 px: camera 5 keeps 33%, camera 0 66%; the far-court net
+cameras 76–93%). Every call made is right; bounces go uncalled. **No size passes (Gate A)**,
+so the crop runs with several reduced-size searches per set were not run.
+
+**One side only: cameras 0–2 (near half), one GPU, 1280 px** (scored on those cameras;
+calls not scored, the labels include far-half bounces):
+
+| Setting | Sets/s | p50 / p95 ms | Moving-ball det. kept |
+|---|---|---|---|
+| full | 32.9 | 30.3 / 30.9 | 99.8% |
+| crops_rr c384 r1 | 68.4 | 16.1 / 20.3 | 78.0% |
+| (six-camera crops_rr c384 r1, cameras 0–2 only) | 45.6 | 22.4 | 74.5% |
+
+Half the cameras makes crops fast enough (68 sets/s) and searches each untracked camera
+every 3 sets instead of 6, but moving-ball kept only rises from 74.5% to 78%. Of the 244
+misses on cameras 0–2, 172 are frames where the camera reported nothing (no track and not
+searched) and 72 are frames where it tracked something else (median 320 px away). So
+search frequency is not the main lever, and full frames for one side need about 1.8× this
+GPU.
+
+**Decision:** neither a reduced-size search nor one side gives a setting that passes.
+Remaining routes are in the roadmap's Phase 6 bullet.
+

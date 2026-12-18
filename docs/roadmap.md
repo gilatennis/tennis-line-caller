@@ -191,9 +191,12 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
 - Replace single-ball-cam scheduling (`cpu-pre-filter-plan.md`) with ball-centred ROI crops
   batched across cameras: triangulation needs ≥ 2 cameras detecting at the same instant. Keep
   the CPU pre-filter for (re)acquisition. Live path uses `TimestampGridSynchronizer`.
-- Benchmark result (`speed-benchmark.md`): crops alone fail on acquisition. Start from
-  cross-camera crop seeding through the calibration and a cheaper full-frame search for
-  untracked cameras; the motion pre-filter as built was slower and no better.
+- Benchmark result (`speed-benchmark.md`): crops alone miss too many moving balls (62–78%
+  kept; pass mark 98%). A reduced-size full-frame search loses far balls (960 px: 72%) and is
+  ruled out; searching each camera twice as often (one side, 3 cameras) only lifts crops from
+  74.5% to 78%. Remaining routes: cross-camera crop seeding after Phase 1 calibration, the
+  60 fps re-check, and better tracking (a quarter of misses track the wrong object); else a
+  faster or second GPU. The motion pre-filter as built was slower and no better.
 
 ## Design notes
 
