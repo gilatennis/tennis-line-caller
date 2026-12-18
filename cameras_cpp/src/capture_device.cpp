@@ -14,7 +14,7 @@
 #include "libcamera/geometry.h"
 
 
-CaptureDevice::CaptureDevice() {
+CaptureDevice::CaptureDevice(int sensor_fps) : sensorFps_(sensor_fps) {
   acquireCamera();
   configureCamera();
   setCameraControls();
@@ -97,10 +97,11 @@ void CaptureDevice::configureCamera() {
 
 void CaptureDevice::setCameraControls() {
   ctrls_ = libcamera::ControlList(cam_->controls());
-  // TODO: fps settings should be set by consumer.
-  int64_t frame_time = 1000000 / 60; // 60fps | 1000000 is microseconds
+  int64_t frame_time = 1000000 / sensorFps_; // microseconds; integer division (60 fps -> 16666)
   ctrls_.set(libcamera::controls::FrameDurationLimits, libcamera::Span<const int64_t, 2>({ frame_time, frame_time }));
   ctrls_.set(libcamera::controls::AeEnable, true);
+  // Manual exposure: on a 12 MHz module (sensor_clock_mhz) the real exposure is
+  // setting × 24 / sensor_clock_mhz; scale the value by sensor_clock_mhz / 24.
   // ctrls_.set(libcamera::controls::ExposureTimeMode, libcamera::controls::ExposureTimeModeManual);
   // ctrls_.set(libcamera::controls::ExposureTime, 1500);
   // ctrls_.set(libcamera::controls::AnalogueGainMode, libcamera::controls::AnalogueGainModeManual);

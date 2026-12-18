@@ -1,9 +1,12 @@
 #include "stream_session.h"
 
 #include <iostream>
+#include <string>
+#include <utility>
 
 #include "capture_device.h"
 #include "capture_timestamp.h"
+#include "libcamera/control_ids.h"
 #include "h264_encoder.h"
 #include "h264_stream_sender.h"
 #include "mapped_buffer.h"
@@ -14,8 +17,13 @@ extern "C" {
 }
 
 StreamSession::StreamSession(CaptureDevice& capture, H264Encoder& encoder,
-                             H264StreamSender& sender, int height)
-    : capture_(capture), encoder_(encoder), sender_(sender), height_(height) {
+                             H264StreamSender& sender, int height,
+                             FrameRateCheck rateCheck)
+    : capture_(capture),
+      encoder_(encoder),
+      sender_(sender),
+      height_(height),
+      rateCheck_(std::move(rateCheck)) {
   capture_.setFrameReadyCallback(
       [this](libcamera::Request* request) { onFrameReady(request); });
   worker_ = std::thread(&StreamSession::workerLoop, this);
@@ -33,6 +41,7 @@ void StreamSession::play() {
   // initial state has no frames). Reset the encoder so the stream begins on a
   // keyframe.
   encoder_.reset();
+  rateCheck_.reset();
   playing_.store(true);
   capture_.start();
 }
@@ -84,6 +93,17 @@ void StreamSession::workerLoop() {
 }
 
 void StreamSession::processFrame(libcamera::Request* request) {
+  // Once per play: compare the real frame rate (sensor timestamps) with the
+  // target; a wrong sensor_clock_mhz shows up here and nowhere else.
+  const auto& md = request->metadata();
+  if (auto ts = md.get(libcamera::controls::SensorTimestamp)) {
+    auto fd = md.get(libcamera::controls::FrameDuration);
+    std::string line = rateCheck_.feed(*ts, fd ? *fd : -1);
+    if (!line.empty()) {
+      (line.rfind("warn:", 0) == 0 ? std::cerr : std::cout) << line << std::endl;
+    }
+  }
+
   const auto& buffers = request->buffers();
   for (auto bufferPair : buffers) {
     libcamera::FrameBuffer* buffer = bufferPair.second;

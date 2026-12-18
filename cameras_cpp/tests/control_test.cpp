@@ -67,6 +67,33 @@ static void test_cameras_json() {
                             "pi-camera-0", bad, err));
 }
 
+static void test_sensor_clock() {
+  std::string err;
+  SystemConfig def;  // key absent -> 24
+  CHECK(parse_cameras_json(kCameras, "pi-camera-5", def, err));
+  CHECK(def.sensor_clock_mhz == 24.0);
+
+  SystemConfig slow;
+  CHECK(parse_cameras_json(R"({"cameras":[{"hostname":"pi-camera-2","id":2,
+      "position":"NET_NEAR_RIGHT","stream_port":5002,"sensor_clock_mhz":12}]})",
+      "pi-camera-2", slow, err));
+  CHECK(slow.sensor_clock_mhz == 12.0);
+
+  for (const char* v : {"0", "-12", "\"12\"", "null", "0.5", "24000000", "1e-300"}) {
+    SystemConfig bad;
+    std::string j = std::string(R"({"cameras":[{"hostname":"pi-camera-2","id":2,)"
+        R"("stream_port":5002,"sensor_clock_mhz":)") + v + "}]}";
+    err.clear();
+    CHECK(!parse_cameras_json(j, "pi-camera-2", bad, err));
+    CHECK(err == "entry for pi-camera-2: sensor_clock_mhz must be a number from 1 to 100 (MHz)");
+  }
+
+  CHECK(requested_sensor_fps(60, 24.0) == 60);
+  CHECK(requested_sensor_fps(60, 12.0) == 120);
+  CHECK(requested_sensor_fps(60, 12.5) == 115);
+  CHECK(requested_sensor_fps(30, 12.0) == 60);
+}
+
 static void test_ipv4() {
   CHECK(is_ipv4("192.168.18.46"));
   CHECK(!is_ipv4("192.168.18"));
@@ -78,6 +105,7 @@ static void test_ipv4() {
 int main() {
   test_parse_control();
   test_cameras_json();
+  test_sensor_clock();
   test_ipv4();
   if (failures) {
     std::fprintf(stderr, "control_test: %d failure(s)\n", failures);
