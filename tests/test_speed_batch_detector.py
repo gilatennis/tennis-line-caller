@@ -152,3 +152,15 @@ def test_torch_graph_confidence_matches_torch_on_letterboxed_frame():
     got = BatchDetector(str(MODEL), imgsz=1280, backend="torch-graph", half=True).detect([frame])[0]
     assert ref
     _close(got, ref, 1.5, 0.05)
+
+
+def test_graph_resize_on_gpu_matches_cpu_resize(img):
+    """detect(images, resize=(h, w)) shrinks on the GPU; it must find what a cv2.INTER_AREA shrink
+    finds, in the small image's pixels."""
+    from linecaller.speed.batch_detector import BatchDetector
+
+    det = BatchDetector(str(MODEL), imgsz=800, backend="torch-graph", half=True, batch=6)
+    cpu = det.detect([cv2.resize(img, (800, 450), interpolation=cv2.INTER_AREA)])[0]
+    gpu = det.detect([img], resize=(450, 800))[0]
+    assert cpu, "sample frame should have a ball at 800 px"
+    _close(gpu, cpu, px=1.0, dc=0.05)

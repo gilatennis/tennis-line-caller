@@ -33,6 +33,7 @@ from linecaller.core.timebase import scale_window, take_fps
 from linecaller.paths import REPO_ROOT as ROOT
 from linecaller.speed.batch_detector import BACKENDS, BatchDetector
 from linecaller.speed.motion import MotionPrefilter
+from linecaller.speed.scaled import ScaledDetector
 from linecaller.speed.strategies import CropsMotion, CropsRoundRobin, FullFrame
 from linecaller.speed.timing import Timer, summarize
 
@@ -163,12 +164,15 @@ def _decoder(path: Path, q: queue.Queue, limit: int | None):
     q.put(None)
 
 
-def run_strategy(take_dir, strategy, seconds=None, fps=None):
+def run_strategy(take_dir, strategy, seconds=None, fps=None, cams=None):
     """Drive a strategy over a take's videos, as live: one decoder thread per camera, frames in lockstep.
 
-    A camera whose video has ended gets None while the others go on. Returns (detections rows, timing)."""
+    A camera whose video has ended gets None while the others go on. `cams` keeps only those camera
+    ids (None: all). Returns (detections rows, timing)."""
     take_dir = Path(take_dir)
     videos = {int(v.name.split("_")[1]): v for v in sorted(take_dir.glob("camera_*.mp4"))}
+    if cams is not None:
+        videos = {c: v for c, v in videos.items() if c in set(cams)}
     limit = None
     if seconds is not None:
         limit = int(round(seconds * float(fps if fps is not None else take_fps(take_dir))))
@@ -221,7 +225,9 @@ def write_detections(path: Path, rows) -> None:
 
 
 def build_strategy(a):
-    det_full = BatchDetector(str(MODEL), imgsz=1280, backend=a.backend, half=a.fp16, batch=6)
+    det_full = BatchDetector(str(MODEL), imgsz=a.full_size, backend=a.backend, half=a.fp16, batch=6)
+    if a.full_size < 1280:
+        det_full = ScaledDetector(det_full, a.full_size)
     det_full.warmup((720, 1280))
     if a.strategy == "full":
         return FullFrame(det_full)
@@ -235,7 +241,9 @@ def build_strategy(a):
 
 
 def params(a) -> dict:
-    p = {"backend": a.backend, "fp16": a.fp16}
+    p = {"backend": a.backend, "fp16": a.fp16, "full_size": a.full_size}
+    if a.cams is not None:
+        p["cams"] = sorted(a.cams)
     if a.strategy != "full":
         p["crop"] = a.crop
     if a.strategy == "crops_rr":
@@ -250,7 +258,7 @@ def run_cmd(a) -> dict:
     take_dir = ROOT / "recordings" / a.take
     name = a.name or a.strategy
     strategy = build_strategy(a)
-    rows, timing = run_strategy(take_dir, strategy, seconds=a.seconds)
+    rows, timing = run_strategy(take_dir, strategy, seconds=a.seconds, cams=a.cams)
     out = take_dir / "analysis" / "bench" / name
     write_detections(out / "detections.csv", rows)
     timing = {"take": a.take, "strategy": a.strategy, "params": params(a), **timing}
@@ -312,15 +320,23 @@ def score_cmd(a) -> str:
         fps = take_fps(tdir)
         tl = [lb for lb in labels if lb["take"] == take]
         full = schema.read_detections(tdir / "analysis" / "detections.csv")
+        cams = timing.get("params", {}).get("cams")
+        if cams is not None:  # a camera-subset run is judged on its own cameras only
+            full = full[full.camera_id.isin(cams)]
         strat = schema.read_detections(dets)
         bounces, window = [lb["frame"] for lb in tl], scale_window(KEPT_WINDOW, fps)
         kept = detections_kept(full, strat, bounces, window, tol_px=a.tol_px)
         moving = detections_kept(moving_reference(full, fps), strat, bounces, window, tol_px=a.tol_px)
         sc = run_eval.score(schema.read_calls(tdir / rel / "calls.csv"), tl, tol=scale_window(2.0, fps))
         scored.append(take)
+        calls = (
+            f"calls n/a (camera subset {cams}), "
+            if cams is not None
+            else f"precision {_pct(sc['precision'])}, call accuracy {_pct(sc['acc_all'])}, "
+            f"real bounces kept {_pct(sc['kept_real'])}, "
+        )
         row = (
-            f"- {take}: precision {_pct(sc['precision'])}, call accuracy {_pct(sc['acc_all'])}, "
-            f"real bounces kept {_pct(sc['kept_real'])}, detections kept near bounces {_pct(kept)}, "
+            f"- {take}: {calls}detections kept near bounces {_pct(kept)}, "
             f"moving detections kept near bounces {_pct(moving)} (tol {a.tol_px:g} px), "
             f"call delay median {summ['delay_median_s']} s; "
             f"timing: {timing.get('sets_per_s', '?')} sets/s, step p50 {timing.get('step_ms', {}).get('p50', '?')} ms"
@@ -359,6 +375,8 @@ def main(argv=None):
     r.add_argument("--backend", choices=BACKENDS, default="torch-graph")
     r.add_argument("--fp16", action="store_true")
     r.add_argument("--seconds", type=float)
+    r.add_argument("--full-size", type=int, default=1280, help="full-frame search input width (< 1280: resized)")
+    r.add_argument("--cams", type=int, nargs="+", help="only these camera ids (default: all)")
     r.add_argument("--name", help="output folder under analysis/bench/ (default: the strategy)")
     sc = sub.add_parser("score", help="replay and score a strategy's detections on the labelled takes")
     sc.add_argument("name", help="folder under analysis/bench/")

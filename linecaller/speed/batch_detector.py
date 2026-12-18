@@ -57,6 +57,18 @@ def onnx_path(model_path: str, shape: tuple[int, int], batch: int, half: bool) -
     return p.with_name(f"{p.stem}_{shape[0]}x{shape[1]}_b{batch}_{'fp16' if half else 'fp32'}.onnx")
 
 
+def _area_weights(n_in: int, n_out: int) -> np.ndarray:
+    """(n_out, n_in) matrix: each output pixel the coverage-weighted mean of the input pixels it
+    spans, as cv2.INTER_AREA shrinks."""
+    s = n_in / n_out
+    m = np.zeros((n_out, n_in), np.float32)
+    for i in range(n_out):
+        a, b = i * s, (i + 1) * s
+        for j in range(int(a), min(n_in, int(np.ceil(b)))):
+            m[i, j] = (min(b, j + 1) - max(a, j)) / s
+    return m
+
+
 class BatchDetector:
     def __init__(
         self,
@@ -79,20 +91,28 @@ class BatchDetector:
             from ultralytics import YOLO
 
             self.model = YOLO(model_path)
+        self._area = {}  # torch-graph resize: (h0, w0, h, w) -> (rows, cols) weight tensors
         self._graphs = {}  # torch-graph: bucket -> (graph, static input, static output), built when first needed
 
     # ---- public -------------------------------------------------------------------------
 
-    def detect(self, images: list[np.ndarray]) -> list[Dets]:
-        """(cx, cy, conf) per detection, one list per image, in that image's pixels."""
+    def detect(self, images: list[np.ndarray], resize: tuple[int, int] | None = None) -> list[Dets]:
+        """(cx, cy, conf) per detection, one list per image, in that image's pixels.
+
+        resize=(h, w): shrink every image to h×w first (box filter, as cv2.INTER_AREA) and report in
+        the shrunk image's pixels. The graph backend shrinks on the GPU; a CPU shrink of six 720p
+        frames costs more than the detection it saves."""
         if not images:
             return []
+        if resize is not None and self.backend != "torch-graph":
+            images = [cv2.resize(im, (resize[1], resize[0]), interpolation=cv2.INTER_AREA) for im in images]
+            resize = None
         if self.backend == "torch":
             return self._detect_torch(images)
-        run = self._detect_graph if self.backend == "torch-graph" else self._detect_onnx
         out: list[Dets] = []
         for i in range(0, len(images), self.batch):
-            out += run(list(images[i : i + self.batch]))
+            chunk = list(images[i : i + self.batch])
+            out += self._detect_graph(chunk, resize) if self.backend == "torch-graph" else self._detect_onnx(chunk)
         return out
 
     def warmup(self, image_shape: tuple[int, int]) -> None:
@@ -163,10 +183,10 @@ class BatchDetector:
         self._graphs[bucket] = (g, x, y, pinned)
         self._shape = shape
 
-    def _detect_graph(self, chunk):
+    def _detect_graph(self, chunk, resize=None):
         import torch
 
-        h, w = chunk[0].shape[:2]
+        h, w = resize if resize is not None else chunk[0].shape[:2]
         shape = (_pad32(h), _pad32(w))
         if self._shape is not None and shape != self._shape:
             raise ValueError(f"image shape {shape} differs from the graph's {self._shape}")
@@ -177,9 +197,21 @@ class BatchDetector:
         g, x, y, _ = self._graphs[bucket]
         top, left = _offsets(h, w, shape)
         with torch.inference_mode():
-            u8 = torch.from_numpy(np.stack(chunk)).to("cuda", non_blocking=True)  # (n, h, w, 3) BGR
+            u8 = torch.from_numpy(np.stack(chunk)).to("cuda", non_blocking=True)  # (n, h0, w0, 3) BGR
+            if resize is None:
+                img = u8.flip(-1).permute(0, 3, 1, 2).to(x.dtype) / 255.0
+            else:
+                h0, w0 = chunk[0].shape[:2]
+                key = (h0, w0, h, w)
+                if key not in self._area:
+                    self._area[key] = tuple(
+                        torch.from_numpy(_area_weights(a, b)).to("cuda") for a, b in ((h0, h), (w0, w))
+                    )
+                rows, cols = self._area[key]
+                small = rows @ u8.flip(-1).permute(0, 3, 1, 2).float() @ cols.T  # (n, 3, h, w), 0..255
+                img = (small.round() / 255.0).to(x.dtype)  # cv2 rounds to uint8
             x.fill_(_PAD)
-            x[:n, :, top : top + h, left : left + w] = u8.flip(-1).permute(0, 3, 1, 2).to(x.dtype) / 255.0
+            x[:n, :, top : top + h, left : left + w] = img
             g.replay()
             pred = y[:n].float().cpu().numpy()
         return [_shift(self._nms(pred[i]), top, left) for i in range(n)]

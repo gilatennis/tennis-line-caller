@@ -109,3 +109,14 @@ def test_moving_reference_ignores_non_det_rows():
 
     full = pd.DataFrame([[0, 1, "marker", 0.0, 0.0, 0.0, ""]], columns=schema.names(schema.DETECTIONS))
     assert moving_reference(full, fps=30.0).empty
+
+
+def test_run_strategy_cams_keeps_only_those_cameras(tmp_path):
+    from linecaller.tools.speed_bench import run_strategy
+
+    for c, name in ((0, "BASELINE_NEAR"), (1, "NET_NEAR_LEFT"), (5, "BASELINE_FAR")):
+        _video(tmp_path / f"camera_{c}_{name}.mp4", 5)
+    s = Echo()
+    rows, timing = run_strategy(tmp_path, s, fps=30.0, cams=[0, 1])
+    assert s.seen == [{0: True, 1: True}] * 5 and timing["sets"] == 5
+    assert {r[0] for r in rows} == {0, 1}
