@@ -24,12 +24,13 @@ from pathlib import Path
 
 import cv2
 
+import numpy as np
 import pandas as pd
 
-from linecaller.calls.clean_rallies import static_mask
+from linecaller.calls.clean_rallies import STILL_PX, WIN, static_mask
 from linecaller.core import eval_labels as el
 from linecaller.core import schema
-from linecaller.core.timebase import scale_window, take_fps
+from linecaller.core.timebase import scale_count, scale_window, take_fps
 from linecaller.paths import REPO_ROOT as ROOT
 from linecaller.speed.batch_detector import BACKENDS, BatchDetector
 from linecaller.speed.motion import MotionPrefilter
@@ -287,12 +288,33 @@ def detections_kept(full: pd.DataFrame, strat: pd.DataFrame, bounce_frames, wind
     return kept, len(ref)
 
 
+RECUR_N = 40  # a spot detected on >= 40 frames outside +-WIN is a fixed false detection, not a ball
+
+
+def recurring_mask(g: pd.DataFrame, fps: float) -> np.ndarray:
+    """True per row (one camera) if its STILL_PX spot holds detections on >= RECUR_N distinct frames
+    more than WIN frames away. Catches false detections that flicker too sparsely for static_mask;
+    a real ball rarely returns to the same 5 px (p90 <= 9 frames on cameras 2-4, tuning take)."""
+    win = scale_count(WIN, fps)
+    a = g[["frame", "cx", "cy"]].to_numpy(float)
+    order = np.argsort(a[:, 1])
+    xs = a[order, 1]
+    out = np.zeros(len(a), bool)
+    for i, (f, x, y) in enumerate(a):
+        lo, hi = np.searchsorted(xs, [x - STILL_PX, x + STILL_PX])
+        cand = a[order[lo:hi]]
+        m = (np.abs(cand[:, 1] - x) < STILL_PX) & (np.abs(cand[:, 2] - y) < STILL_PX) & (np.abs(cand[:, 0] - f) > win)
+        out[i] = len(np.unique(cand[m, 0])) >= RECUR_N
+    return out
+
+
 def moving_reference(full: pd.DataFrame, fps: float) -> pd.DataFrame:
-    """The ball detections of `full` that the rally cleaner's static rule (per camera) calls moving."""
+    """The ball detections of `full` that are neither static (the rally cleaner's static rule) nor on a
+    recurring false-detection spot (recurring_mask), judged per camera."""
     det = full[full.kind == "det"]
     keep = pd.Series(False, index=det.index)
     for _, g in det.groupby("camera_id"):
-        keep[g.index] = ~static_mask(g, fps)
+        keep[g.index] = ~static_mask(g, fps) & ~recurring_mask(g, fps)
     return det[keep]
 
 

@@ -102,6 +102,22 @@ def test_moving_reference_drops_static_rows():
     assert len(ref[ref.camera_id == 1]) == 1
 
 
+def test_moving_reference_drops_a_flickering_spot_that_recurs_across_the_take():
+    import pandas as pd
+
+    from linecaller.tools.speed_bench import moving_reference
+
+    # a false detection at (500, 300) every 20 frames for 2000 frames: too sparse for the
+    # static rule (1 neighbour in +-15 frames) but the same spot on 100 frames
+    rows = [[0, f, "det", 500.0 + (f % 3), 300.0, 0.6, ""] for f in range(0, 2000, 20)]
+    # a real ball crossing that spot once, and flying elsewhere
+    rows += [[0, f, "det", 300.0 + 20 * (f - 1000), 300.0, 0.9, ""] for f in range(1001, 1021)]
+    full = pd.DataFrame(rows, columns=schema.names(schema.DETECTIONS))
+    ref = moving_reference(full, fps=30.0)
+    # the ball's frame 1010 sits exactly on the spot (cx 500) and goes with it: position alone can't tell
+    assert set(ref.frame) == set(range(1001, 1021)) - {1010}
+
+
 def test_moving_reference_ignores_non_det_rows():
     import pandas as pd
 

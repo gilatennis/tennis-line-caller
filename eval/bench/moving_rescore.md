@@ -1,0 +1,33 @@
+# Moving-ball kept near bounces, rescored (tuning take 10-58-29, 2026-12-18)
+
+old = static rule only; new = static rule + recurring-spot rule (`recurring_mask`, RECUR_N 40). No replay: detections only.
+
+```
+full_640                     sets/s  39.4  moving kept old  56.3%  new  66.8% (1322/1980)
+full_800                     sets/s  32.6  moving kept old  64.7%  new  74.6% (1477/1980)
+full_960                     sets/s  28.1  moving kept old  71.7%  new  82.6% (1636/1980)
+full_fp16                    sets/s  21.3  moving kept old  99.9%  new  99.9% (1979/1980)
+mo_c320_f15_m1               sets/s  43.4  moving kept old  67.0%  new  78.8% (1561/1980)
+mo_c320_f15_m2               sets/s  38.5  moving kept old  69.4%  new  81.4% (1612/1980)
+mo_c320_f30_m1               sets/s  44.2  moving kept old  65.6%  new  77.8% (1540/1980)
+mo_c320_f30_m2               sets/s  38.9  moving kept old  69.3%  new  81.7% (1617/1980)
+mo_c320_f60_m1               sets/s  44.5  moving kept old  65.7%  new  78.1% (1547/1980)
+mo_c320_f60_m2               sets/s  39.2  moving kept old  68.8%  new  81.4% (1611/1980)
+mo_c384_f15_m1               sets/s  39.3  moving kept old  69.3%  new  81.5% (1613/1980)
+mo_c384_f15_m2               sets/s  33.9  moving kept old  72.6%  new  85.0% (1683/1980)
+mo_c384_f30_m1               sets/s  39.8  moving kept old  68.0%  new  80.6% (1595/1980)
+mo_c384_f30_m2               sets/s  34.2  moving kept old  72.3%  new  85.1% (1684/1980)
+mo_c384_f60_m1               sets/s  40.0  moving kept old  68.0%  new  80.8% (1599/1980)
+mo_c384_f60_m2               sets/s  34.5  moving kept old  72.1%  new  84.9% (1682/1980)
+offline                      sets/s   0.0  moving kept old 100.0%  new 100.0% (1980/1980)
+rr_c256_r1                   sets/s  51.8  moving kept old  70.6%  new  80.6% (1596/1980)
+rr_c256_r2                   sets/s  74.9  moving kept old  62.1%  new  71.9% (1423/1980)
+rr_c320_r1                   sets/s  48.6  moving kept old  72.1%  new  81.9% (1622/1980)
+rr_c320_r2                   sets/s  69.5  moving kept old  63.3%  new  72.5% (1435/1980)
+rr_c384_r1                   sets/s  45.6  moving kept old  74.1%  new  83.9% (1661/1980)
+rr_c384_r2                   sets/s  63.1  moving kept old  65.6%  new  74.4% (1474/1980)
+rr_c512_r1                   sets/s  39.8  moving kept old  77.5%  new  86.9% (1720/1980)
+rr_c512_r2                   sets/s  54.0  moving kept old  67.4%  new  76.6% (1516/1980)
+side_full                    sets/s  32.9  moving kept old  99.8%  new 100.0% (857/857)
+side_rr_c384_r1              sets/s  68.4  moving kept old  78.0%  new  89.6% (768/857)
+```
