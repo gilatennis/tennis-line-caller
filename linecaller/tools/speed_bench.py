@@ -1,7 +1,7 @@
 """Speed benchmark for real-time detection (roadmap "Next" step 3).
 
   speed_bench.py micro [--sizes 1280 384 256] [--batches 1 6 12] [--backends torch onnx-rocm] [--runs 100]
-  speed_bench.py run <date>/<time> --strategy full|crops_rr|crops_motion [--crop 384] [--reacquire-every 1]
+  speed_bench.py run <date>/<time> --strategy full|crops_rr|crops_motion|crops_seeded [--crop 384] [--reacquire-every 1]
                  [--full-every 30] [--backend torch-graph] [--fp16] [--seconds N] [--name NAME]
 
   speed_bench.py score <name> [--takes 10-58-29 ...]
@@ -35,11 +35,13 @@ from linecaller.paths import REPO_ROOT as ROOT
 from linecaller.speed.batch_detector import BACKENDS, BatchDetector
 from linecaller.speed.motion import MotionPrefilter
 from linecaller.speed.scaled import ScaledDetector
-from linecaller.speed.strategies import CropsMotion, CropsRoundRobin, FullFrame
+from linecaller.core.camera_pose import load_poses
+from linecaller.speed.seeding import Seeder
+from linecaller.speed.strategies import CropsMotion, CropsRoundRobin, CropsSeeded, FullFrame
 from linecaller.speed.timing import Timer, summarize
 
 BUDGET_SETS_PER_S = 60.0
-STRATEGIES = ("full", "crops_rr", "crops_motion")
+STRATEGIES = ("full", "crops_rr", "crops_motion", "crops_seeded")
 SESSION = "2026-09-15"
 KEPT_WINDOW = 5.0  # frames at 30 fps either side of a labelled bounce
 KEPT_TOL_PX = 3.0
@@ -238,6 +240,12 @@ def build_strategy(a):
         return CropsRoundRobin(
             det_full, det_crop, crop=a.crop, reacquire_every=a.reacquire_every, full_per_set=a.full_per_set
         )
+    if a.strategy == "crops_seeded":
+        seeder = Seeder(load_poses(ROOT / "calibration" / SESSION), crop=a.crop, max_crops=a.max_seed_crops)
+        return CropsSeeded(
+            det_full, det_crop, seeder, crop=a.crop, reacquire_every=a.reacquire_every,
+            full_per_set=a.full_per_set, max_seed_total=a.max_seed_total, seed_tracked=a.seed_tracked,
+        )
     return CropsMotion(
         det_full, det_crop, MotionPrefilter(max_candidates=a.max_candidates), crop=a.crop, full_every=a.full_every
     )
@@ -249,9 +257,13 @@ def params(a) -> dict:
         p["cams"] = sorted(a.cams)
     if a.strategy != "full":
         p["crop"] = a.crop
-    if a.strategy == "crops_rr":
+    if a.strategy in ("crops_rr", "crops_seeded"):
         p["reacquire_every"] = a.reacquire_every
         p["full_per_set"] = a.full_per_set
+    if a.strategy == "crops_seeded":
+        p["max_seed_crops"] = a.max_seed_crops
+        p["max_seed_total"] = a.max_seed_total
+        p["seed_tracked"] = a.seed_tracked
     if a.strategy == "crops_motion":
         p["full_every"] = a.full_every
         p["max_candidates"] = a.max_candidates
@@ -407,6 +419,9 @@ def main(argv=None):
     r.add_argument("--full-per-set", type=int, default=1, help="crops_rr: untracked cameras searched per set")
     r.add_argument("--full-every", type=int, default=30)
     r.add_argument("--max-candidates", type=int, default=4, help="crops_motion: motion crops per camera")
+    r.add_argument("--max-seed-crops", type=int, default=3, help="crops_seeded: seed crops per camera")
+    r.add_argument("--max-seed-total", type=int, default=6, help="crops_seeded: seed crops per set")
+    r.add_argument("--seed-tracked", action="store_true", help="crops_seeded: also seed a camera tracking elsewhere")
     r.add_argument("--backend", choices=BACKENDS, default="torch-graph")
     r.add_argument("--fp16", action="store_true")
     r.add_argument("--seconds", type=float)

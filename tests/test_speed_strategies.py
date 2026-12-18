@@ -149,3 +149,54 @@ def test_full_per_set_rotates_over_untracked_cameras():
         s.step(f, {c: frame() for c in range(6)})
         searched.append(set(s.last_full_cams))
     assert searched == [{0, 1}, {2, 3}, {4, 5}] and s.stats()["full_images"] == 6
+
+
+# ---------------------------------------------------------------- cross-camera seeding
+
+
+def _seeded_setup(cams_tracking, ball=(1.0, 1.2, 5.0), blob_cam=None, **kw):
+    from linecaller.core.camera_pose import fit_pose
+    from linecaller.speed.seeding import Seeder
+    from linecaller.speed.strategies import CropsSeeded
+    from tests.test_camera_pose import synthetic_calibration
+    from tests.test_speed_seeding import rig
+
+    poses = dict(rig)
+    poses[3] = fit_pose(synthetic_calibration(f=700.0, centre=(0.0, 3.0, -17.0), look_at=(0.0, 0.0, 6.0))[0])
+    b = np.array([ball])
+    uv = {c: tuple(p.project(b)[0]) for c, p in poses.items()}
+    assert all(np.isfinite(v).all() for v in uv.values())
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsSeeded(full, crop, Seeder(poses, crop=384), crop=384, reacquire_every=100, **kw)
+    for c in cams_tracking:
+        s._t(c).update(0, [(*uv[c], 0.9)])
+    blob = None
+    if blob_cam is not None:
+        u, v = uv[blob_cam]
+        blob = (u - 400.0 if u > 640 else u + 400.0, v)
+        s._t(blob_cam).update(0, [(*blob, 0.9)])
+    s._sets = 1  # not a full-frame set
+    frames = {c: frame([uv[c]] + ([blob] if c == blob_cam else [])) for c in poses}
+    return s, full, frames, uv
+
+
+def test_untracked_camera_gets_a_crop_at_the_triangulated_ball():
+    s, full, frames, uv = _seeded_setup((0, 1, 3))
+    out = s.step(1, frames)
+    assert near(out[2], *uv[2], tol=3.0)
+    assert full.calls == []
+    assert s.stats()["seed_crops"] == 1
+
+
+def test_seed_total_is_capped_per_set():
+    s, _, frames, uv = _seeded_setup((0, 1), max_seed_total=1)
+    out = s.step(1, frames)
+    assert s.stats()["seed_crops"] == 1
+    assert near(out[2], *uv[2], tol=3.0) != near(out[3], *uv[3], tol=3.0)  # exactly one of the two found it
+
+
+def test_seed_tracked_adds_a_crop_only_when_the_track_is_elsewhere():
+    s, _, frames, uv = _seeded_setup((0, 1), blob_cam=2, seed_tracked=True)
+    assert near(s.step(1, frames)[2], *uv[2], tol=3.0)
+    s, _, frames, uv = _seeded_setup((0, 1), blob_cam=2, seed_tracked=False)
+    assert not near(s.step(1, frames)[2], *uv[2], tol=3.0)

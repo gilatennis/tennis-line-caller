@@ -3,6 +3,8 @@
   FullFrame        every camera's full frame, one batched call (what replay does today)
   CropsRoundRobin  a crop around each moving ball a camera is tracking, plus one full frame per
                    reacquire_every sets for the next camera in turn that tracks nothing
+  CropsSeeded      like CropsRoundRobin, but a camera that tracks nothing gets crops where the other
+                   cameras' tracks put the ball (Seeder: triangulated, or along one camera's ray)
   CropsMotion      like CropsRoundRobin, but a camera that tracks nothing gets crops at the CPU
                    motion pre-filter's candidates; a full frame every full_every sets as a safety net
 
@@ -10,6 +12,7 @@ step() returns {cam: [(cx, cy, conf)]} in frame pixels, for the cameras that had
 """
 
 import cv2
+import numpy as np
 
 from linecaller.speed.crops import crop_box, dedupe, to_frame
 
@@ -128,6 +131,9 @@ class CropsRoundRobin:
     def _extra_crops(self, f, cam, img) -> list[tuple[float, float]]:
         return []
 
+    def _tracked_extra(self, f, cam, tracked) -> list[tuple[float, float]]:
+        return []  # crops added on top of a tracking camera's own (CropsSeeded with seed_tracked)
+
     def step(self, frame_idx, frames) -> dict[int, Dets]:
         f = frame_idx
         cams = [c for c in sorted(frames) if frames[c] is not None]
@@ -144,7 +150,8 @@ class CropsRoundRobin:
             if c in full_cams:
                 continue
             h, w = img.shape[:2]
-            centres = self._t(c).crop_centres(f, self.max_tracks) or extra
+            tracked = self._t(c).crop_centres(f, self.max_tracks)
+            centres = tracked + self._tracked_extra(f, c, tracked) if tracked else extra
             for cx, cy in centres:
                 x0, y0 = crop_box(cx, cy, self.crop, w, h)
                 jobs.append((c, x0, y0, img[y0 : y0 + self.crop, x0 : x0 + self.crop]))
@@ -184,3 +191,56 @@ class CropsMotion(CropsRoundRobin):
         # every frame goes through the pre-filter so its previous-frame reference stays current
         gray = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         return self.prefilter.push(cam, gray)
+
+
+class CropsSeeded(CropsRoundRobin):
+    def __init__(self, det_full, det_crop, seeder, crop: int = 384, reacquire_every: int = 1,
+                 full_per_set: int = 1, max_seed_total: int = 6, seed_tracked: bool = False, **kw):
+        super().__init__(det_full, det_crop, crop=crop, reacquire_every=reacquire_every,
+                         full_per_set=full_per_set, **kw)
+        self.seeder, self.max_seed_total, self.seed_tracked = seeder, max_seed_total, seed_tracked
+        self._plan: dict[int, list[tuple[float, float]]] = {}
+        self._seed_rr = 0
+        self._seeds = 0
+
+    # runs first in step(), before any detection: plan this set's seed crops from the tracks as they are
+    def _full_cams(self, f, cams):
+        full = super()._full_cams(f, cams)
+        obs = {c: cc for c in cams if (cc := self._t(c).crop_centres(f, self.max_tracks))}
+        want = {}
+        for c in cams:
+            if c in full or c not in self.seeder.poses:
+                continue
+            others = {k: v for k, v in obs.items() if k != c}
+            if not others:
+                continue
+            if c not in obs:
+                want[c] = [(x, y) for x, y, _ in self.seeder.seeds(others, c)]
+            elif self.seed_tracked:
+                gate = self._track_args[0]
+                want[c] = [(x, y) for x, y, k in self.seeder.seeds(others, c)
+                           if k == "tri" and all(np.hypot(x - a, y - b) > gate for a, b in obs[c])]
+        order = sorted(want)
+        if order:
+            r = self._seed_rr % len(order)
+            order = order[r:] + order[:r]
+            self._seed_rr += 1
+        plan, n, i = {c: [] for c in want}, 0, 0
+        while n < self.max_seed_total and any(i < len(want[c]) for c in order):
+            for c in order:
+                if i < len(want[c]) and n < self.max_seed_total:
+                    plan[c].append(want[c][i])
+                    n += 1
+            i += 1
+        self._plan = plan
+        self._seeds += n
+        return full
+
+    def _extra_crops(self, f, cam, img):
+        return self._plan.get(cam, [])
+
+    def _tracked_extra(self, f, cam, tracked):
+        return self._plan.get(cam, [])
+
+    def stats(self) -> dict:
+        return {**super().stats(), "seed_crops": self._seeds}
