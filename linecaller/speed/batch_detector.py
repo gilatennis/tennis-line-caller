@@ -3,8 +3,9 @@
 Backends:
   torch          best.pt through ultralytics (what the pipeline uses today)
   torch-graph    the same network, its forward pass captured once as a GPU graph per input shape and
-                 replayed; removes the ~5 ms of kernel-launch overhead per call. Batch is fixed: shorter
-                 lists are padded and the padding's results dropped
+                 replayed; removes the ~5 ms of kernel-launch overhead per call. One graph per batch
+                 bucket (1, 2, 4, 6, 8, 12, ... up to batch); a list is padded to the smallest bucket that
+                 holds it and the padding's results dropped
   onnx-rocm      best.pt exported once to ONNX, run by onnxruntime's ROCm provider
   onnx-migraphx  the same ONNX file, run by onnxruntime's MIGraphX provider
 
@@ -29,6 +30,7 @@ BACKENDS = ("torch", "torch-graph", "onnx-rocm", "onnx-migraphx")
 _PROVIDERS = {"onnx-rocm": "ROCMExecutionProvider", "onnx-migraphx": "MIGraphXExecutionProvider"}
 
 Dets = list[tuple[float, float, float]]
+_BUCKETS = (1, 2, 4, 6, 8, 12, 16, 24, 32)
 
 
 def _pad32(n: int) -> int:
@@ -62,7 +64,7 @@ class BatchDetector:
             from ultralytics import YOLO
 
             self.model = YOLO(model_path)
-        self._graph = None  # torch-graph: (graph, static input, static output), built on the first call
+        self._graphs = {}  # torch-graph: bucket -> (graph, static input, static output), built when first needed
 
     # ---- public -------------------------------------------------------------------------
 
@@ -77,6 +79,14 @@ class BatchDetector:
         for i in range(0, len(images), self.batch):
             out += run(list(images[i : i + self.batch]))
         return out
+
+    def warmup(self, image_shape: tuple[int, int]) -> None:
+        """Run every batch size once on blank images of this (h, w), so no graph capture, export or
+        compilation happens later inside a timed region."""
+        blank = np.zeros((*image_shape, 3), np.uint8)
+        sizes = [b for b in _BUCKETS if b <= self.batch] if self.backend == "torch-graph" else [self.batch]
+        for b in sizes:
+            self.detect([blank] * b)
 
     @property
     def providers(self) -> list[str]:
@@ -101,13 +111,20 @@ class BatchDetector:
 
     # ---- torch-graph --------------------------------------------------------------------
 
-    def _build_graph(self, shape):
+    @property
+    def graph_buckets(self) -> list[int]:
+        return list(self._graphs)
+
+    def _bucket(self, n: int) -> int:
+        return next((b for b in _BUCKETS if n <= b <= self.batch), self.batch)
+
+    def _build_graph(self, shape, bucket):
         import torch
 
         dtype = torch.float16 if self.half else torch.float32
         net = self.model.model.to("cuda").eval()
         net = net.half() if self.half else net.float()
-        x = torch.zeros((self.batch, 3, *shape), device="cuda", dtype=dtype)
+        x = torch.zeros((bucket, 3, *shape), device="cuda", dtype=dtype)
         with torch.inference_mode():
             side = torch.cuda.Stream()
             side.wait_stream(torch.cuda.current_stream())
@@ -119,7 +136,7 @@ class BatchDetector:
             with torch.cuda.graph(g):
                 y = net(x)
         y = y[0] if isinstance(y, (list, tuple)) else y
-        self._graph = (g, x, y)
+        self._graphs[bucket] = (g, x, y)
         self._shape = shape
 
     def _detect_graph(self, chunk):
@@ -127,12 +144,13 @@ class BatchDetector:
 
         h, w = chunk[0].shape[:2]
         shape = (_pad32(h), _pad32(w))
-        if self._graph is None:
-            self._build_graph(shape)
-        elif shape != self._shape:
+        if self._shape is not None and shape != self._shape:
             raise ValueError(f"image shape {shape} differs from the graph's {self._shape}")
-        g, x, y = self._graph
         n = len(chunk)
+        bucket = self._bucket(n)
+        if bucket not in self._graphs:
+            self._build_graph(shape, bucket)
+        g, x, y = self._graphs[bucket]
         with torch.inference_mode():
             u8 = torch.from_numpy(np.stack(chunk)).to("cuda", non_blocking=True)  # (n, h, w, 3) BGR
             x.zero_()

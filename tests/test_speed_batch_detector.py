@@ -99,3 +99,21 @@ def test_torch_graph_crops_padded_batch(img):
     got = det.detect([blank, crop])  # 2 images into a batch-6 graph
     assert len(got) == 2 and got[0] == []
     assert any(abs(x + x0 - cx) < 2.0 and abs(y + y0 - cy) < 2.0 for x, y, _ in got[1])
+
+
+def test_torch_graph_uses_smallest_bucket(img):
+    from linecaller.speed.batch_detector import BatchDetector
+
+    det = BatchDetector(str(MODEL), imgsz=384, backend="torch-graph", half=True, batch=12)
+    crop = img[:384, :384]
+    det.detect([crop])
+    det.detect([crop] * 5)
+    assert sorted(det.graph_buckets) == [1, 6]
+
+
+def test_warmup_captures_every_bucket(img):
+    from linecaller.speed.batch_detector import BatchDetector
+
+    det = BatchDetector(str(MODEL), imgsz=384, backend="torch-graph", half=True, batch=6)
+    det.warmup((384, 384))
+    assert sorted(det.graph_buckets) == [1, 2, 4, 6]

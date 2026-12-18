@@ -1,17 +1,32 @@
 """Speed benchmark for real-time detection (roadmap "Next" step 3).
 
   speed_bench.py micro [--sizes 1280 384 256] [--batches 1 6 12] [--backends torch onnx-rocm] [--runs 100]
+  speed_bench.py run <date>/<time> --strategy full|crops_rr|crops_motion [--crop 384] [--reacquire-every 1]
+                 [--full-every 30] [--backend torch-graph] [--fp16] [--seconds N] [--name NAME]
+
+run writes recordings/<take>/analysis/bench/<name>/detections.csv and timing.json.
 """
 
 import argparse
+import csv
+import json
+import queue
 import threading
+import time
 from pathlib import Path
 
 import cv2
 
+from linecaller.core import schema
+from linecaller.core.timebase import take_fps
 from linecaller.paths import REPO_ROOT as ROOT
 from linecaller.speed.batch_detector import BACKENDS, BatchDetector
+from linecaller.speed.motion import MotionPrefilter
+from linecaller.speed.strategies import CropsMotion, CropsRoundRobin, FullFrame
 from linecaller.speed.timing import Timer, summarize
+
+BUDGET_SETS_PER_S = 60.0
+STRATEGIES = ("full", "crops_rr", "crops_motion")
 
 MODEL = ROOT / "models" / "ball_detection" / "weights" / "best.pt"
 SAMPLE_TAKE = ROOT / "recordings" / "2026-09-15" / "11-05-57"
@@ -122,6 +137,110 @@ def micro(a) -> str:
     return "\n".join(lines + dec) + "\n"
 
 
+def _decoder(path: Path, q: queue.Queue, limit: int | None):
+    cap = cv2.VideoCapture(str(path))
+    n = 0
+    while limit is None or n < limit:
+        ok, img = cap.read()
+        if not ok:
+            break
+        q.put(img)
+        n += 1
+    q.put(None)
+
+
+def run_strategy(take_dir, strategy, seconds=None, fps=None):
+    """Drive a strategy over a take's videos, as live: one decoder thread per camera, frames in lockstep.
+
+    A camera whose video has ended gets None while the others go on. Returns (detections rows, timing)."""
+    take_dir = Path(take_dir)
+    videos = {int(v.name.split("_")[1]): v for v in sorted(take_dir.glob("camera_*.mp4"))}
+    limit = None
+    if seconds is not None:
+        limit = int(round(seconds * float(fps if fps is not None else take_fps(take_dir))))
+    queues = {c: queue.Queue(maxsize=16) for c in videos}
+    for c, v in videos.items():
+        threading.Thread(target=_decoder, args=(v, queues[c], limit), daemon=True).start()
+    done: set[int] = set()
+    rows, step_ms, wait_ms = [], [], []
+    f = 0
+    t0 = time.perf_counter()
+    while True:
+        tw = time.perf_counter()
+        frames = {}
+        for c, q in queues.items():
+            img = None if c in done else q.get()
+            if img is None:
+                done.add(c)
+            frames[c] = img
+        wait_ms.append((time.perf_counter() - tw) * 1000.0)
+        if len(done) == len(queues):
+            wait_ms.pop()
+            break
+        with Timer() as t:
+            out = strategy.step(f, frames)
+        step_ms.append(t.ms)
+        for c in sorted(out):
+            for x, y, conf in out[c]:
+                rows.append([c, f, "det", f"{x:.1f}", f"{y:.1f}", f"{conf:.3f}", ""])
+        f += 1
+    wall = time.perf_counter() - t0
+    sets_per_s = f / wall if wall > 0 else 0.0
+    timing = {
+        "sets": f,
+        "step_ms": summarize(step_ms),
+        "decode_wait_ms_per_set": summarize(wait_ms),
+        "wall_s": round(wall, 2),
+        "sets_per_s": round(sets_per_s, 1),
+        "fits_60": sets_per_s >= BUDGET_SETS_PER_S,
+        **strategy.stats(),
+    }
+    return rows, timing
+
+
+def write_detections(path: Path, rows) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(schema.names(schema.DETECTIONS))
+        w.writerows(rows)
+
+
+def build_strategy(a):
+    det_full = BatchDetector(str(MODEL), imgsz=1280, backend=a.backend, half=a.fp16, batch=6)
+    det_full.warmup((720, 1280))
+    if a.strategy == "full":
+        return FullFrame(det_full)
+    det_crop = BatchDetector(str(MODEL), imgsz=a.crop, backend=a.backend, half=a.fp16, batch=12)
+    det_crop.warmup((a.crop, a.crop))
+    if a.strategy == "crops_rr":
+        return CropsRoundRobin(det_full, det_crop, crop=a.crop, reacquire_every=a.reacquire_every)
+    return CropsMotion(det_full, det_crop, MotionPrefilter(), crop=a.crop, full_every=a.full_every)
+
+
+def params(a) -> dict:
+    p = {"backend": a.backend, "fp16": a.fp16}
+    if a.strategy != "full":
+        p["crop"] = a.crop
+    if a.strategy == "crops_rr":
+        p["reacquire_every"] = a.reacquire_every
+    if a.strategy == "crops_motion":
+        p["full_every"] = a.full_every
+    return p
+
+
+def run_cmd(a) -> dict:
+    take_dir = ROOT / "recordings" / a.take
+    name = a.name or a.strategy
+    strategy = build_strategy(a)
+    rows, timing = run_strategy(take_dir, strategy, seconds=a.seconds)
+    out = take_dir / "analysis" / "bench" / name
+    write_detections(out / "detections.csv", rows)
+    timing = {"take": a.take, "strategy": a.strategy, "params": params(a), **timing}
+    (out / "timing.json").write_text(json.dumps(timing, indent=2))
+    return timing
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -132,7 +251,19 @@ def main(argv=None):
     m.add_argument("--runs", type=int, default=100)
     m.add_argument("--decode-frames", type=int, default=300)
     m.add_argument("--out", help="also write the table to this file")
+    r = sub.add_parser("run", help="time a detection strategy over a take and write its detections")
+    r.add_argument("take", help="<date>/<time> under recordings/")
+    r.add_argument("--strategy", choices=STRATEGIES, required=True)
+    r.add_argument("--crop", type=int, default=384)
+    r.add_argument("--reacquire-every", type=int, default=1)
+    r.add_argument("--full-every", type=int, default=30)
+    r.add_argument("--backend", choices=BACKENDS, default="torch-graph")
+    r.add_argument("--fp16", action="store_true")
+    r.add_argument("--seconds", type=float)
+    r.add_argument("--name", help="output folder under analysis/bench/ (default: the strategy)")
     a = ap.parse_args(argv)
+    if a.cmd == "run":
+        print(json.dumps(run_cmd(a), indent=2))
     if a.cmd == "micro":
         txt = micro(a)
         if a.out:

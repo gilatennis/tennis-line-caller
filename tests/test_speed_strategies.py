@@ -1,0 +1,125 @@
+import numpy as np
+
+from linecaller.speed.strategies import CropsMotion, CropsRoundRobin, FullFrame
+
+H, W = 720, 1280
+
+
+def frame(balls=()):
+    img = np.zeros((H, W, 3), np.uint8)
+    for x, y in balls:
+        img[int(y) - 3 : int(y) + 3, int(x) - 3 : int(x) + 3] = 255
+    return img
+
+
+class FakeDetector:
+    """Finds the white squares in each image: a detector that sees exactly what is there."""
+
+    def __init__(self):
+        self.calls = []
+
+    def detect(self, images):
+        self.calls.append([im.shape[:2] for im in images])
+        out = []
+        for im in images:
+            g = im[:, :, 0] > 0
+            dets = []
+            if g.any():
+                import cv2
+
+                n, _, _, cents = cv2.connectedComponentsWithStats(g.astype(np.uint8))
+                dets = [(float(c[0]), float(c[1]), 0.9) for c in cents[1:n]]
+            out.append(dets)
+        return out
+
+
+def near(dets, x, y, tol=2.0):
+    return any(abs(dx - x) < tol and abs(dy - y) < tol for dx, dy, _ in dets)
+
+
+def test_full_frame_calls_detector_once_per_set():
+    det = FakeDetector()
+    s = FullFrame(det)
+    out = s.step(0, {c: frame([(100 + c, 200)]) for c in range(6)})
+    assert len(det.calls) == 1 and len(det.calls[0]) == 6
+    assert all(near(out[c], 100 + c, 200) for c in range(6))
+
+
+def test_crops_follow_the_ball_after_reacquisition():
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsRoundRobin(full, crop, crop=384, reacquire_every=1)
+    for f in range(12):
+        x = 200 + 20 * f
+        out = s.step(f, {2: frame([(x, 300)])})
+        assert near(out[2], x, 300), f"frame {f}"
+    # after the first full frame found it, the ball was followed by crops, not full frames
+    assert sum(1 for c in crop.calls for shp in c if shp == (384, 384)) >= 10
+    assert len(full.calls) <= 2
+
+
+def test_lost_ball_returns_to_reacquisition():
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsRoundRobin(full, crop, crop=384, reacquire_every=1, max_miss=3)
+    for f in range(3):
+        s.step(f, {0: frame([(400 + 20 * f, 300)])})
+    n_full = len(full.calls)
+    for f in range(3, 12):
+        s.step(f, {0: frame()})
+    assert len(full.calls) > n_full
+
+
+def test_camera_without_frame_is_skipped():
+    det = FakeDetector()
+    out = FullFrame(det).step(0, {0: frame([(50, 50)]), 3: None})
+    assert 3 not in out and near(out[0], 50, 50)
+    full, crop = FakeDetector(), FakeDetector()
+    out = CropsRoundRobin(full, crop).step(0, {0: None, 1: frame([(50, 50)])})
+    assert 0 not in out
+
+
+def test_overlapping_crops_are_deduped():
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsRoundRobin(full, crop, crop=384, reacquire_every=1000)
+    s.step(0, {0: frame([(500, 300), (510, 300)])})  # first set: full frame finds both balls
+    for f in range(1, 4):
+        out = s.step(f, {0: frame([(500 + 10 * f, 300), (510 + 10 * f, 300)])})
+    # both crops cover both balls; each ball is reported once
+    assert len(out[0]) == 2
+
+
+def test_parked_ball_gets_no_crop():
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsRoundRobin(full, crop, crop=384, reacquire_every=1, park_frames=3)
+    for f in range(6):
+        s.step(f, {0: frame([(700, 500)])})
+    n_crop = len(crop.calls)
+    assert n_crop >= 1  # followed by crops while it was still a fresh track
+    for f in range(6, 12):
+        out = s.step(f, {0: frame([(700, 500)])})
+        assert near(out[0], 700, 500)  # still reported, from full frames
+    assert len(crop.calls) == n_crop
+
+
+class StubMotion:
+    def __init__(self, pts):
+        self.pts = pts
+
+    def push(self, cam, gray):
+        return self.pts
+
+
+def test_motion_candidates_become_crops():
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsMotion(full, crop, StubMotion([(500, 300)]), crop=384, full_every=1000)
+    s.step(0, {0: frame()})  # the first set is a full-frame reacquisition
+    out = s.step(1, {0: frame([(500, 300)])})
+    assert crop.calls and crop.calls[0] == [(384, 384)]
+    assert near(out[0], 500, 300)
+
+
+def test_stats_count_images():
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsMotion(full, crop, StubMotion([(500, 300)]), crop=384, full_every=1)
+    s.step(0, {0: frame([(500, 300)]), 1: frame([(500, 300)])})  # cam 0 full frame, cam 1 motion crop
+    st = s.stats()
+    assert st["full_images"] == 1 and st["crop_images"] == 1
