@@ -1,0 +1,14 @@
+# Cross-camera seeding grid (tuning take 10-58-29, 2026-12-18)
+
+crops_seeded, --fp16 --crop 384, max seed crops 3/camera, 6/set. Moving kept uses the cleaned reference (static + recurring-spot rule). Round-robin figures are the earlier runs rescored on the same reference (eval/bench/moving_rescore.md).
+
+| full search every | seeded sets/s | p50 / p95 ms | crops/set (seeds) | moving kept | calls (precision, real kept) | round-robin same search: sets/s, moving kept |
+|---|---|---|---|---|---|---|
+| 1 | 38.8 | 25.8 / 30.2 | 4.71 (1.27) | 88.3% | 49 (92.5%, 96.1%) | 45.6, 83.9% |
+| 2 | 48.8 | 19.6 / 29.1 | 4.73 (1.41) | 87.1% | 46 (92.0%, 95.8%) | 63.1, 74.4% |
+| 4 | 57.2 | 16.7 / 27.7 | 4.63 (1.48) | 84.1% | 45 (91.8%, 97.8%) | – |
+| 8 | 66.0 | 16.0 / 26.2 | 4.18 (1.30) | 77.8% | 41 (91.1%, 100%) | – |
+
+Full frames (1280): 21.3 sets/s, 99.9% moving kept, 62 calls.
+
+Gate D: FAIL — no setting reaches 98% moving kept. Seeding lifts every-2nd-set search from 74.4% to 87.1% and keeps 84% at every 4th set (57 sets/s), but the remaining ~12–16% is not seeding geometry (Gate C covers 97–100% when seeded): see open questions in the ledger / next session.
