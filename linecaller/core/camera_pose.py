@@ -13,6 +13,7 @@ is the camera frame either way (R may then have det -1).
 """
 
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 import cv2
@@ -49,11 +50,20 @@ class CameraPose:
     def centre(self) -> np.ndarray:
         return -self.R.T @ self.t
 
+    @cached_property
+    def _back(self) -> np.ndarray:
+        return self.R.T @ np.linalg.inv(self.K)  # homogeneous undistorted pixel -> world direction
+
+    def rays(self, uv) -> tuple[np.ndarray, np.ndarray]:
+        """(origin (3,), unit directions (N, 3)) in world coordinates through distorted pixels (N, 2)."""
+        und = undistort(self.cal, np.asarray(uv, float).reshape(-1, 2))
+        d = np.column_stack([und, np.ones(len(und))]) @ self._back.T
+        return self.centre, d / np.linalg.norm(d, axis=1, keepdims=True)
+
     def ray(self, uv):
         """(origin, unit direction) in world coordinates through one distorted pixel."""
-        und = undistort(self.cal, np.asarray(uv, float).reshape(1, 2))[0]
-        d = self.R.T @ (np.linalg.inv(self.K) @ np.array([und[0], und[1], 1.0]))
-        return self.centre, d / np.linalg.norm(d)
+        o, d = self.rays(uv)
+        return o, d[0]
 
     def project(self, X) -> np.ndarray:
         """Distorted pixels for world points (N, 3); NaN behind the camera or outside the image."""

@@ -44,21 +44,19 @@ class Seeder:
         return (self.h_range[0] <= X[1] <= self.h_range[1]
                 and abs(X[0]) <= self.court_box[0] and abs(X[2]) <= self.court_box[1])
 
-    def _rays(self, obs, cam):
-        rays = []
+    def _rays(self, obs):
+        rays = []  # (camera, origin, direction), every usable observation, once per set
         for c, pts in obs.items():
-            if c == cam or c not in self.poses:
+            if c not in self.poses:
                 continue
-            for uv in pts:
-                if uv is None or not np.isfinite(uv).all():
-                    continue
-                rays.append((c, *self.poses[c].ray(uv)))
+            P = np.array([p for p in pts if p is not None and np.isfinite(p).all()], float).reshape(-1, 2)
+            if len(P):
+                o, D = self.poses[c].rays(P)
+                rays += [(c, o, d) for d in D]
         return rays
 
-    def seeds(self, obs, cam) -> list:
-        rays = self._rays(obs, cam)
-        target = self.poses[cam]
-        located, tri = False, []
+    def _pairs(self, rays):
+        out = []  # (camera i, camera j, midpoint or None when outside the court box)
         for i in range(len(rays)):
             for j in range(i + 1, len(rays)):
                 (ci, oi, di), (cj, oj, dj) = rays[i], rays[j]
@@ -67,15 +65,28 @@ class Seeder:
                 r = _closest(oi, di, oj, dj)
                 if r is None or r[1] > self.max_gap_m:
                     continue
-                located = True  # the ball is found; out of the box or out of view means no seed
-                if not self._in_box(r[0]):
-                    continue
-                uv = target.project(r[0][None])[0]
-                if np.isfinite(uv).all():
-                    tri.append(uv)
-        if located:
-            return self._merge(tri)
-        return self._along_rays(rays, target)
+                out.append((ci, cj, r[0] if self._in_box(r[0]) else None))
+        return out
+
+    def plan(self, obs, cams) -> dict:
+        """seeds() for several target cameras from one set of observations, each target ignoring its
+        own: rays and triangulations are computed once."""
+        rays = self._rays(obs)
+        pairs = self._pairs(rays)
+        out = {}
+        for cam in cams:
+            target = self.poses[cam]
+            mine = [X for ci, cj, X in pairs if cam not in (ci, cj)]
+            if mine:  # the ball is located; out of the box or out of view means no seed
+                pts = [X for X in mine if X is not None]
+                uv = target.project(np.array(pts)) if pts else np.empty((0, 2))
+                out[cam] = self._merge([p for p in uv if np.isfinite(p).all()])
+            else:
+                out[cam] = self._along_rays([r for r in rays if r[0] != cam], target)
+        return out
+
+    def seeds(self, obs, cam) -> list:
+        return self.plan(obs, [cam])[cam]
 
     def _merge(self, pts):
         if not pts:

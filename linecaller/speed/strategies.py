@@ -207,18 +207,16 @@ class CropsSeeded(CropsRoundRobin):
     def _full_cams(self, f, cams):
         full = super()._full_cams(f, cams)
         obs = {c: cc for c in cams if (cc := self._t(c).crop_centres(f, self.max_tracks))}
+        targets = [c for c in cams if c not in full and c in self.seeder.poses
+                   and (c not in obs or self.seed_tracked) and any(k != c for k in obs)]
+        seeds = self.seeder.plan(obs, targets) if targets else {}
+        gate = self._track_args[0]
         want = {}
-        for c in cams:
-            if c in full or c not in self.seeder.poses:
-                continue
-            others = {k: v for k, v in obs.items() if k != c}
-            if not others:
-                continue
+        for c, ss in seeds.items():
             if c not in obs:
-                want[c] = [(x, y) for x, y, _ in self.seeder.seeds(others, c)]
-            elif self.seed_tracked:
-                gate = self._track_args[0]
-                want[c] = [(x, y) for x, y, k in self.seeder.seeds(others, c)
+                want[c] = [(x, y) for x, y, _ in ss]
+            else:  # seed_tracked: only a triangulated ball away from all of this camera's tracks
+                want[c] = [(x, y) for x, y, k in ss
                            if k == "tri" and all(np.hypot(x - a, y - b) > gate for a, b in obs[c])]
         order = sorted(want)
         if order:

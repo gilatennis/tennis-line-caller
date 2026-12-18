@@ -51,3 +51,12 @@ def test_the_target_cameras_own_observations_are_ignored():
     ball = np.array([1.0, 1.2, 5.0])
     with_own = obs_of(ball, cams=(0, 1, 2))
     assert Seeder(rig).seeds(with_own, cam=2) == Seeder(rig).seeds(obs_of(ball, cams=(0, 1)), cam=2)
+
+
+def test_plan_for_several_cameras_matches_seeds_one_at_a_time():
+    sd = Seeder(rig)
+    for obs in (obs_of(np.array([1.0, 1.2, 5.0]), (0, 1, 2)), obs_of(np.array([-2.0, 0.8, 9.0]), (0,)),
+                {0: obs_of(np.array([1.0, 1.0, 5.0]), (0,))[0], 1: obs_of(np.array([2.0, 3.0, 4.0]), (1,))[1]}):
+        plan = sd.plan(obs, [0, 1, 2])
+        for c in (0, 1, 2):
+            assert plan[c] == sd.seeds({k: v for k, v in obs.items() if k != c}, c)
