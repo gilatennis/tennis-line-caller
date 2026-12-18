@@ -18,7 +18,9 @@
 // so the streaming session never touches libcamera types directly.
 class CaptureDevice {
   public:
-    CaptureDevice();
+    // sensor_fps: the rate requested from libcamera. On a 12 MHz module this
+    // is twice the real rate (see requested_sensor_fps in system_config.h).
+    explicit CaptureDevice(int sensor_fps);
     ~CaptureDevice();
 
     CaptureDevice(const CaptureDevice&) = delete;
@@ -39,6 +41,7 @@ class CaptureDevice {
     void recycle(libcamera::Request* request);
 
   private:
+    int sensorFps_;
     std::unique_ptr<libcamera::CameraManager> cm_;
     std::shared_ptr<libcamera::Camera> cam_;
     std::unique_ptr<libcamera::CameraConfiguration> camConfig_;

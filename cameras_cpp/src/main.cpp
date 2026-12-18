@@ -32,18 +32,33 @@ int main() {
     return 1;
   }
 
-  // INFO: 90 fps is not supported by hardware encoder in raspberry pi zero 2 w
   int width = 1280;
   int height = 720;
-  int fps = 60;
+  // INFO: 90 fps is not supported by hardware encoder in raspberry pi zero 2 w
+  const int target_fps = 60;  // delivered frame rate, also the encoder's
   int bitrate = 5000000;
+
+  // A 12 MHz module runs at half speed: ask the sensor for more so it really
+  // delivers target_fps. The encoder always gets target_fps.
+  const int sensor_fps =
+      requested_sensor_fps(target_fps, config.sensor_clock_mhz);
+  if (config.sensor_clock_mhz != 24.0) {
+    std::cout << "info: sensor clock " << config.sensor_clock_mhz
+              << " MHz: requesting " << sensor_fps
+              << " fps from the sensor for a real " << target_fps << std::endl;
+  }
+  if (sensor_fps > 120) {
+    std::cerr << "warn: requested sensor fps " << sensor_fps
+              << " is above the OV9281 limit (120); the real rate will be lower than "
+              << target_fps << std::endl;
+  }
 
   // A missing/broken sensor must not crash-loop the service: keep answering
   // discovery so the operator sees "sensor missing" instead of "offline".
   std::unique_ptr<CaptureDevice> capture;
   std::string sensorError;
   try {
-    capture = std::make_unique<CaptureDevice>();
+    capture = std::make_unique<CaptureDevice>(sensor_fps);
   } catch (const std::exception& e) {
     sensorError = e.what();
     while (!sensorError.empty() &&
@@ -54,7 +69,7 @@ int main() {
               << "; running without streaming" << std::endl;
   }
 
-  H264Encoder encoder{width, height, fps, bitrate};
+  H264Encoder encoder{width, height, target_fps, bitrate};
   H264StreamSender sender;
   std::unique_ptr<StreamSession> session;
   if (capture) {
