@@ -1,5 +1,5 @@
 {
-  "_comment": "Camera identity, keyed by Pi hostname. Network-independent: the Pis stream to whoever sends play, and the processing program finds them by broadcast. ips = static addresses the Pi may have (court router, home router), used only as unicast/ssh hints.",
+  "_comment": "Camera identity, keyed by Pi hostname. Network-independent: the Pis stream to whoever sends play, and the processing program finds them by broadcast. ips = static addresses the Pi may have (court router, home router), used only as unicast/ssh hints. sensor_clock_mhz (optional, default 24) = crystal on the camera module; 12 MHz modules are asked for 2x fps (see docs/camera-settings.md). It belongs to the module: move it if the module moves.",
   "control_port": 6000,
   "cameras": [
     {
@@ -27,6 +27,7 @@
       "id": 2,
       "position": "NET_NEAR_RIGHT",
       "stream_port": 5002,
+      "sensor_clock_mhz": 12,
       "ips": [
         "192.168.0.202",
         "192.168.18.202"
@@ -37,6 +38,7 @@
       "id": 3,
       "position": "NET_FAR_LEFT",
       "stream_port": 5003,
+      "sensor_clock_mhz": 12,
       "ips": [
         "192.168.0.203",
         "192.168.18.203"

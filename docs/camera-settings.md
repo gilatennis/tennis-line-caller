@@ -171,6 +171,44 @@ Key variables to test (resolution/framerate covered in Hardware Limitations abov
 | 2    | 640x400    | 180+    | 2x2 binning, full FOV, better noise |
 | 3    | 640x480    | 180+    | 2x2 binning, cropped               |
 
+### Known issue: 12 MHz modules on pi-camera-2 and pi-camera-3
+
+**Workaround: `"sensor_clock_mhz": 12` on the pi-camera-2 and pi-camera-3 entries in
+`cameras.json`.** `cameras_cpp` then asks those sensors for 120 fps (a real 60) and keeps the
+encoder at 60. All other Pis are unchanged.
+
+Found 2026-12-18. The camera modules now on **pi-camera-2** and **pi-camera-3** carry a
+**12.000 MHz** crystal. The good modules (e.g. pi-camera-1) carry 24.000 MHz, which is the clock
+the driver assumes. With half the input clock the sensor runs all of its timing at half speed:
+
+- It delivers exactly **half the requested frame rate** (60 → 30, 90 → 45, 120 → 60).
+- The **real exposure is twice the setting** (2 ms set = 4 ms real). libcamera still reports the
+  setting, so `ExposureTime` metadata is wrong by 2× on these modules.
+- Nothing on the Pi can detect this: settings, reported `FrameDuration` and dmesg all look normal.
+  Only the `SensorTimestamp` gaps (33.33 ms instead of 16.67 ms) show it.
+
+How it was proven: `fps_probe` and raw unicam sequence numbers (no dropped frames, the sensor
+itself is slow); the fault followed the module when it was swapped between Pis; at the same fixed
+exposure the slow cameras came out about 2× brighter; finally the crystal markings (12.000 vs 24.000).
+
+Workaround details:
+
+- `cameras_cpp` requests round(60 × 24 / `sensor_clock_mhz`) fps from the sensor: 120 for a
+  12 MHz module, 60 when the key is absent (24 MHz). The H.264 encoder always runs at 60.
+  On start it logs `info: sensor clock 12 MHz: requesting 120 fps ...` on these two Pis, and a
+  `warn:` line if a request would exceed the sensor's 120 fps limit.
+- Timestamps (`capture_ns`) come from the sensor, so the timing maths downstream stays correct.
+- With a fixed shutter (not used yet; auto-exposure corrects itself), set **half** the exposure
+  you want. A comment in `capture_device.cpp` says so.
+- The key belongs to the **module**, not the Pi. If a module is moved, move the key with it in
+  `cameras.json` and redeploy. Check the crystal marking (small silver can on the module board)
+  on any new or swapped module, and run `linecaller/tools/fps_probe.py` after any swap.
+
+Permanent fix: replace both modules with 24 MHz versions (check the crystal marking on arrival:
+sellers may sell 12 MHz and 24 MHz versions under the same name), or swap the crystal for a
+24.000 MHz part in the same package (hot-air surface-mount rework). Then delete the
+`sensor_clock_mhz` keys.
+
 
 ## libcamera API Controls (Advanced)
 
