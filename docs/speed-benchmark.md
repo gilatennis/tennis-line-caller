@@ -8,6 +8,8 @@ line calls? Plan: `docs/superpowers/plans/2026-12-18-speed-benchmark.md`. Tool:
 60 needed), but none of the 21 settings tried keeps enough detections: they make 33–48
 calls where full frames make 62 on the tuning take. Full frames keep every detection but
 run at 21 sets/s. Phase 6 does not start from any of these settings; see "Next options".
+Cross-camera seeding (last section) is the best crop strategy so far, 88.3% moving-ball
+kept at 39 sets/s, and also does not pass.
 
 ## Setup
 
@@ -135,3 +137,73 @@ GPU.
 **Decision:** neither a reduced-size search nor one side gives a setting that passes.
 Remaining routes are in the roadmap's Phase 6 bullet.
 
+
+## Cross-camera seeding (2026-12-18/19)
+
+Plan: `docs/superpowers/plans/2026-12-18-cross-camera-seeding.md`. A camera that tracks
+nothing gets crops where the other cameras put the ball: triangulated from two agreeing
+cameras, or sampled along one camera's ray over plausible ball heights, then projected
+into the camera (`linecaller/speed/seeding.py`, strategy `crops_seeded`).
+
+**Poses.** No new calibration session: each camera's focal length and pose are fitted to
+its court homography (`linecaller/core/camera_pose.py`, `cv2.solvePnP` IPPE over a focal
+grid). Tuning take:
+
+| Camera | f (px) | Centre x, h, z (m) | Court-plane fit, median px |
+|---|---|---|---|
+| 0 BASELINE_NEAR | 714 | 0.10, 2.97, 16.48 | 2.4 |
+| 1 NET_NEAR_LEFT | 774 | 6.01, 1.03, 0.02 | 12.6 |
+| 2 NET_NEAR_RIGHT | 736 | −6.16, 0.94, 0.17 | 13.2 |
+| 3 NET_FAR_LEFT | 770 | 5.87, 0.99, −0.19 | 15.0 |
+| 4 NET_FAR_RIGHT | 781 | −6.11, 0.90, −0.23 | 1.7 |
+| 5 BASELINE_FAR | 712 | 0.03, 2.96, −16.47 | 1.8 |
+
+The baseline cameras fit 16.5 m back, against ~18 / ~14.8 m in `camera-positions.md`:
+focal length and distance trade off for a camera looking down the court. Gate C says this
+is good enough for placing crops; it is not a 3D calibration.
+
+**Reference fix.** The first coverage check failed because the "moving" reference held
+false detections at fixed spots (camera 5: a spot near (834, 168) on hundreds of frames).
+`moving_reference` now also drops spots detected on ≥ 40 frames outside ±0.5 s
+(`recurring_mask`). Real balls recur on ≤ 9 frames (p90). This raised every earlier crop
+setting's moving-ball kept by 9–12 points (`eval/bench/moving_rescore.md`; e.g. crops_rr
+c384 r1 74.1% → 83.9%, full unchanged at 99.9%). The tables above use the old reference.
+
+**Gate C (offline seed coverage, near labelled bounces)** — PASS on all six cameras: a
+seed crop covers the reference ball on 96.7–100% of triangulated rows and 92.2–96.9% of
+single-ray rows (`eval/bench/seed_check.md`). But 606 of 1,956 near-bounce rows get no
+seed at all: no other camera had located the ball (camera 4: 270 of 491).
+
+**Grid on the tuning take** (`--fp16 --crop 384`, ≤ 3 seed crops per camera, ≤ 6 per set;
+moving-ball kept on the new reference; `eval/bench/seeding_grid.md`):
+
+| Setting | Sets/s | p50 / p95 ms | Crops per set (seeds) | Moving-ball det. kept | Calls (real) | Precision | crops_rr same search: sets/s, moving kept |
+|---|---|---|---|---|---|---|---|
+| full | 21.3 | 46.8 / 47.6 | 6 full | 99.9% | 62 (58) | 93.5% | – |
+| seeded r1 | 38.8 | 25.8 / 30.2 | 4.71 (1.27) | **88.3%** | 53 (49) | 92.5% | 45.6, 83.9% |
+| seeded r2 | 48.8 | 19.6 / 29.1 | 4.73 (1.41) | 87.1% | 50 (46) | 92.0% | 63.1, 74.4% |
+| seeded r4 | 57.2 | 16.7 / 27.7 | 4.63 (1.48) | 84.1% | 49 (45) | 91.8% | – |
+| seeded r4, seed tracked | 51.4 | 18.6 / 30.3 | 5.34 (1.83) | 86.0% | 56 (52) | 92.9% | – |
+| seeded r8 | 66.0 | 16.0 / 26.2 | 4.18 (1.30) | 77.8% | 45 (41) | 91.1% | – |
+
+`rR`: an untracked camera gets a full frame in turn, one per R sets. "Seed tracked" also
+seeds a camera that tracks something elsewhere. Every call made was right (call accuracy
+100%) in every run.
+
+**One side** (cameras 0–2, full search every set): seeded 61.8 sets/s, 90.1% moving kept,
+against crops_rr 68.4 sets/s, 89.6%. With three cameras a camera that loses the ball rarely
+has another to seed from (0.48 seed crops per set).
+
+**Gate D: FAIL.** No setting reaches 98% moving-ball kept; the only one at ≥ 60 sets/s
+(r8) keeps 77.8%. Seeding does help: at the same search rate it beats round-robin by
+4 points (r1) and 13 points (r2), and r4 keeps more than round-robin r1 at 25% more
+speed. Held-out takes were not run.
+
+**Where the rest goes (not yet diagnosed).** When a seed exists it lands on the ball
+(Gate C), so the remaining 12–16% is likely frames with no seed (no other camera located
+the ball: a third of near-bounce rows offline) and frames where a camera tracks the wrong
+object (a quarter of crops_rr's misses, above). The split has not been measured on the
+seeded runs. Neither is fixed by better crop placement.
+
+**Decision:** seeding stays in the code as the best crop strategy so far, but does not
+reach the pass mark. Next routes are in the roadmap's Phase 6 bullet.

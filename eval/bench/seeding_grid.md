@@ -12,7 +12,7 @@ crops_seeded, --fp16 --crop 384, max seed crops 3/camera, 6/set. Moving kept use
 
 Full frames (1280): 21.3 sets/s, 99.9% moving kept, 62 calls.
 
-Gate D: FAIL — no setting reaches 98% moving kept. Seeding lifts every-2nd-set search from 74.4% to 87.1% and keeps 84% at every 4th set (57 sets/s), but the remaining ~12–16% is not seeding geometry (Gate C covers 97–100% when seeded): see open questions in the ledger / next session.
+Gate D: FAIL — no setting reaches 98% moving kept. Seeding lifts every-2nd-set search from 74.4% to 87.1% and keeps 84% at every 4th set (57 sets/s), but the remaining ~12–16% is not seeding geometry (Gate C covers 97–100% when seeded): see docs/speed-benchmark.md, "Cross-camera seeding".
 
 ## One side (cameras 0, 1, 2), full search every set
 

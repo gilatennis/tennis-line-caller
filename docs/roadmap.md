@@ -168,6 +168,9 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
   fisheye model. Target RMS < 0.5 px at 1280×720.
 - Extrinsics: court-line intersections (3D coords in `camera-positions.md`) → `cv2.solvePnP`,
   ≥ 6 well-spread points per view; reprojection error < 2 px. Recalibrate every session.
+- Stopgap in use: `linecaller/core/camera_pose.py` fits f and pose to each court homography
+  (good enough to place crops; baseline cameras land 1.5–1.7 m off in depth). Still need the
+  checkerboard calibration for 3D accuracy.
 
 **Phase 3 — Multi-view 3D tracking** → Goals 1 and 2
 - Interpolate each camera's 2D track to common times with `capture_ns` (cameras free-run:
@@ -194,9 +197,14 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
 - Benchmark result (`speed-benchmark.md`): crops alone miss too many moving balls (62–78%
   kept; pass mark 98%). A reduced-size full-frame search loses far balls (960 px: 72%) and is
   ruled out; searching each camera twice as often (one side, 3 cameras) only lifts crops from
-  74.5% to 78%. Remaining routes: cross-camera crop seeding after Phase 1 calibration, the
-  60 fps re-check, and better tracking (a quarter of misses track the wrong object); else a
-  faster or second GPU. The motion pre-filter as built was slower and no better.
+  74.5% to 78%. The motion pre-filter as built was slower and no better.
+- Cross-camera crop seeding (2026-12-19, `crops_seeded`, poses fitted to the court
+  homographies): the best crop strategy so far but still fails, 88.3% moving-ball kept at
+  39 sets/s, 84.1% at 57 sets/s, 77.8% at 66 (pass mark 98% at ≥ 60). Seeds land on the ball
+  when they exist; the misses are likely frames no other camera has located and wrong-object
+  tracks. (Moving-ball kept now drops recurring false-detection spots, so these figures run
+  9–12 points above the older ones.) Remaining routes: measure that miss split on the seeded
+  runs, better tracking, the 60 fps re-check; else a faster or second GPU.
 
 ## Design notes
 
