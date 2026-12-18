@@ -98,11 +98,14 @@ class CropsRoundRobin:
         gate_px: float = 100.0,
         park_speed: float = 1.5,
         park_frames: int = 15,
+        full_per_set: int = 1,
     ):
         self.det_full, self.det_crop, self.crop = det_full, det_crop, crop
         self.reacquire_every, self.max_tracks = reacquire_every, max_tracks_per_cam
         self._track_args = (gate_px, max_miss, park_speed, park_frames)
         self.tracks: dict[int, _Tracks] = {}
+        self.full_per_set = full_per_set
+        self.last_full_cams: list[int] = []  # cameras given a full-frame search in the latest step
         self._rr = 0  # round-robin cursor over sorted cameras
         self._sets = 0
         self._full = self._crops = self._calls = 0
@@ -112,16 +115,15 @@ class CropsRoundRobin:
             self.tracks[cam] = _Tracks(*self._track_args)
         return self.tracks[cam]
 
-    # which camera gets a full frame this set (None: no full frame)
-    def _full_cam(self, f, cams) -> int | None:
+    # which cameras get a full frame this set: up to full_per_set untracked ones, round-robin
+    def _full_cams(self, f, cams) -> list[int]:
         if self._sets % self.reacquire_every:
-            return None
+            return []
         order = cams[self._rr % len(cams) :] + cams[: self._rr % len(cams)]
-        for c in order:
-            if not self._t(c).has_live(f):
-                self._rr = cams.index(c) + 1
-                return c
-        return None
+        picked = [c for c in order if not self._t(c).has_live(f)][: self.full_per_set]
+        if picked:
+            self._rr = cams.index(picked[-1]) + 1
+        return picked
 
     def _extra_crops(self, f, cam, img) -> list[tuple[float, float]]:
         return []
@@ -132,13 +134,14 @@ class CropsRoundRobin:
         out: dict[int, Dets] = {c: [] for c in cams}
         if not cams:
             return out
-        full_cam = self._full_cam(f, cams)
+        full_cams = self._full_cams(f, cams)
+        self.last_full_cams = full_cams
         self._sets += 1
         jobs = []  # (cam, x0, y0, image)
         for c in cams:
             img = frames[c]
             extra = self._extra_crops(f, c, img)
-            if c == full_cam:
+            if c in full_cams:
                 continue
             h, w = img.shape[:2]
             centres = self._t(c).crop_centres(f, self.max_tracks) or extra
@@ -151,9 +154,10 @@ class CropsRoundRobin:
             self._calls += 1
             for (c, x0, y0, _), dets in zip(jobs, res):
                 out[c] += to_frame(dets, x0, y0)
-        if full_cam is not None:
-            out[full_cam] = self.det_full.detect([frames[full_cam]])[0]
-            self._full += 1
+        if full_cams:
+            for c, dets in zip(full_cams, self.det_full.detect([frames[c] for c in full_cams])):
+                out[c] = dets
+            self._full += len(full_cams)
             self._calls += 1
         for c in cams:
             out[c] = dedupe(out[c])
@@ -169,12 +173,12 @@ class CropsMotion(CropsRoundRobin):
         super().__init__(det_full, det_crop, crop=crop, reacquire_every=full_every, **kw)
         self.prefilter = prefilter
 
-    def _full_cam(self, f, cams):
+    def _full_cams(self, f, cams):
         if self._sets % self.reacquire_every:
-            return None
+            return []
         c = cams[self._rr % len(cams)]
         self._rr += 1
-        return c
+        return [c]
 
     def _extra_crops(self, f, cam, img):
         # every frame goes through the pre-filter so its previous-frame reference stays current

@@ -234,7 +234,9 @@ def build_strategy(a):
     det_crop = BatchDetector(str(MODEL), imgsz=a.crop, backend=a.backend, half=a.fp16, batch=12)
     det_crop.warmup((a.crop, a.crop))
     if a.strategy == "crops_rr":
-        return CropsRoundRobin(det_full, det_crop, crop=a.crop, reacquire_every=a.reacquire_every)
+        return CropsRoundRobin(
+            det_full, det_crop, crop=a.crop, reacquire_every=a.reacquire_every, full_per_set=a.full_per_set
+        )
     return CropsMotion(
         det_full, det_crop, MotionPrefilter(max_candidates=a.max_candidates), crop=a.crop, full_every=a.full_every
     )
@@ -248,6 +250,7 @@ def params(a) -> dict:
         p["crop"] = a.crop
     if a.strategy == "crops_rr":
         p["reacquire_every"] = a.reacquire_every
+        p["full_per_set"] = a.full_per_set
     if a.strategy == "crops_motion":
         p["full_every"] = a.full_every
         p["max_candidates"] = a.max_candidates
@@ -370,6 +373,7 @@ def main(argv=None):
     r.add_argument("--strategy", choices=STRATEGIES, required=True)
     r.add_argument("--crop", type=int, default=384)
     r.add_argument("--reacquire-every", type=int, default=1)
+    r.add_argument("--full-per-set", type=int, default=1, help="crops_rr: untracked cameras searched per set")
     r.add_argument("--full-every", type=int, default=30)
     r.add_argument("--max-candidates", type=int, default=4, help="crops_motion: motion crops per camera")
     r.add_argument("--backend", choices=BACKENDS, default="torch-graph")

@@ -123,3 +123,29 @@ def test_stats_count_images():
     s.step(0, {0: frame([(500, 300)]), 1: frame([(500, 300)])})  # cam 0 full frame, cam 1 motion crop
     st = s.stats()
     assert st["full_images"] == 1 and st["crop_images"] == 1
+
+
+def test_full_per_set_searches_several_untracked_cameras_in_one_call():
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsRoundRobin(full, crop, crop=384, reacquire_every=1, full_per_set=3)
+    s.step(0, {c: frame() for c in range(6)})
+    assert full.calls == [[(H, W)] * 3]
+
+
+def test_full_per_set_never_repeats_or_searches_a_tracked_camera():
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsRoundRobin(full, crop, crop=384, reacquire_every=1, full_per_set=6)
+    s.step(0, {0: frame([(100, 100)]), 1: frame()})  # camera 0 picks up a track here
+    full.calls.clear()
+    s.step(1, {0: frame([(102, 100)]), 1: frame()})
+    assert full.calls == [[(H, W)]]  # only camera 1
+
+
+def test_full_per_set_rotates_over_untracked_cameras():
+    full, crop = FakeDetector(), FakeDetector()
+    s = CropsRoundRobin(full, crop, crop=384, reacquire_every=1, full_per_set=2)
+    searched = []
+    for f in range(3):
+        s.step(f, {c: frame() for c in range(6)})
+        searched.append(set(s.last_full_cams))
+    assert searched == [{0, 1}, {2, 3}, {4, 5}] and s.stats()["full_images"] == 6
