@@ -118,3 +118,37 @@ def test_warmup_captures_every_bucket(img):
     det = BatchDetector(str(MODEL), imgsz=384, backend="torch-graph", half=True, batch=6)
     det.warmup((384, 384))
     assert sorted(det.graph_buckets) == [1, 2, 4, 6]
+
+
+def test_torch_graph_survives_later_captures_and_memory_reuse(img):
+    # Each captured graph must keep the YOLO head's anchors/strides alive: capturing another
+    # bucket replaces them, and the freed memory reused by other GPU work zeroed every box
+    # coordinate of the earlier graph (phantom detections at (0, 0)).
+    import torch
+
+    from linecaller.speed.batch_detector import BatchDetector
+
+    det = BatchDetector(str(MODEL), imgsz=1280, backend="torch-graph", half=True, batch=6)
+    ref = det.detect([img])[0]  # captures bucket 1
+    assert ref
+    for n in (2, 4, 6):  # captures buckets 2, 4, 6
+        det.detect([img] * n)
+    junk = [torch.zeros(k, dtype=torch.float16, device="cuda") for k in (19320, 38640) * 300]
+    got = det.detect([img])[0]
+    del junk
+    _close(got, ref, 1.0, 0.01)
+
+
+def test_torch_graph_confidence_matches_torch_on_letterboxed_frame():
+    # 720-high frames are padded to 736. Padding must match ultralytics' letterbox (grey 114,
+    # split top/bottom), or confidences drop: this ball scored 0.67 eager but 0.46 with black
+    # bottom padding, below the 0.45-ish thresholds the strategies rely on.
+    from linecaller.speed.batch_detector import BatchDetector
+
+    video = next((REPO_ROOT / "recordings" / "2026-09-15" / "10-58-29").glob("camera_1_*.mp4"))
+    cap = cv2.VideoCapture(str(video))
+    frame = [cap.read()[1] for _ in range(8)][7]
+    ref = BatchDetector(str(MODEL), imgsz=1280, half=True).detect([frame])[0]
+    got = BatchDetector(str(MODEL), imgsz=1280, backend="torch-graph", half=True).detect([frame])[0]
+    assert ref
+    _close(got, ref, 1.5, 0.05)

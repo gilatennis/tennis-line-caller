@@ -37,6 +37,21 @@ def _pad32(n: int) -> int:
     return (n + 31) // 32 * 32
 
 
+_PAD = 114 / 255.0  # ultralytics letterbox grey
+
+
+def _offsets(h: int, w: int, shape: tuple[int, int]) -> tuple[int, int]:
+    """Top/left padding that centres an h×w image in `shape`, as ultralytics' letterbox does.
+
+    The model scores a ball noticeably lower with black bottom-only padding (0.46 vs 0.67)."""
+    dh, dw = (shape[0] - h) / 2, (shape[1] - w) / 2
+    return int(round(dh - 0.1)), int(round(dw - 0.1))
+
+
+def _shift(dets: Dets, top: int, left: int) -> Dets:
+    return [(x - left, y - top, c) for x, y, c in dets]
+
+
 def onnx_path(model_path: str, shape: tuple[int, int], batch: int, half: bool) -> Path:
     p = Path(model_path)
     return p.with_name(f"{p.stem}_{shape[0]}x{shape[1]}_b{batch}_{'fp16' if half else 'fp32'}.onnx")
@@ -141,7 +156,11 @@ class BatchDetector:
             with torch.cuda.graph(g):
                 y = net(x)
         y = y[0] if isinstance(y, (list, tuple)) else y
-        self._graphs[bucket] = (g, x, y)
+        # The graph reads tensors the modules cache as plain attributes (the YOLO head's anchors
+        # and strides). Capturing another bucket replaces them; without a reference here their
+        # memory is freed and reused, and every box of this graph comes out at (0, 0).
+        pinned = [v for m in net.modules() for v in vars(m).values() if torch.is_tensor(v)]
+        self._graphs[bucket] = (g, x, y, pinned)
         self._shape = shape
 
     def _detect_graph(self, chunk):
@@ -155,14 +174,15 @@ class BatchDetector:
         bucket = self._bucket(n)
         if bucket not in self._graphs:
             self._build_graph(shape, bucket)
-        g, x, y = self._graphs[bucket]
+        g, x, y, _ = self._graphs[bucket]
+        top, left = _offsets(h, w, shape)
         with torch.inference_mode():
             u8 = torch.from_numpy(np.stack(chunk)).to("cuda", non_blocking=True)  # (n, h, w, 3) BGR
-            x.zero_()
-            x[:n, :, :h, :w] = u8.flip(-1).permute(0, 3, 1, 2).to(x.dtype) / 255.0
+            x.fill_(_PAD)
+            x[:n, :, top : top + h, left : left + w] = u8.flip(-1).permute(0, 3, 1, 2).to(x.dtype) / 255.0
             g.replay()
             pred = y[:n].float().cpu().numpy()
-        return [self._nms(pred[i]) for i in range(n)]
+        return [_shift(self._nms(pred[i]), top, left) for i in range(n)]
 
     # ---- onnx ---------------------------------------------------------------------------
 
@@ -201,11 +221,12 @@ class BatchDetector:
         elif shape != self._shape:
             raise ValueError(f"image shape {shape} differs from the session's {self._shape}")
         n = len(chunk)
-        x = np.zeros((self.batch, 3, *shape), np.float16 if self.half else np.float32)
+        top, left = _offsets(h, w, shape)
+        x = np.full((self.batch, 3, *shape), _PAD, np.float16 if self.half else np.float32)
         for i, img in enumerate(chunk):
-            x[i, :, :h, :w] = img[:, :, ::-1].transpose(2, 0, 1) * (1.0 / 255.0)  # BGR -> RGB, CHW
+            x[i, :, top : top + h, left : left + w] = img[:, :, ::-1].transpose(2, 0, 1) * (1.0 / 255.0)  # BGR -> RGB, CHW
         pred = self._session.run(None, {self._input: x})[0]  # (batch, 4 + classes, anchors)
-        return [self._nms(pred[i]) for i in range(n)]
+        return [_shift(self._nms(pred[i]), top, left) for i in range(n)]
 
     def _nms(self, p) -> Dets:
         p = p.astype(np.float32, copy=False)
