@@ -64,9 +64,12 @@ bool parse_cameras_json(const std::string& json_text, const std::string& hostnam
 
     const cJSON* clock = cJSON_GetObjectItemCaseSensitive(cam, "sensor_clock_mhz");
     if (clock) {
-      if (!cJSON_IsNumber(clock) || !(clock->valuedouble > 0.0)) {
+      // Bounded: a value in Hz (24000000) would round the sensor fps to 0 and
+      // divide by zero in CaptureDevice; a tiny one would overflow.
+      if (!cJSON_IsNumber(clock) || !(clock->valuedouble >= 1.0) ||
+          !(clock->valuedouble <= 100.0)) {
         error = "entry for " + hostname +
-                ": sensor_clock_mhz must be a positive number";
+                ": sensor_clock_mhz must be a number from 1 to 100 (MHz)";
         cJSON_Delete(json);
         return false;
       }

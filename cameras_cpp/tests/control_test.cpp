@@ -79,13 +79,13 @@ static void test_sensor_clock() {
       "pi-camera-2", slow, err));
   CHECK(slow.sensor_clock_mhz == 12.0);
 
-  for (const char* v : {"0", "-12", "\"12\"", "null"}) {
+  for (const char* v : {"0", "-12", "\"12\"", "null", "0.5", "24000000", "1e-300"}) {
     SystemConfig bad;
     std::string j = std::string(R"({"cameras":[{"hostname":"pi-camera-2","id":2,)"
         R"("stream_port":5002,"sensor_clock_mhz":)") + v + "}]}";
     err.clear();
     CHECK(!parse_cameras_json(j, "pi-camera-2", bad, err));
-    CHECK(err == "entry for pi-camera-2: sensor_clock_mhz must be a positive number");
+    CHECK(err == "entry for pi-camera-2: sensor_clock_mhz must be a number from 1 to 100 (MHz)");
   }
 
   CHECK(requested_sensor_fps(60, 24.0) == 60);

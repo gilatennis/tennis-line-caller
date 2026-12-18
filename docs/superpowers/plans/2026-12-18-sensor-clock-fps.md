@@ -22,7 +22,7 @@
   - The key is `sensor_clock_mhz`, a number, set per camera entry in `cameras.json`.
   - If it is absent, the value is 24.
   - It describes the **module's** crystal, not the Pi. If a module is moved, the key moves with it.
-- **Validation:** a value that is not a number greater than 0 makes `parse_cameras_json` fail with the error `entry for <hostname>: sensor_clock_mhz must be a positive number`.
+- **Validation:** a value that is not a number greater than 0 (or outside 1–100) makes `parse_cameras_json` fail with the error `entry for <hostname>: sensor_clock_mhz must be a number from 1 to 100 (MHz)`.
 - **Formula:** requested sensor fps = round(target_fps × 24 / sensor_clock_mhz).
   - Target 60 gives 60 at 24 MHz and 120 at 12 MHz.
   - The encoder always gets target_fps (60): framerate 60, GOP 30.
