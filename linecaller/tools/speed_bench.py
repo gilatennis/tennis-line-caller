@@ -228,7 +228,9 @@ def build_strategy(a):
     det_crop.warmup((a.crop, a.crop))
     if a.strategy == "crops_rr":
         return CropsRoundRobin(det_full, det_crop, crop=a.crop, reacquire_every=a.reacquire_every)
-    return CropsMotion(det_full, det_crop, MotionPrefilter(), crop=a.crop, full_every=a.full_every)
+    return CropsMotion(
+        det_full, det_crop, MotionPrefilter(max_candidates=a.max_candidates), crop=a.crop, full_every=a.full_every
+    )
 
 
 def params(a) -> dict:
@@ -239,6 +241,7 @@ def params(a) -> dict:
         p["reacquire_every"] = a.reacquire_every
     if a.strategy == "crops_motion":
         p["full_every"] = a.full_every
+        p["max_candidates"] = a.max_candidates
     return p
 
 
@@ -342,6 +345,7 @@ def main(argv=None):
     r.add_argument("--crop", type=int, default=384)
     r.add_argument("--reacquire-every", type=int, default=1)
     r.add_argument("--full-every", type=int, default=30)
+    r.add_argument("--max-candidates", type=int, default=4, help="crops_motion: motion crops per camera")
     r.add_argument("--backend", choices=BACKENDS, default="torch-graph")
     r.add_argument("--fp16", action="store_true")
     r.add_argument("--seconds", type=float)
