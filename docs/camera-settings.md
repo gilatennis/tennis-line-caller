@@ -204,6 +204,10 @@ Workaround details:
   `cameras.json` and redeploy. Check the crystal marking (small silver can on the module board)
   on any new or swapped module, and run `linecaller/tools/fps_probe.py` after any swap.
 
+Verified 2026-12-18 after deploying `cameras_cpp` with the key: `fps_probe` on-Pi fps
+pi-camera-0 59.9, 1 59.9, **2 59.9**, **3 60.1**, 4 59.9, 5 59.4 (2 and 3 were 30 before). Only 2 and 3
+log the `sensor clock 12 MHz` line; no `warn:` lines.
+
 Permanent fix: replace both modules with 24 MHz versions (check the crystal marking on arrival:
 sellers may sell 12 MHz and 24 MHz versions under the same name), or swap the crystal for a
 24.000 MHz part in the same package (hot-air surface-mount rework). Then delete the
