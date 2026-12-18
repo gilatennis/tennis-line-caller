@@ -296,6 +296,14 @@ def moving_reference(full: pd.DataFrame, fps: float) -> pd.DataFrame:
     return det[keep]
 
 
+def match_tolerance(params: dict, tol_px: float | None) -> float:
+    """Pixels a strategy detection may sit from the reference: --tol-px if given, else KEPT_TOL_PX
+    scaled by how much the run shrank the full-frame search (a 1280 px reference vs an 800 px search)."""
+    if tol_px is not None:
+        return tol_px
+    return round(KEPT_TOL_PX * 1280 / params.get("full_size", 1280), 2)
+
+
 def _pct(kn):
     k, n = kn
     return f"{k}/{n} ({100 * k / n:.1f}%)" if n else "n/a"
@@ -328,8 +336,9 @@ def score_cmd(a) -> str:
             full = full[full.camera_id.isin(cams)]
         strat = schema.read_detections(dets)
         bounces, window = [lb["frame"] for lb in tl], scale_window(KEPT_WINDOW, fps)
-        kept = detections_kept(full, strat, bounces, window, tol_px=a.tol_px)
-        moving = detections_kept(moving_reference(full, fps), strat, bounces, window, tol_px=a.tol_px)
+        tol = match_tolerance(timing.get("params", {}), a.tol_px)
+        kept = detections_kept(full, strat, bounces, window, tol_px=tol)
+        moving = detections_kept(moving_reference(full, fps), strat, bounces, window, tol_px=tol)
         sc = run_eval.score(schema.read_calls(tdir / rel / "calls.csv"), tl, tol=scale_window(2.0, fps))
         scored.append(take)
         calls = (
@@ -340,7 +349,7 @@ def score_cmd(a) -> str:
         )
         row = (
             f"- {take}: {calls}detections kept near bounces {_pct(kept)}, "
-            f"moving detections kept near bounces {_pct(moving)} (tol {a.tol_px:g} px), "
+            f"moving detections kept near bounces {_pct(moving)} (tol {tol:g} px), "
             f"call delay median {summ['delay_median_s']} s; "
             f"timing: {timing.get('sets_per_s', '?')} sets/s, step p50 {timing.get('step_ms', {}).get('p50', '?')} ms"
         )
@@ -385,7 +394,7 @@ def main(argv=None):
     sc = sub.add_parser("score", help="replay and score a strategy's detections on the labelled takes")
     sc.add_argument("name", help="folder under analysis/bench/")
     sc.add_argument("--takes", nargs="*")
-    sc.add_argument("--tol-px", type=float, default=KEPT_TOL_PX, help="match tolerance for detections kept")
+    sc.add_argument("--tol-px", type=float, help="match tolerance in px (default 3 x 1280 / the run's full_size)")
     a = ap.parse_args(argv)
     if a.cmd == "score":
         score_cmd(a)

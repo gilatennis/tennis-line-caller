@@ -120,3 +120,12 @@ def test_run_strategy_cams_keeps_only_those_cameras(tmp_path):
     rows, timing = run_strategy(tmp_path, s, fps=30.0, cams=[0, 1])
     assert s.seen == [{0: True, 1: True}] * 5 and timing["sets"] == 5
     assert {r[0] for r in rows} == {0, 1}
+
+
+def test_match_tolerance_scales_with_the_search_size():
+    from linecaller.tools.speed_bench import match_tolerance
+
+    assert match_tolerance({"full_size": 800}, None) == 4.8
+    assert match_tolerance({"full_size": 1280}, None) == 3.0
+    assert match_tolerance({}, None) == 3.0  # runs from before --full-size
+    assert match_tolerance({"full_size": 800}, 3.0) == 3.0  # an explicit --tol-px wins
