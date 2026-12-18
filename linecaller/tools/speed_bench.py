@@ -322,7 +322,7 @@ def score_cmd(a) -> str:
     if scored:  # the full run_eval report, next to the summary
         with contextlib.redirect_stdout(io.StringIO()):
             run_eval.main(
-                ["--calls", str(rel / "calls.csv"), "--takes", *scored, "--out", str(out.with_suffix(".eval.md"))]
+                ["--calls", str(rel / "calls.csv"), "--takes", *scored, "--out", str(out.with_name(f"{a.name}.eval{out.suffix}"))]
             )
     txt = "\n".join(lines) + "\n"
     out.write_text(txt)

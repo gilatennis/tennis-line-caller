@@ -105,10 +105,10 @@ calls → demo video, 95–99% on the labelled takes).
    window is most of the delay, a tuning question for the 60 fps session. The live
    detector source runs at 0.33× real time. Replay now runs inside the operator app (Part 2);
    live streams come with "Live capture in the operator app" (Open work).
-3. **Speed benchmark (≈ 1–2 days, Phase 6 prep).** On the 30 fps videos, time the CPU
-   motion pre-filter plus ball-centred crops batched across cameras, against the 60 fps
-   budget (16.7 ms per six-camera frame set). Report detections kept vs full-frame
-   detection on the labelled bounces. Decides whether replay can become live.
+3. ✅ **Speed benchmark** (done 2026-12-18, `docs/speed-benchmark.md`). Crops are fast
+   enough (63–75 sets/s with a GPU-graph detector) but lose a third to half of the calls:
+   cameras without a track are found too late. Full frames keep every detection at
+   21 sets/s. No setting passes; next options are in the write-up.
 4. **Small fixes, folded into the steps that touch them:** store fps in `calls.csv`;
    skip (not crash on) mixed-fps takes in the scorer and review page; review cache keyed
    by window size; `clean_rallies.py` CLI reads fps from the videos (done 2026-12-10). (`tools/timeline.py`
@@ -191,6 +191,9 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
 - Replace single-ball-cam scheduling (`cpu-pre-filter-plan.md`) with ball-centred ROI crops
   batched across cameras: triangulation needs ≥ 2 cameras detecting at the same instant. Keep
   the CPU pre-filter for (re)acquisition. Live path uses `TimestampGridSynchronizer`.
+- Benchmark result (`speed-benchmark.md`): crops alone fail on acquisition. Start from
+  cross-camera crop seeding through the calibration and a cheaper full-frame search for
+  untracked cameras; the motion pre-filter as built was slower and no better.
 
 ## Design notes
 
