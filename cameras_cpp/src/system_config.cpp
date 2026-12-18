@@ -2,6 +2,7 @@
 
 #include <unistd.h>
 
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -60,11 +61,26 @@ bool parse_cameras_json(const std::string& json_text, const std::string& hostnam
     out.camera_id = id->valueint;
     out.position = cJSON_IsString(position) ? position->valuestring : "";
     out.stream_port = static_cast<uint16_t>(stream_port->valueint);
+
+    const cJSON* clock = cJSON_GetObjectItemCaseSensitive(cam, "sensor_clock_mhz");
+    if (clock) {
+      if (!cJSON_IsNumber(clock) || !(clock->valuedouble > 0.0)) {
+        error = "entry for " + hostname +
+                ": sensor_clock_mhz must be a positive number";
+        cJSON_Delete(json);
+        return false;
+      }
+      out.sensor_clock_mhz = clock->valuedouble;
+    }
     break;
   }
 
   cJSON_Delete(json);
   return true;
+}
+
+int requested_sensor_fps(int target_fps, double sensor_clock_mhz) {
+  return static_cast<int>(std::lround(target_fps * 24.0 / sensor_clock_mhz));
 }
 
 bool load_config(SystemConfig& out) {
