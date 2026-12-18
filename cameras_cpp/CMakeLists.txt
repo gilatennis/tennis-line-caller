@@ -82,6 +82,7 @@ add_executable(cameras_cpp
   src/capture_device.cpp
   src/capture_timestamp.cpp
   src/command_listener.cpp
+  src/frame_rate_check.cpp
   src/h264_encoder.cpp
   src/h264_stream_sender.cpp
   src/pi_status.cpp

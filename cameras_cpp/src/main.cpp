@@ -73,7 +73,9 @@ int main() {
   H264StreamSender sender;
   std::unique_ptr<StreamSession> session;
   if (capture) {
-    session = std::make_unique<StreamSession>(*capture, encoder, sender, height);
+    session = std::make_unique<StreamSession>(
+        *capture, encoder, sender, height,
+        FrameRateCheck(target_fps, config.sensor_clock_mhz));
     std::cout << "info: capture timestamp via SEI NAL enabled (uuid=GILATENNIS)"
               << std::endl;
   }

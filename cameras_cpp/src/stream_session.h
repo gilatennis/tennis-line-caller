@@ -6,6 +6,7 @@
 #include <mutex>
 #include <thread>
 
+#include "frame_rate_check.h"
 #include "libcamera/request.h"
 #include "request_queue.h"
 
@@ -22,7 +23,8 @@ class H264StreamSender;
 class StreamSession {
   public:
     StreamSession(CaptureDevice& capture, H264Encoder& encoder,
-                  H264StreamSender& sender, int height);
+                  H264StreamSender& sender, int height,
+                  FrameRateCheck rateCheck);
     ~StreamSession();
 
     StreamSession(const StreamSession&) = delete;
@@ -51,6 +53,8 @@ class StreamSession {
     H264Encoder& encoder_;
     H264StreamSender& sender_;
     int height_;
+    // Worker thread only (reset in play(), when the worker is idle).
+    FrameRateCheck rateCheck_;
 
     RequestQueue queue_;
     std::thread worker_;

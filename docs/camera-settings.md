@@ -203,6 +203,14 @@ Workaround details:
 - The key belongs to the **module**, not the Pi. If a module is moved, move the key with it in
   `cameras.json` and redeploy. Check the crystal marking (small silver can on the module board)
   on any new or swapped module, and run `linecaller/tools/fps_probe.py` after any swap.
+- A wrong key fails both ways: a 12 MHz module **without** the key runs at 30 fps, and a
+  24 MHz module **with** `sensor_clock_mhz: 12` really runs at 120 fps into an encoder set up
+  for 60 (the Pi Zero 2 W encoder can't keep up above 60, so expect dropped or late frames).
+- **Built-in check:** about 2 s after every `play`, `cameras_cpp` measures the real frame rate
+  from the sensor timestamps and logs one line: `info: frame rate check: measured 60.0 fps ...,
+  libcamera FrameDuration <n> us`. If the measured rate is more than 10% off 60, it is a
+  `warn: frame rate check: ...` line naming `sensor_clock_mhz` instead. See it with
+  `journalctl -u tennis-camera.service | grep 'frame rate check'`.
 
 Verified 2026-12-18 after deploying `cameras_cpp` with the key: `fps_probe` on-Pi fps
 pi-camera-0 59.9, 1 59.9, **2 59.9**, **3 60.1**, 4 59.9, 5 59.4 (2 and 3 were 30 before). Only 2 and 3
