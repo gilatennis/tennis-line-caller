@@ -26,6 +26,7 @@ import cv2
 
 import pandas as pd
 
+from linecaller.calls.clean_rallies import static_mask
 from linecaller.core import eval_labels as el
 from linecaller.core import schema
 from linecaller.core.timebase import scale_window, take_fps
@@ -275,6 +276,15 @@ def detections_kept(full: pd.DataFrame, strat: pd.DataFrame, bounce_frames, wind
     return kept, len(ref)
 
 
+def moving_reference(full: pd.DataFrame, fps: float) -> pd.DataFrame:
+    """The ball detections of `full` that the rally cleaner's static rule (per camera) calls moving."""
+    det = full[full.kind == "det"]
+    keep = pd.Series(False, index=det.index)
+    for _, g in det.groupby("camera_id"):
+        keep[g.index] = ~static_mask(g, fps)
+    return det[keep]
+
+
 def _pct(kn):
     k, n = kn
     return f"{k}/{n} ({100 * k / n:.1f}%)" if n else "n/a"
@@ -301,17 +311,17 @@ def score_cmd(a) -> str:
         )
         fps = take_fps(tdir)
         tl = [lb for lb in labels if lb["take"] == take]
-        kept = detections_kept(
-            schema.read_detections(tdir / "analysis" / "detections.csv"),
-            schema.read_detections(dets),
-            [lb["frame"] for lb in tl],
-            scale_window(KEPT_WINDOW, fps),
-        )
+        full = schema.read_detections(tdir / "analysis" / "detections.csv")
+        strat = schema.read_detections(dets)
+        bounces, window = [lb["frame"] for lb in tl], scale_window(KEPT_WINDOW, fps)
+        kept = detections_kept(full, strat, bounces, window, tol_px=a.tol_px)
+        moving = detections_kept(moving_reference(full, fps), strat, bounces, window, tol_px=a.tol_px)
         sc = run_eval.score(schema.read_calls(tdir / rel / "calls.csv"), tl, tol=scale_window(2.0, fps))
         scored.append(take)
         row = (
             f"- {take}: precision {_pct(sc['precision'])}, call accuracy {_pct(sc['acc_all'])}, "
             f"real bounces kept {_pct(sc['kept_real'])}, detections kept near bounces {_pct(kept)}, "
+            f"moving detections kept near bounces {_pct(moving)} (tol {a.tol_px:g} px), "
             f"call delay median {summ['delay_median_s']} s; "
             f"timing: {timing.get('sets_per_s', '?')} sets/s, step p50 {timing.get('step_ms', {}).get('p50', '?')} ms"
         )
@@ -353,6 +363,7 @@ def main(argv=None):
     sc = sub.add_parser("score", help="replay and score a strategy's detections on the labelled takes")
     sc.add_argument("name", help="folder under analysis/bench/")
     sc.add_argument("--takes", nargs="*")
+    sc.add_argument("--tol-px", type=float, default=KEPT_TOL_PX, help="match tolerance for detections kept")
     a = ap.parse_args(argv)
     if a.cmd == "score":
         score_cmd(a)

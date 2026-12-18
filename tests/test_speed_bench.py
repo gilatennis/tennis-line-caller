@@ -84,3 +84,28 @@ def test_detections_kept_counts_matches():
         columns=cols,
     )
     assert detections_kept(full, strat, bounce_frames=[102.0], window=5.0) == (3, 4)
+
+
+def test_moving_reference_drops_static_rows():
+    import pandas as pd
+
+    from linecaller.tools.speed_bench import moving_reference
+
+    # camera 0: a ball sitting at (100, 100) for 40 frames (static) and one moving ball
+    # camera 1: the same still spot must be judged on camera 1's rows only
+    rows = [[0, f, "det", 100.0, 100.0, 0.9, ""] for f in range(40)]
+    rows += [[0, f, "det", 300.0 + 20 * f, 200.0, 0.9, ""] for f in range(40)]
+    rows += [[1, 5, "det", 100.0, 100.0, 0.9, ""]]
+    full = pd.DataFrame(rows, columns=schema.names(schema.DETECTIONS))
+    ref = moving_reference(full, fps=30.0)
+    assert set(ref[ref.camera_id == 0].cx) == {300.0 + 20 * f for f in range(40)}
+    assert len(ref[ref.camera_id == 1]) == 1
+
+
+def test_moving_reference_ignores_non_det_rows():
+    import pandas as pd
+
+    from linecaller.tools.speed_bench import moving_reference
+
+    full = pd.DataFrame([[0, 1, "marker", 0.0, 0.0, 0.0, ""]], columns=schema.names(schema.DETECTIONS))
+    assert moving_reference(full, fps=30.0).empty

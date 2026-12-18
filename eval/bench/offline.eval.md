@@ -8,53 +8,55 @@ Labels come only from system-detected events, so missed bounces are not counted.
 
 Precision and accuracy count only the events the pipeline keeps; events in calls.csv's rejected column are not announced and appear in the REJECTED row.
 
-## 11-18-43
+## 10-58-29
 
 - mode: singles
-- calls: 191, labels: 194, matched: 191, unmatched labels: 3, unsure (excluded): 2
-- labels revised after reveal: 7
+- WARNING: only 101 of 272 calls labelled; the figures cover the labelled subset, which may not be representative
+- calls: 272, labels: 101, matched: 101, unmatched labels: 0, unsure (excluded): 0
+- labels revised after reveal: 1
 - labels made with call visible: 0
 - provenance unknown: 0
-- detection precision: 136/141 (96%)
-- rejected by the pipeline: 49 (real bounces among them: 4/48 (8%))
-- real bounces kept: 136/140 (97%)
-- call accuracy, all: 135/136 (99%); close: 5/5 (100%); clear: 130/131 (99%)
+- detection precision: 58/62 (94%)
+- rejected by the pipeline: 83 (real bounces among them: 0/39 (0%))
+- real bounces kept: 58/58 (100%)
+- call accuracy, all: 58/58 (100%); close: n/a; clear: 58/58 (100%)
 
 | system call \ label | IN | OUT | NOT_BOUNCE |
 |---|---|---|---|
-| IN | 115 | 0 | 4 |
-| OUT | 1 | 20 | 1 |
-| REJECTED | 1 | 3 | 44 |
+| IN | 55 | 0 | 2 |
+| OUT | 0 | 3 | 2 |
+| REJECTED | 0 | 0 | 39 |
 
 | subset | precision | accuracy |
 |---|---|---|
 | suspect_hit | n/a | n/a |
-| not_suspect | 136/141 (96%) | 135/136 (99%) |
-| single_camera | 22/26 (85%) | 21/22 (95%) |
-| multi_camera | 114/115 (99%) | 114/114 (100%) |
+| not_suspect | 58/62 (94%) | 58/58 (100%) |
+| single_camera | 58/62 (94%) | 58/58 (100%) |
+| multi_camera | n/a | n/a |
 
 ## Total
 
 - mode: singles
-- calls: 191, labels: 194, matched: 191, unmatched labels: 3, unsure (excluded): 2
-- labels revised after reveal: 7
+- WARNING: only 101 of 272 calls labelled; the figures cover the labelled subset, which may not be representative
+- calls: 272, labels: 101, matched: 101, unmatched labels: 0, unsure (excluded): 0
+- labels revised after reveal: 1
 - labels made with call visible: 0
 - provenance unknown: 0
-- detection precision: 136/141 (96%)
-- rejected by the pipeline: 49 (real bounces among them: 4/48 (8%))
-- real bounces kept: 136/140 (97%)
-- call accuracy, all: 135/136 (99%); close: 5/5 (100%); clear: 130/131 (99%)
+- detection precision: 58/62 (94%)
+- rejected by the pipeline: 83 (real bounces among them: 0/39 (0%))
+- real bounces kept: 58/58 (100%)
+- call accuracy, all: 58/58 (100%); close: n/a; clear: 58/58 (100%)
 
 | system call \ label | IN | OUT | NOT_BOUNCE |
 |---|---|---|---|
-| IN | 115 | 0 | 4 |
-| OUT | 1 | 20 | 1 |
-| REJECTED | 1 | 3 | 44 |
+| IN | 55 | 0 | 2 |
+| OUT | 0 | 3 | 2 |
+| REJECTED | 0 | 0 | 39 |
 
 | subset | precision | accuracy |
 |---|---|---|
 | suspect_hit | n/a | n/a |
-| not_suspect | 136/141 (96%) | 135/136 (99%) |
-| single_camera | 22/26 (85%) | 21/22 (95%) |
-| multi_camera | 114/115 (99%) | 114/114 (100%) |
+| not_suspect | 58/62 (94%) | 58/58 (100%) |
+| single_camera | 58/62 (94%) | 58/58 (100%) |
+| multi_camera | n/a | n/a |
 - labels not scored (take skipped): 0
