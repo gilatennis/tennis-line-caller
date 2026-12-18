@@ -215,6 +215,9 @@ Workaround details:
 Verified 2026-12-18 after deploying `cameras_cpp` with the key: `fps_probe` on-Pi fps
 pi-camera-0 59.9, 1 59.9, **2 59.9**, **3 60.1**, 4 59.9, 5 59.4 (2 and 3 were 30 before). Only 2 and 3
 log the `sensor clock 12 MHz` line; no `warn:` lines.
+Frame rate check verified the same day: `info: ... measured 60.0 fps` on all six (FrameDuration
+8328 us on 2 and 3, 16657 us on the others). With the key removed on pi-camera-2 it logged
+`warn: frame rate check: measured 30.0 fps, expected 60 ... sensor_clock_mhz 24`.
 
 Permanent fix: replace both modules with 24 MHz versions (check the crystal marking on arrival:
 sellers may sell 12 MHz and 24 MHz versions under the same name), or swap the crystal for a
