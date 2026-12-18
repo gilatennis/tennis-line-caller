@@ -13,3 +13,13 @@ crops_seeded, --fp16 --crop 384, max seed crops 3/camera, 6/set. Moving kept use
 Full frames (1280): 21.3 sets/s, 99.9% moving kept, 62 calls.
 
 Gate D: FAIL — no setting reaches 98% moving kept. Seeding lifts every-2nd-set search from 74.4% to 87.1% and keeps 84% at every 4th set (57 sets/s), but the remaining ~12–16% is not seeding geometry (Gate C covers 97–100% when seeded): see open questions in the ledger / next session.
+
+## One side (cameras 0, 1, 2), full search every set
+
+| run | sets/s | p50 / p95 ms | crops/set (seeds) | moving kept |
+|---|---|---|---|---|
+| sd_side_r1 (seeded) | 61.8 | 17.9 / 22.6 | 3.33 (0.48) | 90.1% (772/857) |
+| side_rr_c384_r1 (round-robin) | 68.4 | 16.1 / – | – | 89.6% (768/857) |
+| side_full (1280) | 32.9 | 30.3 / – | – | 100.0% |
+
+Seeding adds 0.5 points on one side for ~10% less speed: with three cameras, seeds are rare (0.48 per set). Calls n/a on a camera subset.
