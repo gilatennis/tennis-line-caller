@@ -12,10 +12,14 @@ from linecaller.core.calibration import load_calibration
 from linecaller.core.timebase import take_fps
 
 
-def cache_frames(take_dir):
-    """(n_frames, cameras, iterator of (frame, {cam: [(cx, cy, conf)]})) from detections.csv.
-    n_frames is the last frame + 1 over all row kinds, as clean_rallies counts it."""
-    df = schema.read_detections(Path(take_dir) / "analysis" / "detections.csv")
+def detections_file(take_dir, detections_path=None) -> Path:
+    return Path(detections_path) if detections_path is not None else Path(take_dir) / "analysis" / "detections.csv"
+
+
+def cache_frames(take_dir, detections_path=None):
+    """(n_frames, cameras, iterator of (frame, {cam: [(cx, cy, conf)]})) from detections.csv, or from
+    detections_path when given. n_frames is the last frame + 1 over all row kinds, as clean_rallies counts it."""
+    df = schema.read_detections(detections_file(take_dir, detections_path))
     n_frames = int(df.frame.max()) + 1 if len(df) else 0
     det = df[df.kind == "det"]
     cams = sorted(int(c) for c in det.camera_id.unique())
@@ -57,16 +61,18 @@ def detect_frames(take_dir):
 
 
 class ReplaySession:
-    def __init__(self, take_dir, calib_dir, mode=None, fps=None, source="cache", seconds=None):
+    def __init__(self, take_dir, calib_dir, mode=None, fps=None, source="cache", seconds=None, detections_path=None):
         take_dir, calib_dir = Path(take_dir), Path(calib_dir)
         self.fps = float(take_fps(take_dir) if fps is None else fps)
         self.mode = match_settings.load_mode(take_dir, mode)
         self.moves = match_settings.load_camera_moves(take_dir)
-        if source == "cache" and not (take_dir / "analysis" / "detections.csv").exists():
-            raise FileNotFoundError(
-                f"{take_dir / 'analysis' / 'detections.csv'} not found; run offline_detect first or use source=detect"
-            )
-        n_frames, cams, self._frames = (cache_frames if source == "cache" else detect_frames)(take_dir)
+        dets = detections_file(take_dir, detections_path)
+        if source == "cache" and not dets.exists():
+            raise FileNotFoundError(f"{dets} not found; run offline_detect first or use source=detect")
+        if source == "cache":
+            n_frames, cams, self._frames = cache_frames(take_dir, detections_path)
+        else:
+            n_frames, cams, self._frames = detect_frames(take_dir)
         if seconds is not None:
             n_frames = min(n_frames, int(round(seconds * self.fps)))
         self.n_frames = n_frames

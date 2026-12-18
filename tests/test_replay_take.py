@@ -54,6 +54,21 @@ class TestReplayTake(unittest.TestCase):
         for k in ("delay_median_s", "delay_p95_s", "delay_max_s", "speed_x_realtime"):
             self.assertIn(k, summary)
 
+    def test_run_writes_to_out_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            take, calib = Path(d) / "take", Path(d) / "calib"
+            (take / "analysis").mkdir(parents=True)
+            calib.mkdir()
+            alt = take / "analysis/bench/x/detections.csv"
+            alt.parent.mkdir(parents=True)
+            fast_rally_dets().to_csv(alt, index=False)
+            for c in (0, 1):
+                save_calibration(make_cal(c), calib / f"cam{c}.json")
+            replay_take.run(take, calib, mode="singles", fps=30.0, quiet=True, detections_path=alt, out_dir=alt.parent)
+            calls = pd.read_csv(alt.parent / "calls.csv")
+            self.assertFalse((take / "analysis/replay").exists())
+        self.assertEqual(list(calls.call), ["IN", "OUT"])
+
     def test_line_format(self):
         line = replay_take.format_line(
             type("C", (), dict(t=1626.0, half="near", call="IN", signed_distance=-0.31, cams=[0, 1, 2], rejected=""))(),

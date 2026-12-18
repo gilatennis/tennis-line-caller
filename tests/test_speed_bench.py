@@ -1,5 +1,3 @@
-import csv
-
 import cv2
 import numpy as np
 
@@ -57,3 +55,32 @@ def test_write_detections_matches_schema(tmp_path):
     df = schema.read_detections(tmp_path / "detections.csv")
     assert list(df.columns) == schema.names(schema.DETECTIONS)
     assert df.iloc[0].cx == 10.0 and df.iloc[0].camera_id == 2
+
+
+def test_detections_kept_counts_matches():
+    import pandas as pd
+
+    from linecaller.tools.speed_bench import detections_kept
+
+    cols = schema.names(schema.DETECTIONS)
+    full = pd.DataFrame(
+        [
+            [0, 100, "det", 10.0, 10.0, 0.9, ""],
+            [0, 101, "det", 20.0, 10.0, 0.9, ""],
+            [1, 101, "det", 50.0, 50.0, 0.9, ""],
+            [1, 104, "det", 60.0, 50.0, 0.9, ""],
+            [1, 300, "det", 60.0, 50.0, 0.9, ""],  # far from the bounce: not counted
+        ],
+        columns=cols,
+    )
+    strat = pd.DataFrame(
+        [
+            [0, 100, "det", 11.0, 11.0, 0.9, ""],  # within 3 px
+            [0, 101, "det", 20.0, 10.0, 0.9, ""],
+            [1, 101, "det", 50.0, 58.0, 0.9, ""],  # 8 px off: not kept
+            [0, 104, "det", 60.0, 50.0, 0.9, ""],  # wrong camera
+            [1, 104, "det", 61.0, 50.0, 0.9, ""],
+        ],
+        columns=cols,
+    )
+    assert detections_kept(full, strat, bounce_frames=[102.0], window=5.0) == (3, 4)

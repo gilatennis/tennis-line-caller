@@ -96,7 +96,12 @@ class BatchDetector:
 
     def _detect_torch(self, images):
         res = self.model(
-            list(images), imgsz=self.imgsz, conf=self.conf, iou=self.iou, half=self.half, device=self.device,
+            list(images),
+            imgsz=self.imgsz,
+            conf=self.conf,
+            iou=self.iou,
+            half=self.half,
+            device=self.device,
             verbose=False,
         )
         out = []
@@ -169,7 +174,12 @@ class BatchDetector:
             from ultralytics import YOLO
 
             exported = YOLO(self.model_path).export(
-                format="onnx", imgsz=shape, half=self.half, batch=self.batch, dynamic=False, device=self.device,
+                format="onnx",
+                imgsz=shape,
+                half=self.half,
+                batch=self.batch,
+                dynamic=False,
+                device=self.device,
                 verbose=False,
             )
             Path(exported).rename(path)

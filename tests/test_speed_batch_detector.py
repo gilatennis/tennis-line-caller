@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import cv2
 import pytest
 
@@ -57,7 +55,10 @@ def test_onnx_close_to_torch(img, backend):
         if "failed to load" in str(e):
             pytest.skip(str(e))
         raise
-    assert det.providers[0] == {"onnx-rocm": "ROCMExecutionProvider", "onnx-migraphx": "MIGraphXExecutionProvider"}[backend]
+    assert (
+        det.providers[0]
+        == {"onnx-rocm": "ROCMExecutionProvider", "onnx-migraphx": "MIGraphXExecutionProvider"}[backend]
+    )
     assert len(got) == 3
     for dets in got:
         _close(dets, ref, 1.5, 0.05)

@@ -45,3 +45,33 @@ class TestReplaySession(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAlternateDetections(unittest.TestCase):
+    def test_cache_frames_reads_given_path(self):
+        import pandas as pd
+
+        from linecaller.calls.replay_session import cache_frames
+
+        with tempfile.TemporaryDirectory() as d:
+            take, _ = make_take(d, with_dets=False)
+            cols = ["camera_id", "frame", "kind", "cx", "cy", "conf", "track_id"]
+            pd.DataFrame([[0, 0, "det", 1.0, 1.0, 0.9, ""]], columns=cols).to_csv(
+                take / "analysis/detections.csv", index=False
+            )
+            alt = take / "analysis/bench/x/detections.csv"
+            alt.parent.mkdir(parents=True)
+            pd.DataFrame([[0, 0, "det", 500.0, 400.0, 0.8, ""]], columns=cols).to_csv(alt, index=False)
+            _, _, it = cache_frames(take, detections_path=alt)
+            got = list(it)
+        self.assertEqual(got, [(0, {0: [(500.0, 400.0, 0.8)]})])
+
+    def test_session_replays_the_given_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            take, calib = make_take(d, with_dets=False)
+            alt = take / "analysis/bench/x/detections.csv"
+            alt.parent.mkdir(parents=True)
+            fast_rally_dets().to_csv(alt, index=False)
+            s = ReplaySession(take, calib, mode="singles", fps=30.0, detections_path=alt)
+            anns = [a for _, step in s.steps() for a in step]
+        self.assertEqual([a.call.call for a in anns], ["IN", "OUT"])

@@ -36,9 +36,21 @@ def format_line(call, delay_s, fps):
     return line + (f"  [rejected: {call.rejected}]" if call.rejected else "")
 
 
-def run(take_dir, calib_dir, mode=None, fps=None, source="cache", seconds=None, quiet=False):
+def run(
+    take_dir,
+    calib_dir,
+    mode=None,
+    fps=None,
+    source="cache",
+    seconds=None,
+    quiet=False,
+    detections_path=None,
+    out_dir=None,
+):
+    """Replay a take; detections_path replays another detections file, out_dir (default
+    analysis/replay) receives calls.csv and summary.json."""
     take_dir = Path(take_dir)
-    sess = ReplaySession(take_dir, calib_dir, mode, fps, source, seconds)
+    sess = ReplaySession(take_dir, calib_dir, mode, fps, source, seconds, detections_path)
     fps, mode, moves, n_frames = sess.fps, sess.mode, sess.moves, sess.n_frames
     cams, cals = sess.cameras, sess.cals
     out, t0 = [], time.perf_counter()
@@ -53,7 +65,7 @@ def run(take_dir, calib_dir, mode=None, fps=None, source="cache", seconds=None, 
         emit(anns)
     wall = time.perf_counter() - t0
 
-    ana = take_dir / "analysis" / "replay"
+    ana = Path(out_dir) if out_dir is not None else take_dir / "analysis" / "replay"
     ana.mkdir(parents=True, exist_ok=True)
     df = _rows([a.call for a in out])
     df["emit_frame"] = [a.emit_frame for a in out]

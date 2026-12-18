@@ -4,11 +4,18 @@
   speed_bench.py run <date>/<time> --strategy full|crops_rr|crops_motion [--crop 384] [--reacquire-every 1]
                  [--full-every 30] [--backend torch-graph] [--fp16] [--seconds N] [--name NAME]
 
-run writes recordings/<take>/analysis/bench/<name>/detections.csv and timing.json.
+  speed_bench.py score <name> [--takes 10-58-29 ...]
+
+run writes recordings/<take>/analysis/bench/<name>/detections.csv and timing.json. score replays
+those detections through the causal call engine into the same folder, scores the calls against
+eval/bounces.json (run_eval) and counts the full-frame detections near labelled bounces that the
+strategy kept; the report goes to eval/bench/<name>.md.
 """
 
 import argparse
+import contextlib
 import csv
+import io
 import json
 import queue
 import threading
@@ -17,8 +24,11 @@ from pathlib import Path
 
 import cv2
 
+import pandas as pd
+
+from linecaller.core import eval_labels as el
 from linecaller.core import schema
-from linecaller.core.timebase import take_fps
+from linecaller.core.timebase import scale_window, take_fps
 from linecaller.paths import REPO_ROOT as ROOT
 from linecaller.speed.batch_detector import BACKENDS, BatchDetector
 from linecaller.speed.motion import MotionPrefilter
@@ -27,6 +37,9 @@ from linecaller.speed.timing import Timer, summarize
 
 BUDGET_SETS_PER_S = 60.0
 STRATEGIES = ("full", "crops_rr", "crops_motion")
+SESSION = "2026-09-15"
+KEPT_WINDOW = 5.0  # frames at 30 fps either side of a labelled bounce
+KEPT_TOL_PX = 3.0
 
 MODEL = ROOT / "models" / "ball_detection" / "weights" / "best.pt"
 SAMPLE_TAKE = ROOT / "recordings" / "2026-09-15" / "11-05-57"
@@ -241,6 +254,78 @@ def run_cmd(a) -> dict:
     return timing
 
 
+def detections_kept(full: pd.DataFrame, strat: pd.DataFrame, bounce_frames, window: float, tol_px=KEPT_TOL_PX):
+    """(kept, total): full-frame detections within +-window frames of a bounce that the strategy also
+    reported, on the same camera and frame within tol_px."""
+    full = full[full.kind == "det"]
+    strat = strat[strat.kind == "det"]
+    near = pd.Series(False, index=full.index)
+    for b in bounce_frames:
+        near |= (full.frame >= b - window) & (full.frame <= b + window)
+    ref = full[near]
+    by = {k: g[["cx", "cy"]].to_numpy() for k, g in strat.groupby(["camera_id", "frame"])}
+    kept = 0
+    for c, f, x, y in ref[["camera_id", "frame", "cx", "cy"]].itertuples(index=False):
+        pts = by.get((c, f))
+        if pts is not None and (((pts[:, 0] - x) ** 2 + (pts[:, 1] - y) ** 2) <= tol_px * tol_px).any():
+            kept += 1
+    return kept, len(ref)
+
+
+def _pct(kn):
+    k, n = kn
+    return f"{k}/{n} ({100 * k / n:.1f}%)" if n else "n/a"
+
+
+def score_cmd(a) -> str:
+    from linecaller.tools import replay_take, run_eval
+
+    labels = [lb for lb in el.load_labels(el.DEFAULT_PATH) if lb["session"] == SESSION]
+    takes = a.takes or sorted({lb["take"] for lb in labels})
+    sdir = ROOT / "recordings" / SESSION
+    rel = Path("analysis") / "bench" / a.name
+    lines = [f"# Speed benchmark score: {a.name}", ""]
+    scored = []
+    for take in takes:
+        tdir = sdir / take
+        dets = tdir / rel / "detections.csv"
+        if not dets.exists():
+            lines.append(f"- {take}: no {rel / 'detections.csv'}, skipped")
+            continue
+        timing = json.loads((tdir / rel / "timing.json").read_text()) if (tdir / rel / "timing.json").exists() else {}
+        summ = replay_take.run(
+            tdir, ROOT / "calibration" / SESSION, quiet=True, detections_path=dets, out_dir=tdir / rel
+        )
+        fps = take_fps(tdir)
+        tl = [lb for lb in labels if lb["take"] == take]
+        kept = detections_kept(
+            schema.read_detections(tdir / "analysis" / "detections.csv"),
+            schema.read_detections(dets),
+            [lb["frame"] for lb in tl],
+            scale_window(KEPT_WINDOW, fps),
+        )
+        sc = run_eval.score(schema.read_calls(tdir / rel / "calls.csv"), tl, tol=scale_window(2.0, fps))
+        scored.append(take)
+        row = (
+            f"- {take}: precision {_pct(sc['precision'])}, call accuracy {_pct(sc['acc_all'])}, "
+            f"real bounces kept {_pct(sc['kept_real'])}, detections kept near bounces {_pct(kept)}, "
+            f"call delay median {summ['delay_median_s']} s; "
+            f"timing: {timing.get('sets_per_s', '?')} sets/s, step p50 {timing.get('step_ms', {}).get('p50', '?')} ms"
+        )
+        print(row, flush=True)
+        lines.append(row)
+    out = ROOT / "eval" / "bench" / f"{a.name}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if scored:  # the full run_eval report, next to the summary
+        with contextlib.redirect_stdout(io.StringIO()):
+            run_eval.main(
+                ["--calls", str(rel / "calls.csv"), "--takes", *scored, "--out", str(out.with_suffix(".eval.md"))]
+            )
+    txt = "\n".join(lines) + "\n"
+    out.write_text(txt)
+    return txt
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -261,7 +346,12 @@ def main(argv=None):
     r.add_argument("--fp16", action="store_true")
     r.add_argument("--seconds", type=float)
     r.add_argument("--name", help="output folder under analysis/bench/ (default: the strategy)")
+    sc = sub.add_parser("score", help="replay and score a strategy's detections on the labelled takes")
+    sc.add_argument("name", help="folder under analysis/bench/")
+    sc.add_argument("--takes", nargs="*")
     a = ap.parse_args(argv)
+    if a.cmd == "score":
+        score_cmd(a)
     if a.cmd == "run":
         print(json.dumps(run_cmd(a), indent=2))
     if a.cmd == "micro":
