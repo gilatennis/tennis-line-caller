@@ -60,3 +60,14 @@ def test_plan_for_several_cameras_matches_seeds_one_at_a_time():
         plan = sd.plan(obs, [0, 1, 2])
         for c in (0, 1, 2):
             assert plan[c] == sd.seeds({k: v for k, v in obs.items() if k != c}, c)
+
+
+def test_a_nan_ray_does_not_suppress_other_cameras_ray_seeds():
+    import copy
+
+    bad = copy.copy(rig[1])
+    bad.rays = lambda uv: (bad.centre, np.full((len(np.asarray(uv).reshape(-1, 2)), 3), np.nan))  # e.g. undistort failed
+    ball = np.array([-2.0, 0.8, 9.0])
+    obs = {0: obs_of(ball, (0,))[0], 1: [(640.0, 360.0)]}
+    s = Seeder({**rig, 1: bad}, crop=384, max_crops=3).seeds(obs, cam=2)
+    assert s and all(k == "ray" for *_, k in s)

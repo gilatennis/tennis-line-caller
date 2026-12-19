@@ -52,7 +52,7 @@ class Seeder:
             P = np.array([p for p in pts if p is not None and np.isfinite(p).all()], float).reshape(-1, 2)
             if len(P):
                 o, D = self.poses[c].rays(P)
-                rays += [(c, o, d) for d in D]
+                rays += [(c, o, d) for d in D if np.isfinite(d).all()]  # undistort can fail off the image
         return rays
 
     def _pairs(self, rays):
@@ -63,7 +63,7 @@ class Seeder:
                 if ci == cj or abs(di @ dj) > self.min_cos:
                     continue
                 r = _closest(oi, di, oj, dj)
-                if r is None or r[1] > self.max_gap_m:
+                if r is None or not r[1] <= self.max_gap_m:  # NaN gap fails too
                     continue
                 out.append((ci, cj, r[0] if self._in_box(r[0]) else None))
         return out

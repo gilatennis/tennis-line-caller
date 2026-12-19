@@ -308,6 +308,7 @@ def recurring_mask(g: pd.DataFrame, fps: float) -> np.ndarray:
     more than WIN frames away. Catches false detections that flicker too sparsely for static_mask;
     a real ball rarely returns to the same 5 px (p90 <= 9 frames on cameras 2-4, tuning take)."""
     win = scale_count(WIN, fps)
+    recur_n = scale_count(RECUR_N, fps)  # RECUR_N is counted at 30 fps
     a = g[["frame", "cx", "cy"]].to_numpy(float)
     order = np.argsort(a[:, 1])
     xs = a[order, 1]
@@ -316,7 +317,7 @@ def recurring_mask(g: pd.DataFrame, fps: float) -> np.ndarray:
         lo, hi = np.searchsorted(xs, [x - STILL_PX, x + STILL_PX])
         cand = a[order[lo:hi]]
         m = (np.abs(cand[:, 1] - x) < STILL_PX) & (np.abs(cand[:, 2] - y) < STILL_PX) & (np.abs(cand[:, 0] - f) > win)
-        out[i] = len(np.unique(cand[m, 0])) >= RECUR_N
+        out[i] = len(np.unique(cand[m, 0])) >= recur_n
     return out
 
 

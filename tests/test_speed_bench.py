@@ -145,3 +145,14 @@ def test_match_tolerance_scales_with_the_search_size():
     assert match_tolerance({"full_size": 1280}, None) == 3.0
     assert match_tolerance({}, None) == 3.0  # runs from before --full-size
     assert match_tolerance({"full_size": 800}, 3.0) == 3.0  # an explicit --tol-px wins
+
+
+def test_recurring_mask_counts_recurrences_at_30_fps():
+    import pandas as pd
+
+    from linecaller.tools.speed_bench import RECUR_N, recurring_mask
+
+    frames = np.arange(RECUR_N + 10) * 100  # one fixed spot, far apart in time
+    g = pd.DataFrame({"frame": frames, "cx": 500.0, "cy": 300.0})
+    assert recurring_mask(g, 30).all()  # 50 recurrences >= 40
+    assert not recurring_mask(g, 60).any()  # at 60 fps the same spot needs 80

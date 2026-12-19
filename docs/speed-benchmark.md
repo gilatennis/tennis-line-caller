@@ -187,8 +187,8 @@ moving-ball kept on the new reference; `eval/bench/seeding_grid.md`):
 | seeded r8 | 66.0 | 16.0 / 26.2 | 4.18 (1.30) | 77.8% | 45 (41) | 91.1% | – |
 
 `rR`: an untracked camera gets a full frame in turn, one per R sets. "Seed tracked" also
-seeds a camera that tracks something elsewhere. Every call made was right (call accuracy
-100%) in every run.
+seeds a camera that tracks something elsewhere. Every call on a real bounce got the right
+IN/OUT (call accuracy 100%) in every run; precision is 91–93%, as with full frames.
 
 **One side** (cameras 0–2, full search every set): seeded 61.8 sets/s, 90.1% moving kept,
 against crops_rr 68.4 sets/s, 89.6%. With three cameras a camera that loses the ball rarely
