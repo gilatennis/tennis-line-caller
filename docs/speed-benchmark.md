@@ -8,8 +8,9 @@ line calls? Plan: `docs/superpowers/plans/2026-12-18-speed-benchmark.md`. Tool:
 60 needed), but none of the 21 settings tried keeps enough detections: they make 33–48
 calls where full frames make 62 on the tuning take. Full frames keep every detection but
 run at 21 sets/s. Phase 6 does not start from any of these settings; see "Next options".
-Cross-camera seeding (last section) is the best crop strategy so far, 88.3% moving-ball
-kept at 39 sets/s, and also does not pass.
+Cross-camera seeding is the best crop strategy so far, and also does not pass. With a
+0.25 cut-off for crops (last section) it keeps 91.4% of moving balls at 36 sets/s, 54 calls
+against 58 real with full frames. **Status 2026-12-19: paused as good enough for now.**
 
 ## Setup
 
@@ -207,3 +208,52 @@ seeded runs. Neither is fixed by better crop placement.
 
 **Decision:** seeding stays in the code as the best crop strategy so far, but does not
 reach the pass mark. Next routes are in the roadmap's Phase 6 bullet.
+
+## Where the seeded runs miss, and a lower crop cut-off (2026-12-19)
+
+Tool: `python -m linecaller.tools.miss_split <run>` replays a crops run from its own
+detections and sorts every missed moving-ball detection by cause. Full tables:
+`eval/bench/miss_split.md`.
+
+| Cause (misses of 1,980) | sd_r1 | sd_r2 | sd_r4 | sd_r1_c25 |
+|---|---|---|---|---|
+| Missed in total | 232 | 256 | 314 | 171 |
+| Ball inside a crop, not detected | 95 | 81 | 95 | 31 |
+| Tracking, ball just outside the crop | 63 | 63 | 45 | 55 |
+| Tracking another object | 31 | 41 | 19 | 61 |
+| Others tracking, seeder gave nothing | 27 | 56 | 102 | 23 |
+| Seeds off the ball | 8 | 11 | 24 | 1 |
+| No other camera tracking | 8 | 4 | 29 | 0 |
+
+- **In-crop misses are a confidence loss, not a placement error.** Re-running the 90 at r1
+  at cut-off 0.01: median confidence 0.27 on the crop against 0.56 on the full frame (fp32
+  the same; crop centred on the ball 0.38). Balls that are strong on the full frame lose
+  almost nothing (0.79 → 0.76). Less surrounding image, not scale, costs the confidence.
+- **"Seeder gave nothing"** is mostly a pair of rays meeting outside the court or out of
+  view, which cancels the single-camera seeds (r1: 16, r4: 52). Not yet fixed.
+- **Just outside the crop:** the ball is 260–350 px from the track's prediction, likely
+  after a bounce or hit the track did not see.
+
+**Runs** (tuning take, full search every set; new options `--crop-conf`, `--track-start-conf`):
+
+| Run | Moving kept | Sets/s | Crops/set | Precision | Calls (real) |
+|---|---|---|---|---|---|
+| sd_r1 (crop cut-off 0.45) | 88.3% | 38.8 | 4.71 | 92.5% | 53 (49) |
+| **sd_r1_c25** (crops 0.25) | **91.4%** | 36.4 | 5.45 | 94.7% | 57 (54) |
+| sd_r1_c25_ts (only ≥ 0.45 starts a track) | 90.8% | 37.5 | 4.93 | 94.1% | 51 (48) |
+
+The 0.25 cut-off recovers two thirds of the in-crop misses without hurting precision, but
+doubles wrong-object tracks. Stopping faint detections from starting tracks cuts those by
+30% yet loses more real balls, so `--track-start-conf` stays off. Run-to-run variation has
+not been measured.
+
+**Status: paused (2026-12-19), good enough for now.** Best setting: `crops_seeded`, full
+search every set, crop cut-off 0.25 (`sd_r1_c25`). Still short of Gate D (98% at ≥ 60
+sets/s). Work is on branch `feat/miss-split` (not merged). Open routes, in rough order:
+1. Drop tracks that do not move like a ball (speed, straight path) — wrong-object tracks.
+2. Seeder: an out-of-court pair should not cancel single-camera seeds (CPU only).
+3. Wider crop after a track misses a few frames — balls just outside the crop.
+4. Try the 0.25 cut-off at r2/r4 for speed.
+5. Fine-tune the detector on 384 px crops (SAHI-style) — the 31 in-crop misses left.
+6. 60 fps re-check: no 60 fps take with play exists yet (only clips under 25 s); needs a
+   new recorded session with labelled bounces. Else a faster or second GPU.

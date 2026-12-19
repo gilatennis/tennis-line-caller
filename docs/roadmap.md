@@ -203,8 +203,13 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
   39 sets/s, 84.1% at 57 sets/s, 77.8% at 66 (pass mark 98% at ≥ 60). Seeds land on the ball
   when they exist; the misses are likely frames no other camera has located and wrong-object
   tracks. (Moving-ball kept now drops recurring false-detection spots, so these figures run
-  9–12 points above the older ones.) Remaining routes: measure that miss split on the seeded
-  runs, better tracking, the 60 fps re-check; else a faster or second GPU.
+  9–12 points above the older ones.)
+- Miss split and crop cut-off (2026-12-19, branch `feat/miss-split`): in-crop misses are a
+  confidence loss on crops; a 0.25 cut-off for crops gives **91.4% at 36 sets/s**, precision
+  94.7%, 54 of 58 real calls (`sd_r1_c25`). **Paused as good enough for now.** Remaining
+  misses are mostly tracking (wrong object, ball just outside the crop). Next routes, listed
+  in `speed-benchmark.md` (last section): ball-motion track filter, seeder out-of-court fix,
+  crop fine-tune, a 60 fps take with labelled bounces (none exists yet); else a faster GPU.
 
 ## Design notes
 
