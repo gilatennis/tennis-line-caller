@@ -45,6 +45,7 @@ STRATEGIES = ("full", "crops_rr", "crops_motion", "crops_seeded")
 SESSION = "2026-09-15"
 KEPT_WINDOW = 5.0  # frames at 30 fps either side of a labelled bounce
 KEPT_TOL_PX = 3.0
+CONF = 0.45  # BatchDetector's default cut-off, used for full frames
 
 MODEL = ROOT / "models" / "ball_detection" / "weights" / "best.pt"
 SAMPLE_TAKE = ROOT / "recordings" / "2026-09-15" / "11-05-57"
@@ -234,7 +235,7 @@ def build_strategy(a):
     det_full.warmup((720, 1280))
     if a.strategy == "full":
         return FullFrame(det_full)
-    det_crop = BatchDetector(str(MODEL), imgsz=a.crop, backend=a.backend, half=a.fp16, batch=12)
+    det_crop = BatchDetector(str(MODEL), imgsz=a.crop, backend=a.backend, half=a.fp16, batch=12, conf=a.crop_conf)
     det_crop.warmup((a.crop, a.crop))
     if a.strategy == "crops_rr":
         return CropsRoundRobin(
@@ -257,6 +258,8 @@ def params(a) -> dict:
         p["cams"] = sorted(a.cams)
     if a.strategy != "full":
         p["crop"] = a.crop
+        if a.crop_conf != CONF:
+            p["crop_conf"] = a.crop_conf
     if a.strategy in ("crops_rr", "crops_seeded"):
         p["reacquire_every"] = a.reacquire_every
         p["full_per_set"] = a.full_per_set
@@ -416,6 +419,7 @@ def main(argv=None):
     r.add_argument("take", help="<date>/<time> under recordings/")
     r.add_argument("--strategy", choices=STRATEGIES, required=True)
     r.add_argument("--crop", type=int, default=384)
+    r.add_argument("--crop-conf", type=float, default=CONF, help="confidence cut-off for crop detections")
     r.add_argument("--reacquire-every", type=int, default=1)
     r.add_argument("--full-per-set", type=int, default=1, help="crops_rr: untracked cameras searched per set")
     r.add_argument("--full-every", type=int, default=30)

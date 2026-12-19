@@ -42,3 +42,16 @@ within 12 px of the ball. Control: 200 random kept in-crop balls.
 - Centring the crop on the ball helps a little (34% clear 0.45), so less context costs confidence.
 - A crop threshold of 0.25 would recover about half (≈47 of 232 sd_r1 misses → ≈ 90.7% kept),
   0.10 about 79% (≈ 91.9%), before counting any new false detections.
+
+## Crop cut-off 0.25 (sd_r1_c25; full frames stay at 0.45)
+
+| run | moving kept | sets/s | crops/set | precision | calls (real bounces kept) |
+|---|---|---|---|---|---|
+| sd_r1 | 88.3% (232 missed) | 38.8 | 4.71 | 92.5% (49/53) | 49 (96.1%) |
+| **sd_r1_c25** | **91.4% (171 missed)** | 36.4 | 5.45 | **94.7% (54/57)** | 54 (96.4%) |
+
+Misses by cause, sd_r1 → sd_r1_c25: in a crop, not detected 95 → 31; tracking, ball just outside
+the crop 63 → 55; tracking another object 31 → 61 (24 on camera 5); seeder gave nothing 27 → 23;
+seeds off the ball 8 → 1; no camera tracking 8 → 0. The replay now matches live within 0.3%.
+The lower cut-off recovers two thirds of the in-crop misses and does not hurt precision, but the
+extra faint detections start more tracks on other objects, which costs speed and some misses.
