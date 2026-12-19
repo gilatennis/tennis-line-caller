@@ -23,3 +23,22 @@ Notes (sd_r1 unless stated):
 - Seeder gave nothing: mostly (16 of 27 at r1, 52 of 102 at r4) another camera *was* tracking the
   ball, but some pair of rays agreed on a point outside the court box or out of view, and that
   turns off the single-ray seeds. The rest: a single ray too long for 3 crops.
+
+## Crop-detector probe (sd_r1, the 90 in-crop track/seed misses)
+
+Each missed ball's frame decoded again and run through the detector at conf 0.01; best confidence
+within 12 px of the ball. Control: 200 random kept in-crop balls.
+
+| | reference (full, live) | crop fp16 | crop fp32 | crop centred on ball | full 1280 fp16 |
+|---|---|---|---|---|---|
+| missed: median conf | 0.56 | 0.27 | 0.27 | 0.38 | 0.56 |
+| missed: >= 0.45 / 0.25 / 0.10 | 100% | 7 / 52 / 79% | 7 / 52 / 79% | 34 / 67 / 83% | 100% |
+| kept: median conf | 0.79 | 0.76 | 0.76 | 0.74 | 0.79 |
+
+- The misses are weak balls: full-frame confidence median 0.56, just over the 0.45 threshold.
+  On a 384 px crop the same ball scores about 0.3 lower and falls under it. Strong balls lose
+  almost nothing (0.79 → 0.76).
+- Not fp16: fp32 crops score the same. Full frames at fp16 match the reference.
+- Centring the crop on the ball helps a little (34% clear 0.45), so less context costs confidence.
+- A crop threshold of 0.25 would recover about half (≈47 of 232 sd_r1 misses → ≈ 90.7% kept),
+  0.10 about 79% (≈ 91.9%), before counting any new false detections.
