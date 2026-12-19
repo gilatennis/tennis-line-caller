@@ -55,3 +55,15 @@ the crop 63 → 55; tracking another object 31 → 61 (24 on camera 5); seeder g
 seeds off the ball 8 → 1; no camera tracking 8 → 0. The replay now matches live within 0.3%.
 The lower cut-off recovers two thirds of the in-crop misses and does not hurt precision, but the
 extra faint detections start more tracks on other objects, which costs speed and some misses.
+
+## Faint detections may not start a track (sd_r1_c25_ts: --track-start-conf 0.45)
+
+| run | moving kept | sets/s | crops/set | precision | calls (real bounces kept) |
+|---|---|---|---|---|---|
+| sd_r1_c25 | 91.4% (171 missed) | 36.4 | 5.45 | 94.7% (54/57) | 54 (96.4%) |
+| sd_r1_c25_ts | 90.8% (183 missed) | 37.5 | 4.93 | 94.1% (48/51) | 48 (94.1%) |
+
+Misses, c25 → c25_ts: tracking another object 61 → 43; tracking, ball just outside the crop
+55 → 72; in a crop, not detected 31 → 38. Fewer wrong-object tracks and ~3% faster, but a faint
+ball can no longer start its own track, so tracks pick the ball up later and 6 fewer calls are
+made. Not adopted: the option stays off by default.

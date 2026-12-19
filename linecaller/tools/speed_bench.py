@@ -239,13 +239,15 @@ def build_strategy(a):
     det_crop.warmup((a.crop, a.crop))
     if a.strategy == "crops_rr":
         return CropsRoundRobin(
-            det_full, det_crop, crop=a.crop, reacquire_every=a.reacquire_every, full_per_set=a.full_per_set
+            det_full, det_crop, crop=a.crop, reacquire_every=a.reacquire_every, full_per_set=a.full_per_set,
+            start_conf=a.track_start_conf,
         )
     if a.strategy == "crops_seeded":
         seeder = Seeder(load_poses(ROOT / "calibration" / SESSION), crop=a.crop, max_crops=a.max_seed_crops)
         return CropsSeeded(
             det_full, det_crop, seeder, crop=a.crop, reacquire_every=a.reacquire_every,
             full_per_set=a.full_per_set, max_seed_total=a.max_seed_total, seed_tracked=a.seed_tracked,
+            start_conf=a.track_start_conf,
         )
     return CropsMotion(
         det_full, det_crop, MotionPrefilter(max_candidates=a.max_candidates), crop=a.crop, full_every=a.full_every
@@ -263,6 +265,8 @@ def params(a) -> dict:
     if a.strategy in ("crops_rr", "crops_seeded"):
         p["reacquire_every"] = a.reacquire_every
         p["full_per_set"] = a.full_per_set
+        if a.track_start_conf:
+            p["track_start_conf"] = a.track_start_conf
     if a.strategy == "crops_seeded":
         p["max_seed_crops"] = a.max_seed_crops
         p["max_seed_total"] = a.max_seed_total
@@ -420,6 +424,8 @@ def main(argv=None):
     r.add_argument("--strategy", choices=STRATEGIES, required=True)
     r.add_argument("--crop", type=int, default=384)
     r.add_argument("--crop-conf", type=float, default=CONF, help="confidence cut-off for crop detections")
+    r.add_argument("--track-start-conf", type=float, default=0.0,
+                   help="crops_rr/crops_seeded: weakest detection that may start a track (weaker ones only continue one)")
     r.add_argument("--reacquire-every", type=int, default=1)
     r.add_argument("--full-per-set", type=int, default=1, help="crops_rr: untracked cameras searched per set")
     r.add_argument("--full-every", type=int, default=30)

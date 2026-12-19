@@ -200,3 +200,34 @@ def test_seed_tracked_adds_a_crop_only_when_the_track_is_elsewhere():
     assert near(s.step(1, frames)[2], *uv[2], tol=3.0)
     s, _, frames, uv = _seeded_setup((0, 1), blob_cam=2, seed_tracked=False)
     assert not near(s.step(1, frames)[2], *uv[2], tol=3.0)
+
+
+class ConfDetector(FakeDetector):
+    """FakeDetector whose detections all carry one confidence."""
+
+    def __init__(self, conf):
+        super().__init__()
+        self.conf = conf
+
+    def detect(self, images):
+        return [[(x, y, self.conf) for x, y, _ in d] for d in super().detect(images)]
+
+
+def test_a_faint_detection_does_not_start_a_track():
+    from linecaller.speed.strategies import _Tracks
+
+    t = _Tracks(gate_px=100, max_miss=6, park_speed=1.5, park_frames=15, start_conf=0.45)
+    t.update(0, [(300.0, 300.0, 0.3)])
+    assert not t.has_live(1)
+    t.update(1, [(300.0, 300.0, 0.6)])
+    assert t.has_live(2)
+
+
+def test_a_faint_detection_keeps_an_existing_track_alive():
+    full, crop = FakeDetector(), ConfDetector(0.3)
+    s = CropsRoundRobin(full, crop, crop=384, reacquire_every=1, max_miss=2, start_conf=0.45)
+    for f in range(10):
+        x = 200 + 20 * f
+        out = s.step(f, {2: frame([(x, 300)])})
+        assert near(out[2], x, 300), f"frame {f}"
+    assert len(full.calls) == 1  # found once at full confidence, then followed on faint crop hits

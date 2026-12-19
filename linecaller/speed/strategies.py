@@ -52,10 +52,11 @@ class _Tracks:
     """Constant-velocity tracks for one camera, used only to place crops.
 
     A track is live while it was seen within max_miss frames; it is parked (gets no crop) after
-    park_frames consecutive updates slower than park_speed px/frame."""
+    park_frames consecutive updates slower than park_speed px/frame. A detection below start_conf
+    may continue a track but never starts one."""
 
-    def __init__(self, gate_px, max_miss, park_speed, park_frames):
-        self.gate_px, self.max_miss = gate_px, max_miss
+    def __init__(self, gate_px, max_miss, park_speed, park_frames, start_conf=0.0):
+        self.gate_px, self.max_miss, self.start_conf = gate_px, max_miss, start_conf
         self.park_speed, self.park_frames = park_speed, park_frames
         self.tracks: list[_Track] = []
 
@@ -69,7 +70,7 @@ class _Tracks:
 
     def update(self, f, dets: Dets):
         free = list(self.tracks)
-        for x, y, _ in sorted(dets, key=lambda d: -d[2]):
+        for x, y, conf in sorted(dets, key=lambda d: -d[2]):
             best, bd = None, None
             for t in free:
                 px, py = t.at(f)
@@ -77,7 +78,8 @@ class _Tracks:
                 if d <= self.gate_px + (t.vx * t.vx + t.vy * t.vy) ** 0.5 and (bd is None or d < bd):
                     best, bd = t, d
             if best is None:
-                self.tracks.append(_Track(x, y, f))
+                if conf >= self.start_conf:
+                    self.tracks.append(_Track(x, y, f))
                 continue
             free.remove(best)
             k = max(f - best.last, 1)
@@ -102,10 +104,11 @@ class CropsRoundRobin:
         park_speed: float = 1.5,
         park_frames: int = 15,
         full_per_set: int = 1,
+        start_conf: float = 0.0,
     ):
         self.det_full, self.det_crop, self.crop = det_full, det_crop, crop
         self.reacquire_every, self.max_tracks = reacquire_every, max_tracks_per_cam
-        self._track_args = (gate_px, max_miss, park_speed, park_frames)
+        self._track_args = (gate_px, max_miss, park_speed, park_frames, start_conf)
         self.tracks: dict[int, _Tracks] = {}
         self.full_per_set = full_per_set
         self.last_full_cams: list[int] = []  # cameras given a full-frame search in the latest step

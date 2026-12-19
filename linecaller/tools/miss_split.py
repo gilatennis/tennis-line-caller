@@ -84,7 +84,8 @@ def replay(dets: pd.DataFrame, params: dict, poses, cams, n_sets):
     by = {k: list(zip(g.cx, g.cy, g.conf)) for k, g in d.groupby(["camera_id", "frame"])}
     crop = params["crop"]
     fake = _Replay(by, crop)
-    kw = dict(crop=crop, reacquire_every=params["reacquire_every"], full_per_set=params["full_per_set"])
+    kw = dict(crop=crop, reacquire_every=params["reacquire_every"], full_per_set=params["full_per_set"],
+              start_conf=params.get("track_start_conf", 0.0))
     seeded = "max_seed_total" in params
     if seeded:
         seeder = Seeder(poses, crop=crop, max_crops=params["max_seed_crops"])
