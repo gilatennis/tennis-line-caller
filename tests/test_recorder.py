@@ -1,25 +1,19 @@
 #!/usr/bin/env python3
-"""Tests for full-rate synchronized recording with capture_ns sidecars.
+"""Recording manager (raw stream per camera), signal handling, and grid rules."""
 
-Runs the real TimestampGridSynchronizer -> StreamPipeline -> RecordingManager
-chain on synthetic frames (no cameras), then checks the MP4s and sidecars on
-disk.
-"""
-
-import csv
-import os
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 from unittest import mock
 
-import cv2
 import numpy as np
 
-from linecaller.live import synchronizer as sync_mod
+from linecaller.live.raw_recorder import RawStats
 from linecaller.live.recorder import RecordingManager
-from linecaller.live.stream_pipeline import StreamPipeline
 from linecaller.live.synchronizer import TimestampGridSynchronizer
 
 SLOT_60 = 16_666_667
@@ -94,106 +88,85 @@ class DataWatermarkTest(unittest.TestCase):
         self.assertEqual(g.get_synchronized_frames(), [])
 
 
-class _FakeReceiver:
-    receivers: dict = {}
+class _FakeCameraReceiver:
+    def __init__(self, stats: RawStats):
+        self.stats = stats
+        self.paths: Optional[tuple] = None
 
-    def __init__(self, pending):
-        self.pending = pending  # list of frames delivered on the next update
+    def start_recording(self, h264_path, sidecar_path):
+        self.paths = (h264_path, sidecar_path)
 
-    def update_frames(self, synchronizer):
-        for f in self.pending:
-            synchronizer.on_frame(f)
-        self.pending = []
-
-
-class _FakeDisplay:
-    def __init__(self):
-        self.renders = 0
-
-    def render_and_poll_key(self, frames, recording_elapsed, detections):
-        self.renders += 1
-        return -1
+    def stop_recording(self) -> RawStats:
+        return self.stats
 
 
-class FullRateRecordingTest(unittest.TestCase):
+class _FakeMulti:
+    def __init__(self, receivers):
+        self.receivers = receivers
+
+
+class RawRecordingManagerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
 
-    def _record(self, frames, cams, now_ns):
-        grid = TimestampGridSynchronizer(slot_duration_ns=SLOT_60)
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _start(self, stats=None):
+        cams = [_Cam(0, "BASELINE_NEAR"), _Cam(1, "NET_FAR_LEFT")]
+        fakes = {c.id: _FakeCameraReceiver(stats or RawStats(0, 0, 0, None, None)) for c in cams}
         recorder = RecordingManager(base_dir=self.tmp.name)
-        display = _FakeDisplay()
-        pipeline = StreamPipeline(_FakeReceiver(frames), recorder, display, grid, live=False)
-        path = recorder.start_recording(cams, fps=pipeline.recording_fps())
-        # One display tick finalizes every slot behind the watermark.
-        with mock.patch.object(sync_mod.time, "time_ns", return_value=now_ns):
-            pipeline.tick()
-        pipeline.flush_recording()
-        recorder.stop_recording()
-        return path, display
+        path = recorder.start_recording(cams, _FakeMulti(fakes))
+        return recorder, path, fakes
 
-    def test_records_every_slot_at_60fps_with_sidecar(self):
-        cams = [_Cam(0, "A"), _Cam(1, "B"), _Cam(2, "C")]
-        n = 120  # 2 seconds
-        frames = []
-        rng = np.random.default_rng(0)
-        for i in range(n):
-            t = BASE + i * SLOT_60
-            # cam0: on time. cam1: +6ms phase with jitter. cam2: drops every 10th.
-            frames.append(_Frame(0, _img(0, i), t + 1_000_000))
-            frames.append(_Frame(1, _img(1, i), t + 6_000_000 + int(rng.integers(-2e6, 2e6))))
-            if i % 10 != 5:
-                frames.append(_Frame(2, _img(2, i), t + 4_000_000))
+    def test_start_creates_raw_paths_per_camera(self):
+        recorder, path, fakes = self._start()
+        self.assertTrue(recorder.is_recording)
+        raw = Path(path) / "raw"
+        self.assertEqual(
+            fakes[0].paths, (raw / "camera_0_BASELINE_NEAR.h264", raw / "camera_0_BASELINE_NEAR.capture_ns.csv")
+        )
+        self.assertEqual(fakes[1].paths[0], raw / "camera_1_NET_FAR_LEFT.h264")
+        # <base>/<date>/<time>
+        self.assertEqual(Path(path).parent.parent, Path(self.tmp.name))
 
-        # Clock just past the last frame (as live): the tick finalizes slots behind
-        # the 400ms watermark, and flush_recording() writes the rest on stop.
-        path, display = self._record(frames, cams, now_ns=BASE + n * SLOT_60)
+    def test_stop_returns_session_and_stats(self):
+        stats = RawStats(
+            frames=600,
+            skipped_before_keyframe=12,
+            missing_capture_ns=3,
+            first_capture_ns=0,
+            last_capture_ns=9_983_333_333,
+        )
+        recorder, path, _ = self._start(stats)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(recorder.stop_recording(), path)
+        self.assertFalse(recorder.is_recording)
+        text = out.getvalue()
+        self.assertIn("cam0: 600 frames", text)
+        self.assertIn("60.0 fps", text)  # 599 intervals over 9.983 s
+        self.assertIn("3 without capture_ns", text)
+        self.assertIsNone(recorder.stop_recording())
 
-        # One render per tick even though many groups were finalized.
-        self.assertEqual(display.renders, 1)
 
-        for cam in cams:
-            mp4 = os.path.join(path, f"camera_{cam.id}_{cam.position}.mp4")
-            cap = cv2.VideoCapture(mp4)
-            count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-            fps = cap.get(cv2.CAP_PROP_FPS)
-            cap.release()
-            self.assertEqual(count, n, f"cam{cam.id} frame count")
-            self.assertAlmostEqual(fps, 60.0, delta=0.01)
+class SignalHandlerTest(unittest.TestCase):
+    def test_signal_handler_requests_quit_without_exit(self):
+        from linecaller.live.main import AppState, _signal_handler
 
-            sidecar = mp4[:-4] + ".capture_ns.csv"
-            with open(sidecar) as fh:
-                rows = list(csv.DictReader(fh))
-            self.assertEqual(len(rows), n)
-            for k, row in enumerate(rows):
-                self.assertEqual(int(row["frame_idx"]), k)
-                slot_start = BASE + k * SLOT_60
-                if cam.id == 2 and k % 10 == 5:
-                    self.assertEqual(row["capture_ns"], "", f"cam2 frame {k} should be missing")
-                    continue
-                ts = int(row["capture_ns"])
-                self.assertTrue(
-                    slot_start <= ts < slot_start + SLOT_60,
-                    f"cam{cam.id} frame {k}: capture_ns outside its slot",
-                )
+        program = mock.Mock()
+        with redirect_stdout(io.StringIO()):
+            _signal_handler(2, None, program)
+        self.assertEqual(program.state, AppState.QUIT)
 
-    def test_missing_frame_is_black_in_video(self):
-        cams = [_Cam(0, "A"), _Cam(1, "B")]
-        frames = [
-            _Frame(0, _img(0, 0) + 200, BASE + 1_000_000),
-            _Frame(1, _img(1, 0) + 200, BASE + 1_000_000),
-            _Frame(0, _img(0, 1) + 200, BASE + SLOT_60 + 1_000_000),
-            # cam1 missing for slot 1
-        ]
-        path, _ = self._record(frames, cams, now_ns=BASE + 2 * SLOT_60)
-        cap = cv2.VideoCapture(os.path.join(path, "camera_1_B.mp4"))
-        ok0, f0 = cap.read()
-        ok1, f1 = cap.read()
-        cap.release()
-        self.assertTrue(ok0 and ok1)
-        self.assertGreater(f0.mean(), 150)
-        self.assertLess(f1.mean(), 10)
+    def test_signal_handler_breaks_out_of_stdin_wait(self):
+        from linecaller.live.main import AppState, _signal_handler
+
+        program = mock.Mock()
+        program.state = AppState.STOPPED
+        with redirect_stdout(io.StringIO()), self.assertRaises(KeyboardInterrupt):
+            _signal_handler(2, None, program)
+        self.assertEqual(program.state, AppState.QUIT)
 
 
 if __name__ == "__main__":

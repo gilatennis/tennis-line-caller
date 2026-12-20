@@ -7,6 +7,7 @@ Thin orchestrator coordinating discovery, streaming, display, and recording.
 
 import argparse
 import signal
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -204,11 +205,7 @@ class ProcessingProgram:
         print("\n--- Stopping streaming ---")
 
         if self.recorder.is_recording:
-            if self.pipeline:
-                self.pipeline.flush_recording()
-            self.recorder.stop_recording()
-            if self.pipeline:
-                self.pipeline.set_recording_state(False)
+            self._stop_recording()
 
         if self.controller and self.cameras:
             print("Sending 'stop' command to cameras...")
@@ -226,24 +223,24 @@ class ProcessingProgram:
         print("Streaming stopped")
 
     def _toggle_recording(self) -> None:
+        if self.config.simulate:
+            print("\nRecording needs live camera streams (not available with --simulate)")
+            return
         if self.recorder.is_recording:
-            if self.pipeline:
-                self.pipeline.flush_recording()
-            self.recorder.stop_recording()
-            if self.pipeline:
-                self.pipeline.set_recording_state(False)
-        else:
-            fps = self.pipeline.recording_fps() if self.pipeline else None
-            if fps is None:
-                fps = self.config.display_fps
-                print(
-                    f"WARNING: recording at the display rate ({fps}fps) with the "
-                    f"'{self.config.sync_strategy}' strategy. Use --sync-strategy grid "
-                    "to record every camera frame with exact alignment."
-                )
-            self.recorder.start_recording(self.cameras, fps=fps)
-            if self.pipeline:
-                self.pipeline.set_recording_state(True)
+            self._stop_recording()
+        elif self.pipeline:
+            self.recorder.start_recording(self.cameras, self.pipeline.receiver)
+            self.pipeline.set_recording_state(True)
+
+    def _stop_recording(self) -> None:
+        """Close the raw files, then align the take in a background process."""
+        path = self.recorder.stop_recording()
+        if self.pipeline:
+            self.pipeline.set_recording_state(False)
+        if path:
+            fps = self.config.stream_fps or 60.0
+            subprocess.Popen([sys.executable, "-m", "linecaller.tools.align_take", path, "--fps", str(fps)])
+            print(f"  Aligning {path} in the background (writes camera_*.mp4 there)")
 
     def _execute_cmd(self, cmd: Command) -> None:
         assert self.pipeline is not None
@@ -382,10 +379,14 @@ class ProcessingProgram:
 
 
 def _signal_handler(signum, frame, program=None):
+    # Only ask the run loop to quit: its finally-block stops recording and
+    # closes every file. Exiting here would cut a take off mid-write.
     print(f"\nReceived signal {signum}, shutting down...")
     if program:
+        waiting_for_input = program.state == AppState.STOPPED
         program.state = AppState.QUIT
-    sys.exit(0)
+        if waiting_for_input:
+            raise KeyboardInterrupt  # input() would otherwise keep blocking
 
 
 def main():

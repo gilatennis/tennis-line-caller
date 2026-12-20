@@ -1,18 +1,18 @@
-"""Stream pipeline: receiver → detector → recorder → display chain.
+"""Stream pipeline: receiver → synchronizer → detector → display chain.
 
-The pipeline no longer knows *how* frames are aligned - it owns a
-`synchronizer` (a `SyncStrategy`) and always asks it for the next group(s):
+The pipeline owns a `synchronizer` (a `SyncStrategy`) and asks it for the
+next group(s):
 
   - the receiver feeds every arrival into the synchronizer (`on_frame`),
-  - each display tick pulls finalized groups (`get_synchronized_frames`),
-  - the recorder writes exactly those groups, so frame *i* in every camera's
-    file corresponds to the same real-world instant.
+  - each display tick pulls finalized groups (`get_synchronized_frames`).
 
 Most strategies emit one group per tick; the timestamp-grid strategy can emit
 several (or none while its watermark warms up), so `tick` handles a list.
-Every group is recorded, so the recording runs at the grid's slot rate (the
-camera rate) regardless of the display tick. Only the newest group per tick
-goes to the detector and display, which cannot keep up with every group.
+Only the newest group per tick goes to the detector and display.
+
+Recording does not pass through here: each camera receiver saves its H.264
+stream directly (see recorder.py); the recorder is used only for the
+elapsed-time display.
 """
 
 import threading
@@ -65,8 +65,7 @@ class StreamPipeline:
 
     def _consume_loop(self) -> None:
         while self._consume_running:
-            # Drain arrivals into the synchronizer; recording is driven by the
-            # finalized groups on each display tick, not by raw arrivals.
+            # Drain arrivals into the synchronizer.
             self.receiver.update_frames(self.synchronizer)
             time.sleep(0.001)
 
@@ -92,12 +91,6 @@ class StreamPipeline:
                 detections=None,
             )
 
-        # Record every finalized group, so frame i in every camera's file is the
-        # same real-world instant and the file runs at the full group rate.
-        if self.recorder.is_recording:
-            for frame_objs in groups:
-                self.recorder.write_synced_group(frame_objs)
-
         if groups:
             frame_objs = groups[-1]
             frames = {cid: (f.data if f is not None else None) for cid, f in frame_objs.items()}
@@ -114,21 +107,6 @@ class StreamPipeline:
                 detections=detections,
             )
         return key
-
-    def recording_fps(self) -> Optional[float]:
-        """Rate of recorded groups, or None if tick-paced (eager/median)."""
-        return self.synchronizer.output_fps
-
-    def flush_recording(self) -> None:
-        """Finalize buffered groups and write them before recording stops.
-
-        The grid strategy holds frames behind a watermark; without this the last
-        ~watermark-delay of a recording would be lost.
-        """
-        if not self.recorder.is_recording:
-            return
-        for group in self.synchronizer.flush():
-            self.recorder.write_synced_group(group)
 
     def set_paused(self, paused: bool) -> None:
         self.receiver.set_paused(paused)
