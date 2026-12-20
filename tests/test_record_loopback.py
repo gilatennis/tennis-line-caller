@@ -72,7 +72,7 @@ def _make_aus() -> list[tuple[bytes, int]]:
         frame.pts = k
         packets.extend(ctx.encode(frame))
     packets.extend(ctx.encode(None))
-    return [(_with_sei(bytes(p), T0 + p.pts * SLOT), T0 + p.pts * SLOT) for p in packets]
+    return [(bytes(p), T0 + p.pts * SLOT) for p in packets]
 
 
 def _with_sei(au: bytes, capture_ns: int) -> bytes:
@@ -94,35 +94,42 @@ def _free_udp_port() -> int:
         return s.getsockname()[1]
 
 
-def _send(aus: list[tuple[bytes, int]], port: int) -> None:
+def _send(aus: list[tuple[bytes, int]], port: int, sei_alone: bool) -> None:
+    """Send over RTP. sei_alone=True does what the Pi does: the SEI goes out as
+    its own access unit (RTP marker set) just before its frame, same timestamp,
+    with no h264parse in between. Otherwise the SEI sits inside the frame."""
+    parse = "" if sei_alone else "h264parse ! "
     pipe = Gst.parse_launch(
         "appsrc name=src is-live=true format=time "
         "caps=video/x-h264,stream-format=byte-stream,alignment=au,framerate=60/1 ! "
-        "h264parse ! rtph264pay pt=106 config-interval=-1 mtu=1400 ! "
+        f"{parse}rtph264pay pt=106 config-interval=-1 mtu=1400 ! "
         f"udpsink host=127.0.0.1 port={port} sync=false"
     )
     src = pipe.get_by_name("src")
     pipe.set_state(Gst.State.PLAYING)
     start = time.monotonic()
-    for k, (data, _) in enumerate(aus):
-        buf = Gst.Buffer.new_wrapped(data)
-        buf.pts = k * Gst.SECOND // FPS
-        buf.duration = Gst.SECOND // FPS
-        src.emit("push-buffer", buf)
+    for k, (frame, capture_ns) in enumerate(aus):
+        pieces = [_sei(capture_ns), frame] if sei_alone else [_with_sei(frame, capture_ns)]
+        for data in pieces:
+            buf = Gst.Buffer.new_wrapped(data)
+            buf.pts = k * Gst.SECOND // FPS
+            buf.duration = Gst.SECOND // FPS
+            src.emit("push-buffer", buf)
         time.sleep(max(0.0, start + (k + 1) / FPS - time.monotonic()))
     src.emit("end-of-stream")
     time.sleep(0.2)
     pipe.set_state(Gst.State.NULL)
 
 
-def test_loopback_record_and_align(tmp_path):
+@pytest.mark.parametrize("sei_alone", [False, True], ids=["sei_in_frame", "sei_own_au"])
+def test_loopback_record_and_align(tmp_path, sei_alone):
     aus = _make_aus()
     sent = {ns for _, ns in aus}
     port = _free_udp_port()
     receiver = CameraStreamReceiver(CameraInfo(0, "TEST", "127.0.0.1", "localhost", port, 0))
     receiver.start()
     time.sleep(0.3)
-    sender = threading.Thread(target=_send, args=(aus, port))
+    sender = threading.Thread(target=_send, args=(aus, port, sei_alone))
     sender.start()
 
     take = tmp_path / "take"

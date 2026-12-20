@@ -239,8 +239,15 @@ class ProcessingProgram:
             self.pipeline.set_recording_state(False)
         if path:
             fps = self.config.stream_fps or 60.0
-            subprocess.Popen([sys.executable, "-m", "linecaller.tools.align_take", path, "--fps", str(fps)])
-            print(f"  Aligning {path} in the background (writes camera_*.mp4 there)")
+            # Own session: a Ctrl-C in this terminal must not kill the alignment.
+            with open(Path(path) / "align.log", "w") as log:
+                subprocess.Popen(
+                    [sys.executable, "-m", "linecaller.tools.align_take", path, "--fps", str(fps)],
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            print(f"  Aligning {path} in the background (writes camera_*.mp4 there, log: align.log)")
 
     def _execute_cmd(self, cmd: Command) -> None:
         assert self.pipeline is not None

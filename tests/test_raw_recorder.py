@@ -41,7 +41,8 @@ def test_sidecar_rows_use_exact_pts(tmp_path):
     w.write_au(DELTA, 15, keyframe=False)
     w.write_au(DELTA, 20, keyframe=False)
     stats = w.close()
-    assert _rows(tmp_path) == ["frame_idx,capture_ns", "0,1000", "1,", "2,2000"]
+    k, d = len(KEY), len(DELTA)
+    assert _rows(tmp_path) == ["frame_idx,capture_ns,size", f"0,1000,{k}", f"1,,{d}", f"2,2000,{d}"]
     assert stats.missing_capture_ns == 1
     assert stats.first_capture_ns == 1000
     assert stats.last_capture_ns == 2000
@@ -51,9 +52,39 @@ def test_sidecar_flushed_without_close(tmp_path):
     w = _writer(tmp_path, lookup=lambda pts: pts * 100, flush_every=2)
     w.write_au(KEY, 1, keyframe=True)
     w.write_au(DELTA, 2, keyframe=False)
-    assert _rows(tmp_path) == ["frame_idx,capture_ns", "0,100", "1,200"]
+    assert _rows(tmp_path) == ["frame_idx,capture_ns,size", f"0,100,{len(KEY)}", f"1,200,{len(DELTA)}"]
     assert (tmp_path / "cam.h264").read_bytes() == KEY + DELTA
     w.close()
+
+
+def test_au_without_slice_is_skipped(tmp_path):
+    # The Pi's SEI can arrive as its own access unit (same pts as its frame):
+    # it is not a frame and must not get a sidecar row.
+    sei_only = b"\x00\x00\x00\x01\x06\x05\x18" + b"x" * 24 + b"\x80"
+    w = _writer(tmp_path, lookup=lambda pts: pts)
+    w.write_au(sei_only, 1, keyframe=True)
+    w.write_au(KEY, 1, keyframe=True)
+    w.write_au(sei_only, 2, keyframe=False)
+    w.write_au(DELTA, 2, keyframe=False)
+    stats = w.close()
+    assert stats.frames == 2
+    assert (tmp_path / "cam.h264").read_bytes() == KEY + DELTA
+    assert _rows(tmp_path)[1:] == [f"0,1,{len(KEY)}", f"1,2,{len(DELTA)}"]
+
+
+def test_frame_without_pts_takes_pts_of_its_sei_au(tmp_path):
+    # h264parse splits the Pi's standalone SEI into its own AU carrying the pts
+    # and hands the frame's AU on with no pts.
+    sei_only = b"\x00\x00\x00\x01\x06\x05\x18" + b"x" * 24 + b"\x80"
+    w = _writer(tmp_path, lookup={7: 700, 8: 800}.get)
+    w.write_au(sei_only, 7, keyframe=False)
+    w.write_au(KEY, None, keyframe=True)
+    w.write_au(sei_only, 8, keyframe=False)
+    w.write_au(DELTA, None, keyframe=False)
+    w.write_au(DELTA, None, keyframe=False)  # no SEI before it: stays unknown
+    stats = w.close()
+    assert [r.split(",")[1] for r in _rows(tmp_path)[1:]] == ["700", "800", ""]
+    assert stats.missing_capture_ns == 1
 
 
 class _FakeMap:

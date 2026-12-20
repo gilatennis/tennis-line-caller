@@ -2,7 +2,7 @@
 
 Recording saves each camera's H.264 as received, in `<take>/raw/`:
 `camera_{id}_{pos}.h264` plus `camera_{id}_{pos}.capture_ns.csv` (one row per
-frame). This places every frame on a 1/fps capture-time grid shared by all
+frame: frame_idx,capture_ns,size). This places every frame on a 1/fps capture-time grid shared by all
 cameras, using the live grid synchronizer's rule (slots on multiples of
 int(1e9/fps); a frame fills the slot whose middle is nearest, within half a
 slot; each frame used at most once), and writes `<take>/camera_{id}_{pos}.mp4`
@@ -27,16 +27,36 @@ import numpy as np
 GAP_WARN_PCT = 10.0
 
 
-def read_sidecar(path: Path) -> list[Optional[int]]:
-    """capture_ns per raw frame (None where the row is empty)."""
-    out: list[Optional[int]] = []
+def read_sidecar(path: Path, fps: float = 60.0) -> tuple[list[Optional[int]], list[int]]:
+    """(capture_ns, AU size in bytes) per raw frame; capture_ns None where unknown.
+
+    A last line cut off by a kill (no newline) is dropped; reading stops at a
+    line that does not parse. A capture_ns far from the camera's median (a
+    clock jump) is treated as unknown, so one bad value cannot stretch the grid.
+    """
     if not path.exists():
-        return out
-    for line in path.read_text().splitlines()[1:]:
-        _, _, value = line.partition(",")
-        value = value.strip()
-        out.append(int(value) if value else None)
-    return out
+        return [], []
+    text = path.read_text()
+    lines = text.split("\n")[1:]
+    if not text.endswith("\n") and lines:
+        lines = lines[:-1]
+    stamps: list[Optional[int]] = []
+    sizes: list[int] = []
+    for line in lines:
+        parts = line.split(",")
+        if len(parts) != 3:
+            break
+        try:
+            stamps.append(int(parts[1]) if parts[1].strip() else None)
+            sizes.append(int(parts[2]))
+        except ValueError:
+            break
+    known = sorted(ns for ns in stamps if ns is not None)
+    if known:
+        median = known[len(known) // 2]
+        limit = int((len(stamps) / fps + 10) * 1e9)
+        stamps = [ns if ns is not None and abs(ns - median) <= limit else None for ns in stamps]
+    return stamps, sizes
 
 
 def assign_slots(capture_ns: list[Optional[int]], slot0_ns: int, n_slots: int, slot_ns: int) -> list[Optional[int]]:
@@ -67,18 +87,43 @@ def assign_slots(capture_ns: list[Optional[int]], slot0_ns: int, n_slots: int, s
     return out
 
 
-def _first_size(h264: Path) -> Optional[tuple[int, int]]:
+def _decoded(h264: Path, sizes: list[int]):
+    """Yield (raw frame index, frame), decoding the file AU by AU.
+
+    Each AU is a packet tagged with its index, so a damaged AU that fails to
+    decode costs only its own frame and never shifts the later ones.
+    """
+    ctx = av.CodecContext.create("h264", "r")
+    ctx.thread_count = 1
+    with open(h264, "rb") as f:
+        for k, size in enumerate(sizes):
+            data = f.read(size)
+            if len(data) < size or size == 0:
+                break
+            packet = av.Packet(data)
+            packet.pts = k
+            try:
+                for frame in ctx.decode(packet):
+                    yield frame.pts, frame
+            except av.error.FFmpegError:
+                continue
     try:
-        with av.open(str(h264), format="h264") as c:
-            for frame in c.decode(video=0):
-                return frame.width, frame.height
-    except (av.error.FFmpegError, OSError):
-        return None
+        for frame in ctx.decode(None):
+            yield frame.pts, frame
+    except av.error.FFmpegError:
+        return
+
+
+def _first_size(h264: Path, sizes: list[int]) -> Optional[tuple[int, int]]:
+    for _, frame in _decoded(h264, sizes):
+        return frame.width, frame.height
     return None
 
 
-def _write_camera(h264: Path, out_path: Path, slots: list[Optional[int]], fps: float, size: tuple[int, int]) -> int:
-    """Encode the aligned video. Returns the number of slots filled with a real frame."""
+def _write_camera(
+    h264: Path, sizes: list[int], out_path: Path, slots: list[Optional[int]], fps: float, size: tuple[int, int]
+) -> list[bool]:
+    """Encode the aligned video; return, per slot, whether a real frame filled it."""
     width, height = size
     out = av.open(str(out_path), "w")
     rate = Fraction(fps).limit_denominator(1001)
@@ -88,31 +133,32 @@ def _write_camera(h264: Path, out_path: Path, slots: list[Optional[int]], fps: f
     stream.options = {"crf": "18", "preset": "veryfast"}
     black = av.VideoFrame.from_ndarray(np.zeros((height, width), np.uint8), format="gray").reformat(format="yuv420p")
 
-    placed = 0
-    with av.open(str(h264), format="h264") as src:
-        frames = src.decode(video=0)
-        index, current = -1, None
-        for k, want in enumerate(slots):
-            frame = black
-            if want is not None and want > index:
-                # Decode forward, one frame at a time, to the wanted raw frame.
-                while index < want:
-                    current = next(frames, None)
-                    if current is None:
-                        break
-                    index += 1
-                if current is not None and index == want:
-                    frame = current.reformat(width=width, height=height, format="yuv420p")
-                    placed += 1
-            # A wanted frame behind the decoder (clock stepped back) stays black.
-            frame.pts = k
-            frame.time_base = 1 / rate
-            for pkt in stream.encode(frame):
-                out.mux(pkt)
+    filled: list[bool] = []
+    frames = _decoded(h264, sizes)
+    current = None  # (index, frame) of the newest decoded frame
+    for k, want in enumerate(slots):
+        frame = black
+        if want is not None:
+            # Decode forward, one frame at a time, to the wanted raw frame.
+            while True:
+                if current is not None and current[0] >= want:
+                    break
+                current = next(frames, None)
+                if current is None:
+                    break
+            if current is not None and current[0] == want:
+                frame = current[1].reformat(width=width, height=height, format="yuv420p")
+        # A wanted frame behind the decoder (clock stepped back), or one that did
+        # not decode, stays black.
+        filled.append(frame is not black)
+        frame.pts = k
+        frame.time_base = 1 / rate
+        for pkt in stream.encode(frame):
+            out.mux(pkt)
     for pkt in stream.encode():
         out.mux(pkt)
     out.close()
-    return placed
+    return filled
 
 
 def align_take(take_dir: Path, fps: float = 60.0) -> dict:
@@ -122,13 +168,13 @@ def align_take(take_dir: Path, fps: float = 60.0) -> dict:
     cams = {}
     for h264 in sorted(raw_dir.glob("camera_*.h264")):
         name = h264.stem
-        cams[name] = (h264, read_sidecar(raw_dir / f"{name}.capture_ns.csv"))
+        cams[name] = (h264, *read_sidecar(raw_dir / f"{name}.capture_ns.csv", fps))
 
-    known = [ns for _, rows in cams.values() for ns in rows if ns is not None]
+    known = [ns for _, rows, _ in cams.values() for ns in rows if ns is not None]
     summary: dict = {"fps": fps, "slots": 0, "cameras": {}}
     if not known:
         print(f"no frames with capture_ns in {raw_dir}", file=sys.stderr)
-        for name, (_, rows) in cams.items():
+        for name, (_, rows, _) in cams.items():
             summary["cameras"][name] = _cam_summary(len(rows), len(rows), 0, 0, fps)
         _write_summary(take_dir, summary)
         return summary
@@ -137,9 +183,9 @@ def align_take(take_dir: Path, fps: float = 60.0) -> dict:
     n_slots = max(known) // slot_ns - slot0 // slot_ns + 1
     summary["slots"] = n_slots
 
-    for name, (h264, rows) in cams.items():
+    for name, (h264, rows, sizes) in cams.items():
         missing = sum(1 for ns in rows if ns is None)
-        size = _first_size(h264) if rows else None
+        size = _first_size(h264, sizes) if rows else None
         if size is None or missing == len(rows):
             reason = "no frames" if not rows or size is None else "no capture_ns"
             print(f"{name}: skipped ({reason})")
@@ -147,11 +193,12 @@ def align_take(take_dir: Path, fps: float = 60.0) -> dict:
             continue
         slots = assign_slots(rows, slot0, n_slots, slot_ns)
         out_path = take_dir / f"{name}.mp4"
-        placed = _write_camera(h264, out_path, slots, fps, size)
+        filled = _write_camera(h264, sizes, out_path, slots, fps, size)
+        placed = sum(filled)
         with open(take_dir / f"{name}.capture_ns.csv", "w") as f:
             f.write("frame_idx,capture_ns\n")
-            for k, idx in enumerate(slots):
-                f.write(f"{k},{'' if idx is None else rows[idx]}\n")
+            for k, (idx, ok) in enumerate(zip(slots, filled)):
+                f.write(f"{k},{rows[idx] if ok and idx is not None else ''}\n")
         s = _cam_summary(len(rows), missing, placed, n_slots, fps)
         summary["cameras"][name] = s
         warn = "  WARNING" if s["gap_pct"] > GAP_WARN_PCT else ""

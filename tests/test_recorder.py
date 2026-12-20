@@ -150,6 +150,22 @@ class RawRecordingManagerTest(unittest.TestCase):
         self.assertIsNone(recorder.stop_recording())
 
 
+class AlignAfterStopTest(unittest.TestCase):
+    def test_align_runs_in_its_own_session(self):
+        # Ctrl-C in the terminal right after a take must not kill the alignment.
+        from linecaller.live import main as main_mod
+
+        program = mock.Mock()
+        program.config.stream_fps = None
+        with tempfile.TemporaryDirectory() as take:
+            program.recorder.stop_recording.return_value = take
+            with mock.patch.object(main_mod.subprocess, "Popen") as popen, redirect_stdout(io.StringIO()):
+                main_mod.ProcessingProgram._stop_recording(program)
+        args, kwargs = popen.call_args
+        self.assertIn("linecaller.tools.align_take", args[0])
+        self.assertTrue(kwargs.get("start_new_session"))
+
+
 class SignalHandlerTest(unittest.TestCase):
     def test_signal_handler_requests_quit_without_exit(self):
         from linecaller.live.main import AppState, _signal_handler
