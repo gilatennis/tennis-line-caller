@@ -139,6 +139,12 @@ live recording check (below), measure sync with the flash test, and calibrate th
      `recording_summary.json`: every `camera_*.mp4` opens, `achieved_fps` ≥ 57, `gap_pct` < 10%,
      `missing_capture_ns` = 0.
 - **Not yet done:** manual exposure/gain in `cameras_cpp` (below); no tool yet for the flash test.
+- **Branch state (2026-12-20):** `feat/raw-recording`, 8 commits, not pushed or merged; 434 tests pass
+  on the GPU box, including the loopback test in both packetizations (SEI inside the frame,
+  and SEI as its own RTP access unit like the Pi). Reviewed; deferred minors: a camera that never
+  sends a keyframe is missing from `recording_summary.json`; `pending_` not cleared on play;
+  record queue unbounded. Open question for the live check: confirm on a real Pi that every
+  frame gets a `capture_ns` (`missing_capture_ns` = 0).
 - **Measure sync accuracy:** film one shared flash (LED, phone screen, clap board) with all
   6 cameras and compare `capture_ns` of the first frame showing it. Target ≤ 2 ms between Pis.
 - **Restore gain/exposure in `cameras_cpp`** (only the legacy C app has it). Lighting changes
