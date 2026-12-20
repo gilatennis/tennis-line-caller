@@ -11,6 +11,11 @@ videos → ball detections → rallies + moving ball → 2D bounces per camera �
 All commands below use `PY=~/.pyenv/versions/tennis-analysis-env/bin/python` and a take named
 `<date>/<time>` under `recordings/`, e.g. `2026-09-15/11-05-57`.
 
+Takes recorded with `linecaller/live/main.py` since 2026-12-20 first hold only `raw/` (each
+camera's H.264 as received). `main.py` aligns them automatically after stop; to do it by hand:
+`$PY -m linecaller.tools.align_take recordings/<take>` (writes `camera_*.mp4`, their
+`capture_ns.csv` sidecars and `recording_summary.json`).
+
 ## 1. Calibrate the court (once per session)
 
 ```bash

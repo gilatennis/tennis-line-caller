@@ -1,6 +1,6 @@
 # Roadmap — From Detection to Line Calls
 
-Last updated: 2026-12-10 (rev 6: Live screen with camera tiles, sound clips, `linecaller` package, audit quick wins; rev 5: operator app Part 2 done; rev 4: cut to status and plan; history is in git and `docs/history/`).
+Last updated: 2026-12-20 (rev 7: recording saves the cameras' H.264 directly, branch `feat/raw-recording`; rev 6: Live screen with camera tiles, sound clips, `linecaller` package, audit quick wins; rev 5: operator app Part 2 done; rev 4: cut to status and plan; history is in git and `docs/history/`).
 
 This is the only doc that says what is done and what is next. How to run the
 line-calling pipeline: `docs/line-calling.md`.
@@ -20,7 +20,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Gain/exposure runtime control | ⚠️ Legacy C app only | **Missing in `cameras_cpp`** — regression |
 | Sensor capture timestamps (`capture_ns` in SEI) + central SNTP | ✅ | Clock-offset accuracy between Pis not yet measured |
 | Synchronizer (eager / median / timestamp-grid) | ✅ | — |
-| Synchronized recording (frame N = same instant in all files) | 🟡 | 60fps grid recording + `capture_ns` sidecar done in code; **30 s live check still pending** |
+| Synchronized recording (frame N = same instant in all files) | 🟡 | Rebuilt 2026-12-20 (branch `feat/raw-recording`): each camera's H.264 saved as received + exact `capture_ns`; `align_take` makes the aligned 60fps videos after stop. Tested on this box incl. a local RTP loopback; **Pi deploy + 30 s live check pending** |
 | YOLO26s v2 detector | ✅ P 0.915 / R 0.832, 20ms @1280 | Nearside-only training data |
 | Per-camera Kalman tracker (2D, pixels) | ✅ tested (`tests/test_ball_tracker.py`; a dead track was reported one extra tick, fixed 2026-12-10) | No cross-camera identity, no 3D |
 | Recordings | ✅ 11 sessions | Only 2026-09-15 is synchronized and calibrated (7 takes; the 3 long ones are 30fps). No usable 60fps take yet (all < 25 s) |
@@ -52,7 +52,7 @@ code-quality refactors (Open work) can be slotted in between, one at a time, whe
 | 2026-08-10, 09-08 | 1 / 5 | 220 MB | ❌ | `cameras_cpp` bring-up |
 | 2026-09-09 | 5 | 2.7 GB | ❌ | Frame counts differ per camera (pre grid-recording); some takes net cams only |
 | **2026-09-15** | **7** | **2.6 GB** | **✅** | Equal frame counts across all 6 cams. 10-58-29, 11-05-57, 11-18-43 are **30fps** and labelled; 07-06-25, 07-57-27 are 60fps clips with no ball in play |
-| 2026-12-06 | 1 | small | ✅ | 11 s, 60fps, `cameras_cpp` grid recording |
+| 2026-12-06 | 1 | small | ❌ | Broken: ~17 s take, only cams 0–1 readable (old re-encoding recorder too slow: ~25 of 60 groups/s, silent drops). See `docs/superpowers/specs/2026-12-20-recording-path-audit.md` |
 
 
 ## Frame rate: the system targets 60 fps
@@ -74,8 +74,8 @@ Decided 2026-12-08. This is the single source of truth; other docs point here.
   on every non-30 fps take until then.
 - **Existing 30 fps data (2026-09-15) stays the development set.** All end-to-end work
   continues on it; see "Next: end to end on the 30 fps data" below.
-- **Partial rigs are supported.** Two cameras currently cannot reach 60 fps (cams 1 and
-  3 deliver 30 fps; the fault follows the module and cable). A 60 fps session
+- **Partial rigs are supported.** Cams 2 and 3 have 12 MHz sensor modules and delivered
+  30 fps until `sensor_clock_mhz` (2026-12-18) fixed it; the live check confirms. A 60 fps session
   can run with only the working cameras, e.g. 3 cameras on one half: the pipeline
   calls that half and reports the uncovered half as not called. With only one camera
   on a half, every event there is single-camera (lower precision: 84% vs 99% for
@@ -116,15 +116,29 @@ calls → demo video, 95–99% on the labelled takes).
 
 Not on this list, because it needs the 60 fps session: accuracy at 60 fps, ≥ 50 close
 calls, and retuning `suspect_hit` (every labelled take has now been looked at, so a
-fair test needs a new take). Before that session: fix or leave out the two slow
-cameras, run the 30 s live recording check, and calibrate the court (`calibrate_court.py`).
+fair test needs a new take). Before that session: deploy the camera app and run the 30 s
+live recording check (below), measure sync with the flash test, and calibrate the court
+(`calibrate_court.py`). Readiness audit: `docs/superpowers/specs/2026-12-20-session-readiness-audit.md`.
 
 
 ## Open work (after "Next")
 
 **Capture and sync** (Phase 2 leftovers)
-- **Live check:** record ~30 s with all 6 Pis, `--sync-strategy grid`; confirm ~60 frames/s
-  and a gap rate under 10% per camera (cams 1 and 3 currently deliver 30 fps; see Risks).
+- **Recording design (2026-12-20, plan `docs/superpowers/plans/2026-12-20-raw-stream-recording.md`):**
+  each receiver saves the camera's H.264 untouched to `<take>/raw/camera_{id}_{pos}.h264` with a
+  `capture_ns` row per frame (exact match, no fallback); on stop, `main.py` runs
+  `python -m linecaller.tools.align_take <take>` in the background, which writes the aligned
+  `camera_*.mp4` + sidecars and `recording_summary.json`. The Pi now sends each timestamp SEI with
+  its own encoded frame (`PendingTimestamps`). Ctrl-C closes a take cleanly.
+- **Live check, step by step** (resume here):
+  1. Merge or check out `feat/raw-recording` on the machine that records (Mac: `pip install av`).
+  2. `pytest tests/test_record_loopback.py -v` must pass there (GStreamer check, no Pis).
+  3. Deploy the camera app: `./scripts/deploy_cameras_cpp.sh` (first build of `stream_session.cpp`
+     with the SEI change; it could not be compiled off-Pi).
+  4. Record ~30 s with all 6 Pis (`r` to start/stop). Pass, per camera in
+     `recording_summary.json`: every `camera_*.mp4` opens, `achieved_fps` ≥ 57, `gap_pct` < 10%,
+     `missing_capture_ns` = 0.
+- **Not yet done:** manual exposure/gain in `cameras_cpp` (below); no tool yet for the flash test.
 - **Measure sync accuracy:** film one shared flash (LED, phone screen, clap board) with all
   6 cameras and compare `capture_ns` of the first frame showing it. Target ≤ 2 ms between Pis.
 - **Restore gain/exposure in `cameras_cpp`** (only the legacy C app has it). Lighting changes
@@ -225,8 +239,8 @@ cameras, run the 30 s live recording check, and calibrate the court (`calibrate_
 | Risk | Mitigation |
 |---|---|
 | Pi clock offset larger than expected | Flash test (Open work); if > 2ms, estimate per-camera offsets from triangulation residuals |
-| 30fps recordings too coarse for bounces | Recorder fixed (live check pending); pipeline follows the take's fps; first 60fps session must include a labelled test take |
-| Two cameras cannot reach 60fps | Record without them (partial rigs supported); fix the hardware (ribbon cable swap) |
+| 30fps recordings too coarse for bounces | Recorder rebuilt 2026-12-20 (raw H.264, live check pending); pipeline follows the take's fps; first 60fps session must include a labelled test take |
+| Two cameras (2, 3) could not reach 60fps | Fixed in software 2026-12-18 (`sensor_clock_mhz`); live check confirms; else record without them |
 | Net-camera FOV inadequate (`camera-test-log.md`) | Verify every line is seen by ≥ 2 cameras before recording eval |
 | Ball ~2px wide on 135° baseline cams at far end | Rely on nearer cameras; unsharp + per-camera conf; P2 head in v3 |
 | Detector false positives (heads, shoes, lights) | RANSAC triangulation + 3D gating |
