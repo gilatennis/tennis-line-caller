@@ -132,3 +132,9 @@ class CaptureTimestampExtractor:
         if pts is not None and pts in self._pts_to_capture:
             return self._pts_to_capture[pts]
         return self._last_capture_ns
+
+    def capture_ns_exact(self, pts) -> Optional[int]:
+        """capture_ns for exactly this pts, else None (no fallback; recording)."""
+        if pts is None:
+            return None
+        return self._pts_to_capture.get(pts)

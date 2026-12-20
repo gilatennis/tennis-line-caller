@@ -6,6 +6,7 @@ import time
 from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional, cast
 
 import cv2
@@ -13,6 +14,7 @@ import gi
 import numpy as np
 
 from linecaller.live.camera_discovery import CameraInfo
+from linecaller.live.raw_recorder import RawStats, RawStreamWriter
 from linecaller.live.sei_timestamp import CaptureTimestampExtractor
 from linecaller.live.synchronizer import SyncStrategy
 
@@ -128,6 +130,8 @@ class CameraStreamReceiver(StreamReceiver):
         self._pipeline_thread: Optional[threading.Thread] = None
         self._pipeline_running = False
         self.extractor = CaptureTimestampExtractor()
+        self._writer: Optional[RawStreamWriter] = None
+        self._writer_lock = threading.Lock()
 
         Gst.init(None)
         self._build_pipeline()
@@ -144,10 +148,19 @@ class CameraStreamReceiver(StreamReceiver):
             # keyed on the SEI capture_ns and is unaffected. Raise if blinks persist.
             "rtpjitterbuffer latency=400 ! "
             "rtph264depay name=depay ! "
+            "tee name=t "
+            # Display/detection branch: may drop frames, never affects recording.
+            "t. ! queue leaky=downstream max-size-buffers=4 ! "
             "avdec_h264 ! "
             "videoconvert ! "
             "video/x-raw,format=BGR ! "
-            "appsink name=sink emit-signals=true sync=false max-buffers=2 drop=true"
+            "appsink name=sink emit-signals=true sync=false max-buffers=2 drop=true "
+            # Record branch: whole access units, saved as received (no re-encode).
+            # Unbounded queue so a slow disk write never stalls the display branch.
+            "t. ! queue max-size-buffers=0 max-size-time=0 max-size-bytes=0 ! "
+            "h264parse config-interval=-1 ! "
+            "video/x-h264,stream-format=byte-stream,alignment=au ! "
+            "appsink name=rec emit-signals=true sync=false drop=false"
         )
 
         self.pipeline = cast(Gst.Pipeline, Gst.parse_launch(pipeline_str))
@@ -159,6 +172,9 @@ class CameraStreamReceiver(StreamReceiver):
             raise RuntimeError(f"Failed to get appsink for camera {self.camera.id}")
 
         self.appsink.connect("new-sample", self._on_new_sample)
+
+        rec = cast(GstApp.AppSink, self.pipeline.get_by_name("rec"))
+        rec.connect("new-sample", self._on_record_sample)
 
         depay = cast(Gst.Element, self.pipeline.get_by_name("depay"))
         if depay is not None:
@@ -226,6 +242,44 @@ class CameraStreamReceiver(StreamReceiver):
             print(f"Error processing frame from camera {self.camera.id}: {e}")
             return Gst.FlowReturn.ERROR
 
+    def _on_record_sample(self, appsink: GstApp.AppSink) -> Gst.FlowReturn:
+        """Record branch: hand each access unit to the writer, if recording."""
+        sample = appsink.pull_sample()
+        if not sample:
+            return Gst.FlowReturn.OK
+        with self._writer_lock:
+            writer = self._writer
+            if writer is None:
+                return Gst.FlowReturn.OK
+            buffer = sample.get_buffer()
+            success, mapinfo = buffer.map(Gst.MapFlags.READ)
+            if not success:
+                return Gst.FlowReturn.OK
+            try:
+                pts = buffer.pts if buffer.pts != Gst.CLOCK_TIME_NONE else None
+                keyframe = not buffer.has_flags(Gst.BufferFlags.DELTA_UNIT)
+                writer.write_au(bytes(mapinfo.data), pts, keyframe)
+            except Exception as e:  # never let a write error kill the stream
+                print(f"Camera {self.camera.id} record error: {e}")
+            finally:
+                buffer.unmap(mapinfo)
+        return Gst.FlowReturn.OK
+
+    def start_recording(self, h264_path: Path, sidecar_path: Path) -> None:
+        """Start saving this camera's H.264 (from the next keyframe)."""
+        with self._writer_lock:
+            if self._writer is not None:
+                self._writer.close()
+            self._writer = RawStreamWriter(h264_path, sidecar_path, self.extractor.capture_ns_exact)
+
+    def stop_recording(self) -> RawStats:
+        """Stop saving; return what was written."""
+        with self._writer_lock:
+            writer, self._writer = self._writer, None
+        if writer is None:
+            return RawStats(0, 0, 0, None, None)
+        return writer.close()
+
     def _run_pipeline(self) -> None:
         """Run the GStreamer pipeline in a separate thread."""
         assert self.pipeline is not None
@@ -263,6 +317,7 @@ class CameraStreamReceiver(StreamReceiver):
 
         self.is_running = False
         self._pipeline_running = False
+        self.stop_recording()  # closes the files if a take is still open
 
         if self.pipeline:
             self.pipeline.set_state(Gst.State.NULL)
@@ -511,7 +566,7 @@ if __name__ == "__main__":
             receivers.update_frames(synchronizer)
             frames = receivers.get_all_frame_objs()
             print(
-                f"\rFrames received: "
+                "\rFrames received: "
                 + " | ".join([f"Cam{k}: {'✓' if v is not None else '✗'}" for k, v in frames.items()]),
                 end="",
             )
