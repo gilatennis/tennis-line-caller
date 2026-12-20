@@ -85,6 +85,7 @@ add_executable(cameras_cpp
   src/frame_rate_check.cpp
   src/h264_encoder.cpp
   src/h264_stream_sender.cpp
+  src/pending_timestamps.cpp
   src/pi_status.cpp
   src/request_queue.cpp
   src/stream_session.cpp

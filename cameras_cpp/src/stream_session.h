@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "frame_rate_check.h"
+#include "pending_timestamps.h"
 #include "libcamera/request.h"
 #include "request_queue.h"
 
@@ -55,6 +56,7 @@ class StreamSession {
     int height_;
     // Worker thread only (reset in play(), when the worker is idle).
     FrameRateCheck rateCheck_;
+    PendingTimestamps pending_;
 
     RequestQueue queue_;
     std::thread worker_;

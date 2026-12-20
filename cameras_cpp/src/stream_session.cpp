@@ -124,14 +124,20 @@ void StreamSession::processFrame(libcamera::Request* request) {
 
     // capture_ns is the realtime frame capture timestamp required for ball
     // triangulation; it is sent as a standalone SEI NAL RTP packet sharing the
-    // frame's RTP timestamp.
+    // frame's RTP timestamp. The encoder may return a frame's packet one call
+    // later, so the SEI goes out with the packet it belongs to (matched by
+    // pts), right before it.
     uint64_t capture_ns = capture_timestamp_for_request(request);
     uint64_t pts = ns_to_ticks(capture_ns);
 
-    sendSei(capture_ns, pts);
+    pending_.put(static_cast<int64_t>(pts), capture_ns);
     encoder_.encode(y, y_stride, u, u_stride, v, v_stride, pts);
     while (encoder_.receivePacket() == 0) {
-      sendEncodedPacket(encoder_.packet());
+      AVPacket* pkt = encoder_.packet();
+      if (auto ns = pending_.take(pkt->pts)) {
+        sendSei(*ns, static_cast<uint64_t>(pkt->pts));
+      }
+      sendEncodedPacket(pkt);
     }
     framesSent_.fetch_add(1);
   }
