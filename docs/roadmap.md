@@ -32,6 +32,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Replay mode (causal calls, as if live) | ✅ `replay_take.py`: matches offline on 803/803 events, ~1.1 s delay | Detector 0.33× real time; delay above the 1 s target |
 | Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
 | Operator app (Part 2) | ✅ `app/`: FastAPI + React SPA over Tailscale, three tabs: **Live** (camera tiles, court map with camera markers, calls list, Start/Stop), **Calibrate**, **History**. Calls are announced by browser speech or by local sound clips (Speech/Clips switch in the top bar). Same calls as `replay_take.py` (342/342 on 11-05-57); call transport delay about 1 ms on the same host | Replays recorded takes only; no serve rule, no match/practice (Part 3) |
+| Live calling in the app (one half) | 🟡 branch `feat/live-calling`: Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the Pis.** Untested: detector on 3 cams at 60 fps (Phase 0 speed test not done). Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
 
 
 **Next: operator app Part 3** — the serve rule and Match/Practice modes, on top of the Part 2 app.
