@@ -52,7 +52,7 @@ export default function CourtMap({ calls, showRejected, onSelect, selected }: Ca
       width={W * SCALE}
       height={H * SCALE}
     >
-      <rect x={-W / 2} y={-H / 2} width={W} height={H} fill="#1d4d2b" />
+      <rect x={-W / 2} y={-H / 2} width={W} height={H} fill="#1D5444" />
       <rect x={-d} y={-l} width={2 * d} height={2 * l} {...line} />
       <rect x={-s} y={-l} width={2 * s} height={2 * l} {...line} />
       <line x1={-s} y1={-sv} x2={s} y2={-sv} {...line} />
@@ -76,7 +76,7 @@ export default function CourtMap({ calls, showRejected, onSelect, selected }: Ca
           cx={-(c.x as number)}
           cy={c.z as number}
           r={selected && selected.run_id === c.run_id && selected.event === c.event ? 0.4 : 0.25}
-          fill={c.call === 'IN' ? '#3c3' : '#e33'}
+          fill={c.call === 'IN' ? '#CFE8DA' : '#F07A3E'}
           opacity={c.rejected ? 0.4 : 1}
           stroke={selected && selected.run_id === c.run_id && selected.event === c.event ? '#fff' : 'none'}
           strokeWidth={0.08}

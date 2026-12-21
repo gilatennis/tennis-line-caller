@@ -28,8 +28,8 @@ export default function TakeList({ takes, selected, running, onSelect, onDelete 
   const days: { day: string; takes: Take[] }[] = []
   for (const t of takes) {
     const { day } = parts(t.id)
-    if (days.at(-1)?.day !== day) days.push({ day, takes: [] })
-    days.at(-1)!.takes.push(t)
+    if (days[days.length - 1]?.day !== day) days.push({ day, takes: [] })
+    days[days.length - 1].takes.push(t)
   }
 
   return (

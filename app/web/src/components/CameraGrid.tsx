@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as api from '../api'
 import { gridSlots } from '../layout'
-import { accuracyLabel, positionName } from '../setup'
+import { accuracyLabel, GOOD_PX, positionName } from '../setup'
 import type { CameraTile, DiscoveredCamera } from '../types'
 
 /** Newest preview Blob per camera; tiles subscribe individually so previews never re-render App. */
@@ -73,7 +73,9 @@ function Tile({ cam, slot, take, running, previews, onOpen }: {
       {src ? <img src={src} alt={`camera ${cam.id}`} /> : <div className="cam-body">waiting for preview</div>}
       <div className="cam-meta">
         <span>{cam.fps != null ? `${Math.round(cam.fps)} fps` : 'Frame rate unknown'}</span>
-        <span>{cam.calibrated && cam.rms_px != null ? accuracyLabel(cam.rms_px) : 'Not calibrated'}</span>
+        <span className={cam.calibrated && cam.rms_px != null && cam.rms_px <= GOOD_PX ? '' : 'redo'}>
+          {cam.calibrated && cam.rms_px != null ? accuracyLabel(cam.rms_px) : 'Not calibrated'}
+        </span>
       </div>
     </button>
   )

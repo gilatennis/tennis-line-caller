@@ -26,5 +26,5 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 export function takeParts(id: string) {
   const [d, t] = id.split('/')
   const [y, m, day] = d.split('-').map(Number)
-  return { day: `${day} ${MONTHS[m - 1]} ${y}`, time: t.replaceAll('-', ':') }
+  return { day: `${day} ${MONTHS[m - 1]} ${y}`, time: t.split('-').join(':') }
 }
