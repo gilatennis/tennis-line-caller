@@ -12,6 +12,16 @@ def preview_every(fps: float) -> int:
     return max(1, round(fps / 10))
 
 
+def encode_preview(img) -> bytes | None:
+    """A JPEG of img with its long side cut to LONG_SIDE; None if encoding fails."""
+    h, w = img.shape[:2]
+    if max(h, w) > LONG_SIDE:
+        s = LONG_SIDE / max(h, w)
+        img = cv2.resize(img, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+    return buf.tobytes() if ok else None
+
+
 class PreviewReader:
     """frame(f) must be called with increasing f. Cameras come from the take's camera_*.mp4
     files; a video shorter than the take stops producing previews for its camera."""
@@ -44,13 +54,9 @@ class PreviewReader:
                 cap.release()
                 del self._caps[cam]
                 continue
-            h, w = img.shape[:2]
-            if max(h, w) > LONG_SIDE:
-                s = LONG_SIDE / max(h, w)
-                img = cv2.resize(img, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
-            ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
-            if ok:
-                out[cam] = buf.tobytes()
+            jpeg = encode_preview(img)
+            if jpeg is not None:
+                out[cam] = jpeg
         return out
 
     def close(self) -> None:
