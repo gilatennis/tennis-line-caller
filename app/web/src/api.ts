@@ -61,6 +61,7 @@ export const calibrationOverlayUrl = (cam: number, take?: string, bust?: number)
   `/api/calibration/${cam}/overlay${q({ take, t: bust })}`
 
 export const takes = () => request<Take[]>('GET', '/api/takes')
+export const deleteTake = (id: string) => request<{ deleted: string }>('DELETE', `/api/takes/${id}`)
 export const settings = () => request<Settings>('GET', '/api/settings')
 export const putSettings = (body: { take?: string; mode?: string }) => request<Settings>('PUT', '/api/settings', body)
 

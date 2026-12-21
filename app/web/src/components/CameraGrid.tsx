@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as api from '../api'
 import { gridSlots } from '../layout'
+import { accuracyLabel, positionName } from '../setup'
 import type { CameraTile, DiscoveredCamera } from '../types'
 
 /** Newest preview Blob per camera; tiles subscribe individually so previews never re-render App. */
@@ -60,20 +61,19 @@ function Tile({ cam, slot, take, running, previews, onOpen }: {
   if (!cam || !cam.has_video) {
     return (
       <div className={`cam-tile offline${wide}`} data-testid="cam-tile" data-position={cam?.position ?? ''} style={style}>
-        <div className="cam-title">{cam ? `${cam.position} (cam ${cam.id})` : 'no camera'}</div>
-        <div className="cam-body">offline: no video</div>
+        <div className="cam-title">{cam ? `${positionName(cam.position)} (cam ${cam.id})` : 'No camera'}</div>
+        <div className="cam-body">Offline: no video in this take</div>
       </div>
     )
   }
   const src = running ? live : frameSrc(cam.id, take)
   return (
     <button className={`cam-tile${wide}`} data-testid="cam-tile" data-position={cam.position} style={style} onClick={() => onOpen(cam.id)}>
-      <div className="cam-title">{cam.position} (cam {cam.id})</div>
+      <div className="cam-title"><span>{positionName(cam.position)}</span> <span className="cam-id">cam {cam.id}</span></div>
       {src ? <img src={src} alt={`camera ${cam.id}`} /> : <div className="cam-body">waiting for preview</div>}
       <div className="cam-meta">
-        {cam.fps != null ? `${cam.fps} fps` : 'fps ?'} · {cam.calibrated
-          ? `calibrated${cam.rms_px != null ? ` (RMS ${cam.rms_px.toFixed(2)} px)` : ''}`
-          : 'not calibrated'}
+        <span>{cam.fps != null ? `${Math.round(cam.fps)} fps` : 'Frame rate unknown'}</span>
+        <span>{cam.calibrated && cam.rms_px != null ? accuracyLabel(cam.rms_px) : 'Not calibrated'}</span>
       </div>
     </button>
   )
@@ -86,7 +86,7 @@ function Large({ cam, take, running, previews, onClose }: {
   const src = running ? live : frameSrc(cam.id, take)
   return (
     <div className="cam-large" data-testid="cam-large" onClick={onClose}>
-      <div className="cam-title">{cam.position} (cam {cam.id})</div>
+      <div className="cam-title">{positionName(cam.position)} (cam {cam.id})</div>
       {src ? <img src={src} alt={`camera ${cam.id} large`} /> : <div className="cam-body">waiting for preview</div>}
     </div>
   )
@@ -136,7 +136,7 @@ export default function CameraGrid({ take, running, previews }: Props) {
           ))}
         </ul>
       )}
-      {!take && <p>Select a take.</p>}
+      {!take && <p>Choose a take on the Takes screen to see its cameras.</p>}
       {openCam && <Large cam={openCam} take={take} running={running} previews={previews} onClose={() => setOpen(null)} />}
       {cams.length > 0 && <div className="cam-grid">
         {slots.map((s) => (

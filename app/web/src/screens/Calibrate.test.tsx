@@ -64,11 +64,18 @@ describe('Calibrate', () => {
     expect(click).not.toHaveBeenCalled()
   })
 
-  it('fit shows rms and the overlay', async () => {
+  it('names cameras plainly with their line accuracy', async () => {
+    vi.mocked(api.cameras).mockResolvedValue([{ ...cams[0], calibrated: true, rms_px: 2.33 }, cams[1]])
+    render(<Calibrate take={TAKE} running={false} />)
+    expect(await screen.findByRole('option', { name: 'Far baseline, line accuracy: redo (2.3 px)' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Net, far left, not calibrated' })).toBeInTheDocument()
+  })
+
+  it('fit shows line accuracy and the overlay', async () => {
     vi.spyOn(api, 'calibFit').mockResolvedValue({ rms_px: 0.42, flags: ['low_pts'], k1: 0.1, k2: -0.2 })
     render(<Calibrate take={TAKE} running={false} />)
     await userEvent.click(await screen.findByRole('button', { name: 'Fit' }))
-    expect(await screen.findByText(/RMS 0\.42/)).toBeInTheDocument()
+    expect(await screen.findByText(/Line accuracy: good \(0\.4 px\)/)).toBeInTheDocument()
     expect(screen.getByText(/low_pts/)).toBeInTheDocument()
     expect(screen.getByAltText('fit overlay')).toHaveAttribute('src', expect.stringContaining('/api/calibration/0/overlay'))
   })
@@ -111,8 +118,8 @@ describe('Calibrate', () => {
 
   it('camera picker comes from api.cameras and shows positions', async () => {
     render(<Calibrate take={TAKE} running={false} />)
-    expect(await screen.findByRole('option', { name: /0.*BASELINE_FAR/ })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /1.*NET_FAR_LEFT/ })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /^Far baseline/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /^Net, far left/ })).toBeInTheDocument()
     expect(screen.getAllByRole('option')).toHaveLength(2)
     expect(api.cameras).toHaveBeenCalledWith(TAKE)
   })

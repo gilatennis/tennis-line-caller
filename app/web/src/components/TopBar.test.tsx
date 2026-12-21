@@ -1,77 +1,65 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TopBar from './TopBar'
 import * as api from '../api'
-import type { RunState } from '../types'
+import type { CameraTile, RunState } from '../types'
 
 const idle: RunState = { state: 'idle', run_id: null, take: null, mode: null, source: null, frame: 0, n_frames: 0, fps: null, error: null, status: null }
+const cam = (id: number, position: string, o: Partial<CameraTile> = {}): CameraTile => ({
+  id, position, half: 'near', has_video: true, fps: 60, calibrated: true, rms_px: 0.9, ...o,
+})
 
 beforeEach(() => {
   vi.restoreAllMocks()
-  vi.spyOn(api, 'takes').mockResolvedValue([
-    { id: '2026-12-01/10-00-00', mode: 'doubles', cameras: [0, 1], has_detections: true, duration_s: 10 },
-    { id: '2026-12-01/11-00-00', error: 'bad take.json', cameras: [], has_detections: false, duration_s: null },
-  ])
-  vi.spyOn(api, 'settings').mockResolvedValue({ take: '2026-12-01/10-00-00', mode: 'singles', take_mode: 'doubles' })
-  vi.spyOn(api, 'putSettings').mockResolvedValue({ take: '2026-12-01/10-00-00', mode: 'doubles', take_mode: 'doubles' })
+  vi.spyOn(api, 'cameras').mockResolvedValue([cam(0, 'BASELINE_NEAR'), cam(1, 'NET_NEAR_LEFT')])
 })
 
-const props = { tab: 'live' as const, onTab: () => {}, run: idle }
+const props = { tab: 'takes' as const, onTab: () => {}, run: idle, take: 'T' as string | null }
 
 describe('TopBar', () => {
-  it('shows Calibrate, Live and History tabs only', async () => {
+  it('shows the Cameras, Takes and Calibrate tabs', async () => {
     render(<TopBar {...props} />)
-    for (const name of ['Calibrate', 'Live', 'History']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Cameras' })).toBeNull()
+    for (const name of ['Cameras', 'Takes', 'Calibrate']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Takes' })).toHaveClass('active')
+    expect(screen.queryByRole('button', { name: /live/i })).toBeNull() // Live calling comes later
     await act(async () => {})
   })
 
-  it("shows the take's own mode", async () => {
+  it('names the one camera that needs calibrating and links to Calibrate', async () => {
+    vi.mocked(api.cameras).mockResolvedValue([cam(0, 'BASELINE_NEAR'), cam(1, 'NET_NEAR_LEFT', { rms_px: 2.33 })])
+    const onTab = vi.fn()
+    render(<TopBar {...props} onTab={onTab} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Net, near left needs calibrating' }))
+    expect(onTab).toHaveBeenCalledWith('calibrate')
+  })
+
+  it('counts several cameras that need calibrating', async () => {
+    vi.mocked(api.cameras).mockResolvedValue([cam(0, 'BASELINE_NEAR', { calibrated: false, rms_px: null }), cam(1, 'NET_NEAR_LEFT', { rms_px: 2 })])
     render(<TopBar {...props} />)
-    expect(await screen.findByText('take: doubles')).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /bad take\.json/ })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Doubles' }))
-    await waitFor(() => expect(api.putSettings).toHaveBeenCalledWith({ mode: 'doubles' }))
+    expect(await screen.findByRole('button', { name: '2 cameras need calibrating' })).toBeInTheDocument()
   })
 
-  it('disables mode switch while running', async () => {
-    render(<TopBar {...props} run={{ ...idle, state: 'running', status: 'running' }} />)
-    await screen.findByText('take: doubles')
-    expect(screen.getByRole('button', { name: 'Singles' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Doubles' })).toBeDisabled()
-    expect(screen.getByText(/running/i)).toBeInTheDocument()
-  })
-
-  it('applies settings pushed from another tab and reloads the take list', async () => {
+  it('shows no chip when every camera is good or no take is chosen', async () => {
     const { rerender } = render(<TopBar {...props} />)
-    await screen.findByText('take: doubles')
-    expect(api.takes).toHaveBeenCalledTimes(1)
-    const NEW = '2026-12-02/09-00-00'
-    vi.mocked(api.takes).mockResolvedValue([
-      { id: '2026-12-01/10-00-00', mode: 'doubles', cameras: [0, 1], has_detections: true, duration_s: 10 },
-      { id: NEW, mode: 'singles', cameras: [0], has_detections: true, duration_s: 5 },
-    ])
-    rerender(<TopBar {...props} pushed={{ take: NEW, mode: 'singles', take_mode: 'singles' }} />)
-    expect(await screen.findByText('take: singles')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Take' })).toHaveValue(NEW))
-    expect(screen.getByRole('button', { name: 'Singles' })).toHaveClass('active')
-    expect(screen.getByRole('button', { name: 'Doubles' })).not.toHaveClass('active')
-    expect(api.takes).toHaveBeenCalledTimes(2)
+    await act(async () => {})
+    expect(screen.queryByText(/needs? calibrating/)).toBeNull()
+    rerender(<TopBar {...props} take={null} />)
+    await act(async () => {})
+    expect(screen.queryByText(/needs? calibrating/)).toBeNull()
   })
 
-  it('shows the running take and mode', async () => {
-    render(<TopBar {...props} run={{ ...idle, state: 'running', status: 'running', take: '2026-11-30/08-00-00', mode: 'doubles' }} />)
-    await screen.findByText('take: doubles')
-    expect(screen.getByTestId('run-info')).toHaveTextContent('2026-11-30/08-00-00 · doubles')
+  it('checks again when the tab changes (after calibrating)', async () => {
+    const { rerender } = render(<TopBar {...props} tab="calibrate" />)
+    await act(async () => {})
+    rerender(<TopBar {...props} tab="takes" />)
+    await act(async () => {})
+    expect(api.cameras).toHaveBeenCalledTimes(2)
   })
 
-  it('switches the call sound between speech and clips', async () => {
-    const onSound = vi.fn()
-    render(<TopBar {...props} sound="speech" onSound={onSound} />)
-    const sel = screen.getByRole('combobox', { name: 'Call sound' })
-    expect(sel).toHaveValue('speech')
-    await userEvent.selectOptions(sel, 'clips')
-    expect(onSound).toHaveBeenCalledWith('clips')
+  it('shows replay progress while running', async () => {
+    render(<TopBar {...props} run={{ ...idle, state: 'running', status: 'running', frame: 30, n_frames: 600 }} />)
+    expect(screen.getByTestId('run-state')).toHaveTextContent('Replaying 30/600')
+    await act(async () => {})
   })
 })

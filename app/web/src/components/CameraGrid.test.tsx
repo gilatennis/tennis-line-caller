@@ -25,9 +25,11 @@ describe('CameraGrid', () => {
     const tiles = await screen.findAllByTestId('cam-tile')
     expect(tiles).toHaveLength(6)
     expect(tiles.map((t) => t.getAttribute('data-position'))).toEqual(POS)
-    expect(within(tiles[0]).getByText(/60 fps/)).toBeInTheDocument()
-    expect(within(tiles[0]).getByText(/RMS 0\.42/)).toBeInTheDocument()
-    expect(within(tiles[1]).getByText(/not calibrated/i)).toBeInTheDocument()
+    expect(within(tiles[0]).getByText('Far baseline')).toBeInTheDocument()
+    expect(within(tiles[0]).getByText('60 fps')).toBeInTheDocument()
+    expect(within(tiles[0]).getByText('Line accuracy: good (0.4 px)')).toBeInTheDocument()
+    expect(within(tiles[1]).getByText('Net, far left')).toBeInTheDocument()
+    expect(within(tiles[1]).getByText('Not calibrated')).toBeInTheDocument()
     expect(within(tiles[0]).getByRole('img')).toHaveAttribute('src', expect.stringContaining(`/api/cameras/0/frame?take=${encodeURIComponent(TAKE)}`))
     expect(api.cameras).toHaveBeenCalledWith(TAKE)
   })
@@ -83,5 +85,17 @@ describe('CameraGrid', () => {
     const tiles = await screen.findAllByTestId('cam-tile')
     const wide = tiles.filter((t) => t.classList.contains('wide')).map((t) => t.getAttribute('data-position'))
     expect(wide).toEqual(['BASELINE_FAR', 'BASELINE_NEAR'])
+  })
+
+  it('asks to choose a take when none is chosen', () => {
+    render(<CameraGrid {...props} take={null} />)
+    expect(screen.getByText('Choose a take on the Takes screen to see its cameras.')).toBeInTheDocument()
+  })
+
+  it('reloads the tiles when the take changes', async () => {
+    const { rerender } = render(<CameraGrid {...props} />)
+    await screen.findAllByTestId('cam-tile')
+    rerender(<CameraGrid {...props} take="u" />)
+    await waitFor(() => expect(api.cameras).toHaveBeenCalledWith('u'))
   })
 })

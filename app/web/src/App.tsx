@@ -3,11 +3,11 @@ import TopBar, { type Tab } from './components/TopBar'
 import { connect, mergeCalls } from './ws'
 import { announce, loadSoundMode, saveSoundMode, type SoundMode } from './speech'
 import { createVoice, type Voice } from './voice'
+import * as api from './api'
 import Calibrate from './screens/Calibrate'
-import Live from './screens/Live'
-import History from './screens/History'
-import { createPreviewStore } from './components/CameraGrid'
-import type { Call, RunState, Settings } from './types'
+import Takes from './screens/Takes'
+import CameraGrid, { createPreviewStore } from './components/CameraGrid'
+import type { Call, RunState, Settings, Take } from './types'
 
 const IDLE: RunState = {
   state: 'idle', run_id: null, take: null, mode: null, source: null,
@@ -15,20 +15,37 @@ const IDLE: RunState = {
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('live')
+  const [tab, setTab] = useState<Tab>('takes')
   const [run, setRun] = useState<RunState>(IDLE)
   const [calls, setCalls] = useState<Call[]>([])
   const [fresh, setFresh] = useState<Call | null>(null)
-  const [take, setTake] = useState<string | null>(null)
-  const [pushed, setPushed] = useState<Settings | null>(null) // settings changed by any tab, via the WebSocket
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [takes, setTakes] = useState<Take[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const take = settings?.take ?? null
   const running = run.state === 'running' || run.state === 'stopping'
   const previews = useMemo(createPreviewStore, [])
-  const onSettings = useCallback((s: Settings) => setTake(s.take), [])
+  const fail = useCallback((e: Error) => setError(e.message), [])
+  const loadTakes = useCallback(() => api.takes().then(setTakes, fail), [fail])
   const runId = useRef<number | null>(null) // the current run, read synchronously by the message handler
   const voice = useRef<Voice | null>(null) // only one of this browser's app tabs speaks the calls
   const [sound, setSound] = useState<SoundMode>(loadSoundMode)
   const soundRef = useRef(sound) // read by the message handler, which is set up once
   const onSound = useCallback((m: SoundMode) => { soundRef.current = m; setSound(m); saveSoundMode(m) }, [])
+
+  useEffect(() => {
+    void loadTakes()
+    api.settings().then(setSettings, fail)
+  }, [loadTakes, fail])
+
+  const putSettings = (body: { take?: string; mode?: string }) => {
+    setError(null)
+    api.putSettings(body).then(setSettings, fail)
+  }
+  const deleteTake = (id: string) => {
+    setError(null)
+    api.deleteTake(id).then(() => loadTakes(), fail)
+  }
 
   useEffect(() => {
     const v = createVoice()
@@ -50,8 +67,8 @@ export default function App() {
           } else if (m.type === 'settings') {
             const { type: _t, ...s } = m
             void _t
-            setTake(s.take)
-            setPushed(s)
+            setSettings(s)
+            void loadTakes() // a newly selected take may be new to this tab
           } else {
             const { type: _t, ...call } = m
             void _t
@@ -67,24 +84,27 @@ export default function App() {
         },
         previews.publish,
       ),
-    [previews],
+    [previews, loadTakes],
   )
 
   return (
     <div className="app">
-      <TopBar tab={tab} onTab={setTab} run={run} onSettings={onSettings} pushed={pushed} sound={sound} onSound={onSound} />
+      <TopBar tab={tab} onTab={setTab} run={run} take={take} />
       <main>
-        {/* Live stays mounted while hidden, so its enlarged camera, Find cameras results and selection survive a tab switch */}
-        <div hidden={tab !== 'live'}>
-          <Live run={run} calls={calls} fresh={fresh} take={take} running={running} previews={previews} visible={tab === 'live'} />
+        {/* Cameras and Takes stay mounted while hidden, so Find cameras results, the chosen call and the replay survive a tab switch */}
+        <div hidden={tab !== 'cameras'}>
+          <section className="panel cameras">
+            <CameraGrid take={take} running={running} previews={previews} />
+          </section>
         </div>
-        {tab === 'live' ? null : tab === 'calibrate' ? (
-          <Calibrate take={take} running={running} />
-        ) : tab === 'history' ? (
-          <History refreshKey={run.state === 'idle' || run.state === 'error' ? run.run_id : -1} />
-        ) : (
-          <section className="panel">{tab} screen (placeholder)</section>
-        )}
+        <div hidden={tab !== 'takes'}>
+          <Takes
+            takes={takes} settings={settings} run={run} calls={calls} fresh={fresh} visible={tab === 'takes'}
+            sound={sound} onSound={onSound} error={error}
+            onSelect={(t) => putSettings({ take: t })} onMode={(m) => putSettings({ mode: m })} onDelete={deleteTake}
+          />
+        </div>
+        {tab === 'calibrate' && <Calibrate take={take} running={running} />}
       </main>
     </div>
   )

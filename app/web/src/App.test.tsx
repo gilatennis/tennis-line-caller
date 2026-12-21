@@ -41,21 +41,21 @@ beforeEach(() => {
   vi.spyOn(api, 'takes').mockResolvedValue([{ id: TAKE, mode: 'singles', cameras: [0, 1], has_detections: true, duration_s: 10 }])
   vi.spyOn(api, 'settings').mockResolvedValue({ take: TAKE, mode: 'singles', take_mode: 'singles' })
   vi.spyOn(api, 'cameras').mockResolvedValue([])
+  vi.spyOn(api, 'runs').mockResolvedValue([])
 })
 afterEach(() => { delete (window as unknown as Record<string, unknown>).speechSynthesis })
 
 describe('App speech', () => {
-  it('opens on the Live tab', async () => {
+  it('opens on the Takes tab', async () => {
     render(<App />)
-    expect(screen.getByRole('button', { name: 'Live' })).toHaveClass('active')
-    expect(screen.queryByRole('button', { name: 'Cameras' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Takes' })).toHaveClass('active')
     await act(async () => {})
   })
 
-  it('speaks a live call while the History tab is showing', async () => {
+  it('speaks a replayed call while the Cameras tab is showing', async () => {
     render(<App />)
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
-    expect(screen.getByRole('button', { name: 'History' })).toHaveClass('active')
+    await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
+    expect(screen.getByRole('button', { name: 'Cameras' })).toHaveClass('active')
     send({ type: 'run_state', ...RUN })
     send({ type: 'call', ...mk(1) })
     expect(spoken()).toEqual(['Out'])
@@ -78,9 +78,9 @@ describe('App speech', () => {
     render(<App />)
     send({ type: 'run_state', ...RUN })
     send({ type: 'call', ...mk(1) })
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Live' }))
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Takes' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
     expect(spoken()).toEqual(['Out'])
   })
 
@@ -113,28 +113,54 @@ describe('App speech', () => {
 })
 
 describe('App settings', () => {
-  it('a settings message from another tab updates the top bar', async () => {
+  it('a settings message from another tab updates the Takes screen', async () => {
     render(<App />)
     const NEW = '2026-12-02/09-00-00'
-    await screen.findByText('take: singles')
+    await screen.findAllByTestId('take-pick')
     vi.mocked(api.takes).mockResolvedValue([
       { id: TAKE, mode: 'singles', cameras: [0, 1], has_detections: true, duration_s: 10 },
       { id: NEW, mode: 'doubles', cameras: [0], has_detections: true, duration_s: 5 },
     ])
     send({ type: 'settings', take: NEW, mode: 'doubles', take_mode: 'doubles' })
-    expect(await screen.findByText('take: doubles')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Take' })).toHaveValue(NEW))
+    await waitFor(() => expect(screen.getAllByTestId('take-pick')).toHaveLength(2))
+    expect(screen.getAllByTestId('take-pick')[1]).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Doubles' })).toHaveClass('active')
-    await waitFor(() => expect(api.cameras).toHaveBeenLastCalledWith(NEW)) // the screens follow the new take
+    await waitFor(() => expect(api.cameras).toHaveBeenCalledWith(NEW)) // the screens follow the new take
   })
 
-  it('keeps the Live screen as it was across a tab switch', async () => {
+  it('choosing a take saves it as the setting', async () => {
+    const NEW = '2026-12-02/09-00-00'
+    vi.mocked(api.takes).mockResolvedValue([
+      { id: TAKE, mode: 'singles', cameras: [0, 1], has_detections: true, duration_s: 10 },
+      { id: NEW, mode: 'doubles', cameras: [0], has_detections: true, duration_s: 5 },
+    ])
+    const put = vi.spyOn(api, 'putSettings').mockResolvedValue({ take: NEW, mode: 'doubles', take_mode: 'doubles' })
+    render(<App />)
+    const picks = await screen.findAllByTestId('take-pick')
+    await userEvent.click(picks[1])
+    expect(put).toHaveBeenCalledWith({ take: NEW })
+    await waitFor(() => expect(screen.getAllByTestId('take-pick')[1]).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  it('deleting a take removes it from the list', async () => {
+    const del = vi.spyOn(api, 'deleteTake').mockResolvedValue({ deleted: TAKE })
+    render(<App />)
+    await screen.findAllByTestId('take-pick')
+    vi.mocked(api.takes).mockResolvedValue([])
+    await userEvent.click(screen.getByRole('button', { name: 'Delete take' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(del).toHaveBeenCalledWith(TAKE)
+    expect(await screen.findByText('No takes yet.')).toBeInTheDocument()
+  })
+
+  it('keeps the Cameras screen as it was across a tab switch', async () => {
     vi.spyOn(api, 'discover').mockResolvedValue([{ id: 0, position: 'BASELINE_NEAR', available: true, ip: '10.0.0.5', state: 'streaming' }])
     render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
     await userEvent.click(screen.getByRole('button', { name: /find cameras/i }))
     expect(await screen.findByText(/cam 0.*available/i)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Live' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Takes' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
     expect(screen.getByText(/cam 0.*available/i)).toBeInTheDocument()
   })
 
@@ -142,7 +168,7 @@ describe('App settings', () => {
     const played: string[] = []
     Object.assign(window, { Audio: class { constructor(src: string) { played.push(src) } play() { return Promise.resolve() } } })
     render(<App />)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Call sound' }), 'clips')
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Call sound' }), 'clips')
     send({ type: 'run_state', ...RUN })
     send({ type: 'call', ...mk(1) })
     expect(played).toEqual(['/sounds/out.mp3'])

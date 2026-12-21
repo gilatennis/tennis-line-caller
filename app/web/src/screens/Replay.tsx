@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import * as api from '../api'
 import CallList from '../components/CallList'
-import CameraGrid, { type PreviewStore } from '../components/CameraGrid'
 import CourtMap from '../components/CourtMap'
 import StillPanel from '../components/StillPanel'
 import { speak } from '../speech'
@@ -13,16 +12,13 @@ interface Props {
   calls: Call[]
   /** The latest call that arrived live over the WebSocket (not a refill); flashed here (App speaks it). */
   fresh: Call | null
-  take: string | null
-  /** True while any tab's run is going; switches the tiles to live previews. */
-  running: boolean
-  previews: PreviewStore
-  /** False while another tab is showing; Live stays mounted but must not flash calls that arrive meanwhile. */
+  /** The chosen take has saved ball positions, so the fast replay can run. */
+  hasDetections: boolean
+  /** False while another tab is showing; Replay stays mounted but must not flash calls that arrive meanwhile. */
   visible?: boolean
 }
 
-export default function Live({ run, calls, fresh, take, running, previews, visible = true }: Props) {
-  const [source, setSource] = useState<Source>('cache')
+export default function Replay({ run, calls, fresh, hasDetections, visible = true }: Props) {
   const [showRejected, setShowRejected] = useState(false)
   const [selected, setSelected] = useState<Call | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -32,7 +28,7 @@ export default function Live({ run, calls, fresh, take, running, previews, visib
   const initial = useRef(fresh) // App keeps `fresh` across tab switches; don't re-flash it on remount
   if (!visible) initial.current = fresh // nor one that arrived while another tab was showing
 
-  const start = () => {
+  const start = (source: Source) => {
     setError(null)
     speak('') // the click unlocks speech in browsers that require a gesture
     api.startRun(source).then(() => setSelected(null), (e: Error) => setError(e.message))
@@ -49,15 +45,9 @@ export default function Live({ run, calls, fresh, take, running, previews, visib
   return (
     <section className="panel live">
       <div className="live-controls">
-        <label>
-          Source{' '}
-          <select value={source} disabled={active} onChange={(e) => setSource(e.target.value as Source)}>
-            <option value="cache">Cached detections</option>
-            <option value="detect">Run detector</option>
-          </select>
-        </label>
-        <button onClick={start} disabled={active}>Start</button>
-        <button onClick={stop} disabled={!active}>Stop</button>
+        <button className="primary" onClick={() => start('cache')} disabled={active || !hasDetections}>Replay with saved ball positions (fast)</button>
+        <button onClick={() => start('detect')} disabled={active}>Find the ball again (slower)</button>
+        <button onClick={stop} disabled={!active}>Stop replay</button>
         <label>
           <input type="checkbox" checked={showRejected} onChange={(e) => setShowRejected(e.target.checked)} /> show rejected
         </label>
@@ -74,9 +64,6 @@ export default function Live({ run, calls, fresh, take, running, previews, visib
         </div>
       )}
       <div className="live-main">
-        <div className="live-cams">
-          <CameraGrid take={take} running={running} previews={previews} />
-        </div>
         <div className="live-right">
         <CourtMap calls={mine} showRejected={showRejected} onSelect={setSelected} selected={selected} />
         <div className="live-side">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../api'
 import type { CalibFit, CalibView, CameraTile } from '../types'
+import { accuracyLabel, GOOD_PX, positionName } from '../setup'
 
 const LOUPE_R = 20
 const LOUPE_PX = 240
@@ -222,7 +223,11 @@ export default function Calibrate({ take, running }: { take: string | null; runn
       <div className="calib-top">
         <label>Camera{' '}
           <select value={camSel ?? ''} disabled={off || camList.length === 0} onChange={(e) => setCam(Number(e.target.value))}>
-            {camList.map((c) => <option key={c.id} value={c.id}>{c.id} {c.position}</option>)}
+            {camList.map((c) => (
+              <option key={c.id} value={c.id}>
+                {positionName(c.position)}, {c.calibrated && c.rms_px != null ? accuracyLabel(c.rms_px).toLowerCase() : 'not calibrated'}
+              </option>
+            ))}
           </select>
         </label>
         <label>Frame{' '}
@@ -238,7 +243,7 @@ export default function Calibrate({ take, running }: { take: string | null; runn
       <p className="cam-meta">Select a name, then click the image to place it. Points: re-click moves it; lines: click several times along the line. Right-click a marker to delete it.</p>
       {err && <p className="error" role="alert">{err}</p>}
       {fit && (
-        <p className="ok">RMS {fit.rms_px.toFixed(2)} px  flags: {fit.flags.join(', ') || 'none'}  (k1={fit.k1.toFixed(3)} k2={fit.k2.toFixed(3)})</p>
+        <p className={fit.rms_px <= GOOD_PX ? 'ok' : 'error'}>{accuracyLabel(fit.rms_px)}. Lines should sit within {GOOD_PX} px. Flags: {fit.flags.join(', ') || 'none'}  (k1={fit.k1.toFixed(3)} k2={fit.k2.toFixed(3)})</p>
       )}
       {!view ? <p>Loading...</p> : (
         <div className="calib-main">
