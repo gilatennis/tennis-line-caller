@@ -159,3 +159,14 @@ def test_previews_are_small_jpegs_about_ten_a_second():
     link.close()
     assert shown == [0, 3, 6]  # 30 fps engine frames -> every 3rd
     assert jpeg[:2] == b"\xff\xd8"
+
+
+def test_closing_the_previews_closes_the_link_once():
+    # RunManager closes a run's preview source when the run ends; for live calling that must stop the cameras
+    link, p = make_link([cam(0, free_port())])
+    link.open()
+    link.previews().close()
+    assert p.ctl.sent == [("play", [0]), ("stop", [0]), ("close", [])]
+    assert p.rx.stopped and p.ntp.stopped
+    link.close()  # a second close does nothing
+    assert p.ctl.sent == [("play", [0]), ("stop", [0]), ("close", [])]

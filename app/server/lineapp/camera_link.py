@@ -40,10 +40,13 @@ def _default_sync(receiver):
 
 
 class LivePreviews:
-    """PreviewReader's face for live frames: frame(f) gives about 10 JPEGs a second per camera."""
+    """PreviewReader's face for live frames: frame(f) gives about 10 JPEGs a second per camera.
 
-    def __init__(self, receiver, cameras, fps):
+    The run closes its preview source when it ends, so close() closes the camera link too."""
+
+    def __init__(self, receiver, cameras, fps, on_close=None):
         self._rx, self._cams, self.every = receiver, cameras, preview_every(fps)
+        self._on_close = on_close
 
     def frame(self, f) -> dict[int, bytes]:
         if f % self.every:
@@ -57,7 +60,8 @@ class LivePreviews:
         return out
 
     def close(self) -> None:
-        pass
+        if self._on_close is not None:
+            self._on_close()
 
 
 class CameraLink:
@@ -71,6 +75,7 @@ class CameraLink:
         self._cams = []
         self._drain_stop = threading.Event()
         self._drain = None
+        self._closed = False
 
     @property
     def cameras(self) -> list[int]:
@@ -129,7 +134,7 @@ class CameraLink:
                 stop.wait(0.003)
 
     def previews(self, fps: float = 30.0) -> LivePreviews:
-        return LivePreviews(self._rx, set(self.cameras), fps)
+        return LivePreviews(self._rx, set(self.cameras), fps, on_close=self.close)
 
     def _stop_ntp(self) -> None:
         if self._ntp is not None:
@@ -137,6 +142,9 @@ class CameraLink:
             self._ntp = None
 
     def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
         self._drain_stop.set()
         if self._drain is not None:
             self._drain.join(2.0)
