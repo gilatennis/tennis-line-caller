@@ -13,11 +13,13 @@ import threading
 import time
 from contextlib import contextmanager
 
+from linecaller.calls.live_source import LIVE_FPS, LiveSession, LiveStats, live_frames
 from linecaller.calls.replay_session import ReplaySession
-from linecaller.core import match_settings
+from linecaller.core import match_settings, rig
 
 from . import store, takes
 from .broadcaster import Broadcaster
+from .camera_link import CameraLink
 from .config import Paths
 from .previews import PreviewReader
 from .routers.health import engine_version
@@ -27,8 +29,19 @@ log = logging.getLogger(__name__)
 PROGRESS_INTERVAL_S = 0.25
 
 
+IDLE_INFO = {"take": None, "mode": None, "source": None, "n_frames": 0, "fps": None, "half": None}
+
+
 class RunBusy(Exception):
     pass
+
+
+def _ball_finder():
+    """detect(images) -> [(cx, cy, conf)] per image: the offline detector's model and settings, batched."""
+    from linecaller.detect.offline_detect import MODEL
+    from linecaller.speed.batch_detector import BatchDetector
+
+    return BatchDetector(str(MODEL), imgsz=1280).detect
 
 
 def _finite(v: float | None) -> float | None:
@@ -79,7 +92,12 @@ class RunManager:
         self._run_id: int | None = None
         self._error: str | None = None
         self._status: str | None = None  # the run row's status: running|done|stopped|error
-        self._info = {"take": None, "mode": None, "source": None, "n_frames": 0, "fps": None}
+        self._info = dict(IDLE_INFO)
+        self._live: LiveStats | None = None  # live calling's counters while a live run is the current run
+        self._live_t0 = 0.0
+        self._link_factory = lambda cams: CameraLink(cams, paths.rig_file)
+        self._detector_factory = _ball_finder
+        self._detect = None
         self._frame = 0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -115,12 +133,67 @@ class RunManager:
             "frame": self._frame,
             "status": self._status,
             "error": self._error,
+            "live": self._live_summary_locked(),
+        }
+
+    def _live_summary_locked(self) -> dict | None:
+        st = self._live
+        if st is None:
+            return None
+        searched, secs = st.frames - st.dropped, time.monotonic() - self._live_t0
+        return {
+            "frames": st.frames,
+            "cameras": sorted(st.cams_seen),
+            "searched_fps": round(searched / secs, 1) if secs > 0 else 0.0,
+            "lag_s": None if st.lag_s is None else round(st.lag_s, 2),
         }
 
     def _publish_state_locked(self) -> None:
         self._bc.publish_threadsafe({"type": "run_state", **self._snapshot_locked()})
 
     def start(self, take: str, mode: str, source: str) -> int:
+        with self._starting():
+            take_dir = takes.resolve(self._paths, take)
+            sess = ReplaySession(take_dir, takes.calib_dir(self._paths, take), mode=mode, source=source)
+            preview = PreviewReader(take_dir, sess.fps)
+            return self._launch(take, source, sess, preview, match_settings.load_mode(take_dir), {})
+
+    def set_live_parts(self, link_factory=None, detector_factory=None) -> None:
+        """Tests: replace the camera link (camera ids -> CameraLink) and the ball finder (() -> detect)."""
+        self._link_factory = link_factory or self._link_factory
+        self._detector_factory = detector_factory or self._detector_factory
+
+    def start_live(self, take: str, mode: str, half: str) -> int:
+        """Live calling on one half's cameras, with the chosen take's day calibration.
+
+        Raises ValueError when fewer than 2 of the half's cameras are calibrated, and whatever
+        CameraLink.open raises (PortsBusy, RuntimeError) when the cameras can't be reached."""
+        with self._starting():
+            take_dir = takes.resolve(self._paths, take)
+            calib = takes.calib_dir(self._paths, take)
+            cams = [c.id for c in rig.load_rig(self._paths.rig_file).cameras if c.half == half]
+            calibrated = [c for c in cams if (calib / f"cam{c}.json").exists()]
+            if len(calibrated) < 2:
+                raise ValueError(f"The {half} half needs calibrating: {len(calibrated)} of {len(cams)} cameras done")
+            if self._detect is None:
+                self._detect = self._detector_factory()  # slow the first time: loads the model
+            link = self._link_factory(calibrated)
+            link.open()
+            preview = link.previews(LIVE_FPS)
+            try:
+                stats = LiveStats()
+                stop = threading.Event()
+                frames = live_frames(link.batches(stop), link.cameras, self._detect, stats=stats)
+                sess = LiveSession(calib, calibrated, frames, mode=mode)
+            except BaseException:
+                preview.close()
+                raise
+            return self._launch(
+                take, "live", sess, preview, match_settings.load_mode(take_dir), {"half": half}, stats=stats, stop=stop
+            )
+
+    @contextmanager
+    def _starting(self):
         if not self._start_lock.acquire(blocking=False):
             raise RunBusy("a run is starting")
         try:
@@ -129,50 +202,53 @@ class RunManager:
                     raise RunBusy(f"a run is {self._state}")
             if self._thread is not None:
                 self._thread.join()  # the previous worker has set its final state; let it exit
-            take_dir = takes.resolve(self._paths, take)
-            sess = ReplaySession(take_dir, takes.calib_dir(self._paths, take), mode=mode, source=source)
-            take_mode = match_settings.load_mode(take_dir)
-            preview = PreviewReader(take_dir, sess.fps)
-            try:
-                with self._sf() as s:
-                    run_id = store.create_run(s, take, sess.mode, take_mode, sess.fps, source, engine_version()).id
-                stop = threading.Event()
-                thread = threading.Thread(
-                    target=self._work, args=(sess, preview, run_id, stop, source), name=f"run-{run_id}", daemon=True
-                )
-                with self._lock:
-                    self._state, self._run_id, self._error, self._frame = "running", run_id, None, 0
-                    self._status = "running"
-                    self._info = {
-                        "take": take,
-                        "mode": sess.mode,
-                        "source": source,
-                        "n_frames": sess.n_frames,
-                        "fps": sess.fps,
-                    }
-                    self._stop, self._thread = stop, thread
-                    self._publish_state_locked()
-                try:
-                    thread.start()
-                except Exception as e:  # e.g. no threads left: close the row, report the error
-                    with self._lock:
-                        if self._thread is thread:
-                            self._thread = None  # never started: a later start()/stop() must not join it
-                    try:
-                        with self._sf() as s:
-                            store.finish_run(s, run_id, "error", str(e))
-                    except Exception:  # as in the worker's finally: the state below must still be set
-                        log.exception("run %s: could not record the start failure", run_id)
-                    with self._lock:
-                        self._state, self._status, self._error = "error", "error", str(e)
-                        self._publish_state_locked()
-                    raise
-            except BaseException:
-                preview.close()
-                raise
-            return run_id
+            yield
         finally:
             self._start_lock.release()
+
+    def _launch(self, take, source, sess, preview, take_mode, extra, stats=None, stop=None) -> int:
+        """Create the run row and start the worker; closes preview if that fails. Under _starting()."""
+        try:
+            with self._sf() as s:
+                run_id = store.create_run(s, take, sess.mode, take_mode, sess.fps, source, engine_version()).id
+            stop = stop or threading.Event()
+            thread = threading.Thread(
+                target=self._work, args=(sess, preview, run_id, stop, source), name=f"run-{run_id}", daemon=True
+            )
+            with self._lock:
+                self._state, self._run_id, self._error, self._frame = "running", run_id, None, 0
+                self._status = "running"
+                self._info = {
+                    **IDLE_INFO,
+                    "take": take,
+                    "mode": sess.mode,
+                    "source": source,
+                    "n_frames": sess.n_frames,
+                    "fps": sess.fps,
+                    **extra,
+                }
+                self._live, self._live_t0 = stats, time.monotonic()
+                self._stop, self._thread = stop, thread
+                self._publish_state_locked()
+            try:
+                thread.start()
+            except Exception as e:  # e.g. no threads left: close the row, report the error
+                with self._lock:
+                    if self._thread is thread:
+                        self._thread = None  # never started: a later start()/stop() must not join it
+                try:
+                    with self._sf() as s:
+                        store.finish_run(s, run_id, "error", str(e))
+                except Exception:  # as in the worker's finally: the state below must still be set
+                    log.exception("run %s: could not record the start failure", run_id)
+                with self._lock:
+                    self._state, self._status, self._error = "error", "error", str(e)
+                    self._publish_state_locked()
+                raise
+        except BaseException:
+            preview.close()
+            raise
+        return run_id
 
     @contextmanager
     def idle(self):
@@ -254,7 +330,10 @@ class RunManager:
                 now = time.monotonic()
                 if last_progress is None or now - last_progress >= PROGRESS_INTERVAL_S:
                     last_progress = now
-                    self._bc.publish_threadsafe({"type": "progress", "frame": f, "n_frames": n_frames})
+                    with self._lock:
+                        live = self._live_summary_locked()
+                    msg = {"type": "progress", "frame": f, "n_frames": n_frames}
+                    self._bc.publish_threadsafe(msg if live is None else {**msg, "live": live})
                 if self._gate is not None and f == self._gate[0]:
                     self._gate[1].wait()
         return "done"
