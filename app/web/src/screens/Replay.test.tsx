@@ -123,3 +123,35 @@ describe('Replay', () => {
     expect(screen.getByTestId('last-call')).toHaveClass('new')
   })
 })
+
+describe('Replay in live mode', () => {
+  const LIVE: RunState = {
+    ...IDLE, state: 'running', run_id: 7, take: 't', source: 'live', half: 'far', fps: 30, status: 'running',
+    live: { frames: 900, cameras: [3, 4, 5], searched_fps: 29.5, lag_s: 0.62 },
+  }
+
+  it('starts live calling on the chosen half', async () => {
+    const start = vi.spyOn(api, 'startLive').mockResolvedValue({ run_id: 8 })
+    render(<Replay {...G} live run={IDLE} calls={[]} fresh={null} />)
+    expect(screen.queryByText(/saved ball positions/)).toBeNull()
+    await userEvent.click(screen.getByLabelText('Far half'))
+    await userEvent.click(screen.getByRole('button', { name: 'Start live calling' }))
+    expect(start).toHaveBeenCalledWith('far')
+  })
+
+  it('shows the cameras, speed and delay while live, and stops', async () => {
+    const stop = vi.spyOn(api, 'stopRun').mockResolvedValue(IDLE)
+    render(<Replay {...G} live run={LIVE} calls={[mk(1)]} fresh={null} />)
+    expect(screen.getByTestId('live-status')).toHaveTextContent('Far half: 3 cameras, 29.5 fps, 0.6 s behind')
+    expect(screen.getByRole('button', { name: 'Start live calling' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Stop live calling' }))
+    expect(stop).toHaveBeenCalled()
+  })
+
+  it('shows why a start failed', async () => {
+    vi.spyOn(api, 'startLive').mockRejectedValue(new Error('Camera ports [5000] are in use. Quit main.py first.'))
+    render(<Replay {...G} live run={IDLE} calls={[]} fresh={null} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Start live calling' }))
+    expect(await screen.findByText(/Quit main.py first/)).toBeInTheDocument()
+  })
+})

@@ -16,6 +16,16 @@ export interface RunState {
   fps: number | null
   error: string | null
   status: RunStatus | null
+  /** Live calling only: the half, and the latest cameras / speed / delay. */
+  half?: string | null
+  live?: LiveSummary | null
+}
+
+export interface LiveSummary {
+  frames: number
+  cameras: number[]
+  searched_fps: number
+  lag_s: number | null
 }
 
 export interface Call {
@@ -90,7 +100,7 @@ export interface CurrentRun {
 
 // WebSocket messages (server -> browser)
 export type RunStateMsg = { type: 'run_state' } & RunState
-export interface ProgressMsg { type: 'progress'; frame: number; n_frames: number }
+export interface ProgressMsg { type: 'progress'; frame: number; n_frames: number; live?: LiveSummary | null }
 export type CallMsg = { type: 'call' } & Call
 /** Sent after any PUT /api/settings (from any tab); same body as GET /api/settings. */
 export type SettingsMsg = { type: 'settings' } & Settings

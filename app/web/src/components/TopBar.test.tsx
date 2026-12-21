@@ -18,11 +18,10 @@ beforeEach(() => {
 const props = { tab: 'takes' as const, onTab: () => {}, run: idle, take: 'T' as string | null }
 
 describe('TopBar', () => {
-  it('shows the Cameras, Takes and Calibrate tabs', async () => {
+  it('shows the Cameras, Live calling, Takes and Calibrate tabs', async () => {
     render(<TopBar {...props} />)
-    for (const name of ['Cameras', 'Takes', 'Calibrate']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['Cameras', 'Live calling', 'Takes', 'Calibrate']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Takes' })).toHaveClass('active')
-    expect(screen.queryByRole('button', { name: /live/i })).toBeNull() // Live calling comes later
     await act(async () => {})
   })
 

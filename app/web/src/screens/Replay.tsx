@@ -17,12 +17,16 @@ interface Props {
   hasDetections: boolean
   /** False while another tab is showing; Replay stays mounted but must not flash calls that arrive meanwhile. */
   visible?: boolean
+  /** Live calling tab: half choice and Start/Stop live calling instead of the replay buttons; no stills. */
+  live?: boolean
 }
 
-export default function Replay({ run, calls, fresh, hasDetections, visible = true }: Props) {
+export default function Replay({ run, calls, fresh, hasDetections, visible = true, live = false }: Props) {
   const [showRejected, setShowRejected] = useState(false)
   const [selected, setSelected] = useState<Call | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [half, setHalf] = useState<'near' | 'far'>('near')
+  const [starting, setStarting] = useState(false)
   const active = run.state === 'running' || run.state === 'stopping'
   const mine = calls.filter((c) => c.run_id === run.run_id)
 
@@ -33,6 +37,15 @@ export default function Replay({ run, calls, fresh, hasDetections, visible = tru
     setError(null)
     speak('') // the click unlocks speech in browsers that require a gesture
     api.startRun(source).then(() => setSelected(null), (e: Error) => setError(e.message))
+  }
+  const startLive = () => {
+    setError(null)
+    setStarting(true)
+    speak('')
+    api.startLive(half).then(
+      () => { setSelected(null); setStarting(false) },
+      (e: Error) => { setError(e.message); setStarting(false) },
+    )
   }
   const stop = () => {
     setError(null)
@@ -48,19 +61,44 @@ export default function Replay({ run, calls, fresh, hasDetections, visible = tru
   return (
     <section className="panel live">
       <div className="live-controls">
-        <button className="primary" onClick={() => start('cache')} disabled={active || !hasDetections}>Replay with saved ball positions (fast)</button>
-        <button onClick={() => start('detect')} disabled={active}>Find the ball again (slower)</button>
-        <button onClick={stop} disabled={!active}>Stop replay</button>
+        {live ? (
+          <>
+            <fieldset className="half-choice" disabled={active || starting}>
+              {(['near', 'far'] as const).map((h) => (
+                <label key={h}>
+                  <input type="radio" name="half" checked={half === h} onChange={() => setHalf(h)} /> {h === 'near' ? 'Near' : 'Far'} half
+                </label>
+              ))}
+            </fieldset>
+            <button className="primary" onClick={startLive} disabled={active || starting}>Start live calling</button>
+            <button onClick={stop} disabled={!active}>Stop live calling</button>
+            {starting && <span>Starting the cameras…</span>}
+          </>
+        ) : (
+          <>
+            <button className="primary" onClick={() => start('cache')} disabled={active || !hasDetections}>Replay with saved ball positions (fast)</button>
+            <button onClick={() => start('detect')} disabled={active}>Find the ball again (slower)</button>
+            <button onClick={stop} disabled={!active}>Stop replay</button>
+          </>
+        )}
         <label>
           <input type="checkbox" checked={showRejected} onChange={(e) => setShowRejected(e.target.checked)} /> show rejected
         </label>
         {run.state === 'error' && run.error && <span className="error">{run.error}</span>}
         {error && <span className="error">{error}</span>}
       </div>
-      <div className="live-progress">
-        <progress role="progressbar" value={run.frame} max={run.n_frames || 1} aria-valuenow={run.frame} aria-valuemax={run.n_frames || 1} />
-        <span>{t(run.frame)} / {t(run.n_frames)} s</span>
-      </div>
+      {live ? (
+        <div className="live-progress" data-testid="live-status">
+          {active && run.live
+            ? `${run.half === 'far' ? 'Far' : 'Near'} half: ${run.live.cameras.length} cameras, ${run.live.searched_fps} fps, ${run.live.lag_s == null ? '-' : run.live.lag_s.toFixed(1)} s behind`
+            : active ? 'Waiting for the cameras…' : 'Not calling. Choose a half and press Start; quit main.py first.'}
+        </div>
+      ) : (
+        <div className="live-progress">
+          <progress role="progressbar" value={run.frame} max={run.n_frames || 1} aria-valuenow={run.frame} aria-valuemax={run.n_frames || 1} />
+          <span>{t(run.frame)} / {t(run.n_frames)} s</span>
+        </div>
+      )}
       <div className="live-main">
         <div className="live-right">
         <CourtMap calls={mine} showRejected={showRejected} onSelect={setSelected} selected={selected} latest={last} />
@@ -78,7 +116,7 @@ export default function Replay({ run, calls, fresh, hasDetections, visible = tru
             ) : <span className="last-call-detail">No calls yet</span>}
           </div>
           <CallList calls={mine} showRejected={showRejected} onSelect={setSelected} selected={selected} />
-          {selected && (
+          {selected && !live && (
             <StillPanel call={selected} />
           )}
         </div>
