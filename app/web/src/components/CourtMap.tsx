@@ -32,9 +32,11 @@ export interface CallsViewProps {
   showRejected: boolean
   onSelect?: (c: Call) => void
   selected?: Call | null
+  /** The newest call, ringed so it stands out from the earlier dots. */
+  latest?: Call | null
 }
 
-export default function CourtMap({ calls, showRejected, onSelect, selected }: CallsViewProps) {
+export default function CourtMap({ calls, showRejected, onSelect, selected, latest }: CallsViewProps) {
   const { singlesHalfWidth: s, doublesHalfWidth: d, halfLength: l, serviceLineZ: sv } = COURT
   const line = { stroke: '#fff', strokeWidth: 0.06, fill: 'none' }
   const [cams, setCams] = useState<CameraTile[]>([])
@@ -44,6 +46,9 @@ export default function CourtMap({ calls, showRejected, onSelect, selected }: Ca
     return () => { live = false }
   }, [])
   const shown = calls.filter((c) => c.x != null && c.z != null && (showRejected || !c.rejected))
+  const is = (a: Call | null | undefined, c: Call) => !!a && a.run_id === c.run_id && a.event === c.event
+  // With a newest call, the earlier bounces fade so it stands out; a call picked in the list stays bright.
+  const strength = (c: Call) => (!latest || is(latest, c) || is(selected, c) ? 1 : 0.35) * (c.rejected ? 0.4 : 1)
   return (
     <svg
       className="court-map"
@@ -52,7 +57,7 @@ export default function CourtMap({ calls, showRejected, onSelect, selected }: Ca
       width={W * SCALE}
       height={H * SCALE}
     >
-      <rect x={-W / 2} y={-H / 2} width={W} height={H} fill="#1D5444" />
+      <rect x={-W / 2} y={-H / 2} width={W} height={H} fill="var(--court)" />
       <rect x={-d} y={-l} width={2 * d} height={2 * l} {...line} />
       <rect x={-s} y={-l} width={2 * s} height={2 * l} {...line} />
       <line x1={-s} y1={-sv} x2={s} y2={-sv} {...line} />
@@ -75,15 +80,18 @@ export default function CourtMap({ calls, showRejected, onSelect, selected }: Ca
           data-call={c.call}
           cx={-(c.x as number)}
           cy={c.z as number}
-          r={selected && selected.run_id === c.run_id && selected.event === c.event ? 0.4 : 0.25}
-          fill={c.call === 'IN' ? '#CFE8DA' : '#F07A3E'}
-          opacity={c.rejected ? 0.4 : 1}
-          stroke={selected && selected.run_id === c.run_id && selected.event === c.event ? '#fff' : 'none'}
+          r={is(selected, c) ? 0.4 : 0.25}
+          fill={c.call === 'IN' ? 'var(--in-fill)' : 'var(--out-fill)'}
+          opacity={strength(c)}
+          stroke={is(selected, c) ? '#fff' : 'none'}
           strokeWidth={0.08}
           style={onSelect ? { cursor: 'pointer' } : undefined}
           onClick={onSelect ? () => onSelect(c) : undefined}
         />
       ))}
+      {latest && latest.x != null && latest.z != null && (
+        <circle data-testid="latest-ring" cx={-latest.x} cy={latest.z} r={0.6} fill="none" stroke="#fff" strokeWidth={0.1} pointerEvents="none" />
+      )}
     </svg>
   )
 }

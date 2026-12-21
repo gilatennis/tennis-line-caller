@@ -15,7 +15,7 @@ const mk = (event: number, o: Partial<Call> = {}): Call => ({
   x: 1, z: 5, cams: [0, 1], flags: [], rejected: '', delay_s: 0.4, ...o,
 })
 
-const G = { hasDetections: true, take: 't' as string | null }
+const G = { hasDetections: true }
 
 const speak = vi.fn()
 beforeEach(() => {
@@ -50,20 +50,25 @@ describe('Replay', () => {
     expect(screen.getAllByTestId('court-dot')).toHaveLength(2)
   })
 
-  it('flashes a fresh call but leaves speaking to App', () => {
+  it('shows the last call in a panel, highlighted when it has just arrived, and leaves speaking to App', () => {
     const { rerender } = render(<Replay {...G} run={RUN} calls={[]} fresh={null} />)
+    expect(screen.getByTestId('last-call')).toHaveTextContent('No calls yet')
     const a = mk(1)
     rerender(<Replay {...G} run={RUN} calls={[a]} fresh={a} />)
-    expect(screen.getByTestId('call-flash')).toHaveTextContent('OUT')
+    expect(screen.getByTestId('last-call')).toHaveTextContent('OUT')
+    expect(screen.getByTestId('last-call')).toHaveClass('new')
+    expect(screen.queryByTestId('call-flash')).toBeNull() // nothing covers the court map any more
     expect(speak).not.toHaveBeenCalled() // App speaks it; speaking here too would double it
-    const b = mk(2, { rejected: 'x' })
+    const b = mk(2, { rejected: 'x', call: 'IN' })
     rerender(<Replay {...G} run={RUN} calls={[a, b]} fresh={b} />)
-    expect(screen.queryByTestId('call-flash')).toBeNull()
+    expect(screen.getByTestId('last-call')).toHaveTextContent('OUT') // a rejected call is not a call
+    expect(screen.getByTestId('last-call')).not.toHaveClass('new')
   })
 
-  it('does not re-flash a fresh call that predates mount', () => {
+  it('does not highlight a fresh call that predates mount', () => {
     render(<Replay {...G} run={RUN} calls={[mk(1)]} fresh={mk(1)} />)
-    expect(screen.queryByTestId('call-flash')).toBeNull()
+    expect(screen.getByTestId('last-call')).toHaveTextContent('OUT')
+    expect(screen.getByTestId('last-call')).not.toHaveClass('new')
   })
 
   it('start error shows detail', async () => {
@@ -108,20 +113,13 @@ describe('Replay', () => {
     expect(screen.getByAltText(/still/i)).toHaveAttribute('src', '/api/runs/7/calls/4/still')
   })
 
-  it('does not flash, on return, a call that arrived while hidden', () => {
+  it('does not highlight, on return, a call that arrived while hidden', () => {
     const c1 = mk(1) // App passes the same object on every render until the next call arrives
     const { rerender } = render(<Replay {...G} visible={false} run={RUN} calls={[]} fresh={null} />)
     rerender(<Replay {...G} visible={false} run={RUN} calls={[c1]} fresh={c1} />)
     rerender(<Replay {...G} visible run={RUN} calls={[c1]} fresh={c1} />)
-    expect(screen.queryByTestId('call-flash')).toBeNull()
+    expect(screen.getByTestId('last-call')).not.toHaveClass('new')
     rerender(<Replay {...G} visible run={RUN} calls={[c1, mk(2)]} fresh={mk(2)} />)
-    expect(screen.getByTestId('call-flash')).toBeInTheDocument()
-  })
-
-  it("shows nothing of a replay of another take", () => {
-    render(<Replay {...G} take="other" run={{ ...RUN, state: 'idle', status: 'done' }} calls={[mk(1)]} fresh={null} />)
-    expect(screen.queryAllByTestId('call-row')).toHaveLength(0)
-    expect(screen.queryAllByTestId('court-dot')).toHaveLength(0)
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+    expect(screen.getByTestId('last-call')).toHaveClass('new')
   })
 })

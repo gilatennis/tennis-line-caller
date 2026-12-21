@@ -7,28 +7,26 @@ import { speak } from '../speech'
 import type { Call, RunState, Source } from '../types'
 
 interface Props {
+  /** The chosen take's run (see runForTake). */
   run: RunState
   /** All calls known to the app (any run); only the current/last run's are shown. */
   calls: Call[]
-  /** The latest call that arrived live over the WebSocket (not a refill); flashed here (App speaks it). */
+  /** The latest call that arrived live over the WebSocket (not a refill); highlighted here (App speaks it). */
   fresh: Call | null
   /** The chosen take has saved ball positions, so the fast replay can run. */
   hasDetections: boolean
-  /** The chosen take; a replay of any other take is not shown here. */
-  take: string | null
   /** False while another tab is showing; Replay stays mounted but must not flash calls that arrive meanwhile. */
   visible?: boolean
 }
 
-export default function Replay({ run: anyRun, calls, fresh, hasDetections, take, visible = true }: Props) {
-  const run = anyRun.take == null || anyRun.take === take ? anyRun : { ...anyRun, run_id: null, frame: 0, n_frames: 0 }
+export default function Replay({ run, calls, fresh, hasDetections, visible = true }: Props) {
   const [showRejected, setShowRejected] = useState(false)
   const [selected, setSelected] = useState<Call | null>(null)
   const [error, setError] = useState<string | null>(null)
   const active = run.state === 'running' || run.state === 'stopping'
   const mine = calls.filter((c) => c.run_id === run.run_id)
 
-  const initial = useRef(fresh) // App keeps `fresh` across tab switches; don't re-flash it on remount
+  const initial = useRef(fresh) // App keeps `fresh` across tab switches; don't re-highlight it on remount
   if (!visible) initial.current = fresh // nor one that arrived while another tab was showing
 
   const start = (source: Source) => {
@@ -41,7 +39,9 @@ export default function Replay({ run: anyRun, calls, fresh, hasDetections, take,
     api.stopRun().then(() => {}, (e: Error) => setError(e.message))
   }
 
-  const flash = fresh && fresh !== initial.current && fresh.run_id === run.run_id && !fresh.rejected ? fresh : null
+  const accepted = mine.filter((c) => !c.rejected)
+  const last = accepted[accepted.length - 1] ?? null
+  const isNew = !!last && !!fresh && fresh !== initial.current && fresh.run_id === last.run_id && fresh.event === last.event
   const fps = run.fps || 0
   const t = (n: number) => (fps ? (n / fps).toFixed(1) : '-')
 
@@ -61,15 +61,22 @@ export default function Replay({ run: anyRun, calls, fresh, hasDetections, take,
         <progress role="progressbar" value={run.frame} max={run.n_frames || 1} aria-valuenow={run.frame} aria-valuemax={run.n_frames || 1} />
         <span>{t(run.frame)} / {t(run.n_frames)} s</span>
       </div>
-      {flash && (
-        <div key={`${flash.run_id}:${flash.event}`} className={`call-flash ${flash.call === 'IN' ? 'in' : 'out'}`} data-testid="call-flash">
-          {flash.call}
-        </div>
-      )}
       <div className="live-main">
         <div className="live-right">
-        <CourtMap calls={mine} showRejected={showRejected} onSelect={setSelected} selected={selected} />
+        <CourtMap calls={mine} showRejected={showRejected} onSelect={setSelected} selected={selected} latest={last} />
         <div className="live-side">
+          {/* keyed by the call, so the arrival highlight replays for each new one */}
+          <div key={last ? `${last.run_id}:${last.event}` : 'none'} data-testid="last-call"
+            className={`last-call${last ? (last.call === 'IN' ? ' in' : ' out') : ''}${isNew ? ' new' : ''}`}>
+            {last ? (
+              <>
+                <span className="last-call-word">{last.call}</span>
+                <span className="last-call-detail">
+                  {last.t_s.toFixed(1)} s, {last.half} half{last.signed_distance == null ? '' : `, ${Math.abs(last.signed_distance * 100).toFixed(0)} cm ${last.signed_distance > 0 ? 'out' : 'in'}`}
+                </span>
+              </>
+            ) : <span className="last-call-detail">No calls yet</span>}
+          </div>
           <CallList calls={mine} showRejected={showRejected} onSelect={setSelected} selected={selected} />
           {selected && (
             <StillPanel call={selected} />

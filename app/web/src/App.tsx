@@ -7,22 +7,21 @@ import * as api from './api'
 import Calibrate from './screens/Calibrate'
 import Takes from './screens/Takes'
 import CameraGrid, { createPreviewStore } from './components/CameraGrid'
+import { IDLE_RUN } from './setup'
 import type { Call, RunState, Settings, Take } from './types'
-
-const IDLE: RunState = {
-  state: 'idle', run_id: null, take: null, mode: null, source: null,
-  frame: 0, n_frames: 0, fps: null, error: null, status: null,
-}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('takes')
-  const [run, setRun] = useState<RunState>(IDLE)
+  const [run, setRun] = useState<RunState>(IDLE_RUN)
   const [calls, setCalls] = useState<Call[]>([])
   const [fresh, setFresh] = useState<Call | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [takes, setTakes] = useState<Take[]>([])
   const [error, setError] = useState<string | null>(null)
   const take = settings?.take ?? null
+  const takeRef = useRef(take) // read by the message handler, which is set up once
+  takeRef.current = take
+  const [calibrated, setCalibrated] = useState(0) // bumped after each fit so camera accuracy is fetched again
   const running = run.state === 'running' || run.state === 'stopping'
   const previews = useMemo(createPreviewStore, [])
   const fail = useCallback((e: Error) => setError(e.message), [])
@@ -44,7 +43,11 @@ export default function App() {
   }
   const deleteTake = (id: string) => {
     setError(null)
-    api.deleteTake(id).then(() => loadTakes(), fail)
+    api.deleteTake(id).then(() => {
+      setTakes((ts) => ts.filter((t) => t.id !== id))
+      // The server un-chooses it too and says so over /ws, but don't let the screens use a gone take meanwhile.
+      setSettings((st) => (st && st.take === id ? { ...st, take: null, take_mode: null } : st))
+    }, fail)
   }
 
   useEffect(() => {
@@ -67,8 +70,9 @@ export default function App() {
           } else if (m.type === 'settings') {
             const { type: _t, ...s } = m
             void _t
+            // A take chosen (or deleted) in another tab may be missing from, or gone from, this tab's list.
+            if (s.take !== takeRef.current) void loadTakes()
             setSettings(s)
-            void loadTakes() // a newly selected take may be new to this tab
           } else {
             const { type: _t, ...call } = m
             void _t
@@ -89,22 +93,22 @@ export default function App() {
 
   return (
     <div className="app">
-      <TopBar tab={tab} onTab={setTab} run={run} take={take} />
+      <TopBar tab={tab} onTab={setTab} run={run} take={take} calibrated={calibrated} />
       <main>
         {/* Cameras and Takes stay mounted while hidden, so Find cameras results, the chosen call and the replay survive a tab switch */}
         <div hidden={tab !== 'cameras'}>
           <section className="panel cameras">
-            <CameraGrid take={take} running={running} previews={previews} />
+            <CameraGrid take={take} running={running} previews={previews} calibrated={calibrated} />
           </section>
         </div>
         <div hidden={tab !== 'takes'}>
           <Takes
-            takes={takes} settings={settings} run={run} calls={calls} fresh={fresh} visible={tab === 'takes'}
+            takes={takes} settings={settings} run={run} running={running} calls={calls} fresh={fresh} visible={tab === 'takes'}
             sound={sound} onSound={onSound} error={error}
             onSelect={(t) => putSettings({ take: t })} onMode={(m) => putSettings({ mode: m })} onDelete={deleteTake}
           />
         </div>
-        {tab === 'calibrate' && <Calibrate take={take} running={running} />}
+        {tab === 'calibrate' && <Calibrate take={take} running={running} calibrated={calibrated} onFit={() => setCalibrated((n) => n + 1)} />}
       </main>
     </div>
   )

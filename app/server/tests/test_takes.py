@@ -72,3 +72,18 @@ def test_delete_take_refused_during_run_409(paths):
         assert c.delete(f"/api/takes/{TAKE_ID}").status_code == 409
         c.post("/api/runs/current/stop")
     assert (paths.recordings / TAKE_ID).is_dir()
+
+
+def test_trash_moves_across_filesystems(paths, monkeypatch):
+    """recordings/ may be a mount on a data disk: a plain rename then fails with EXDEV."""
+    import errno
+    import os
+
+    from lineapp import takes
+
+    def no_rename(src, dst, *a, **kw):
+        raise OSError(errno.EXDEV, "Invalid cross-device link")
+
+    monkeypatch.setattr(os, "rename", no_rename)
+    dst = takes.trash(paths, TAKE_ID)
+    assert dst.is_dir() and not (paths.recordings / TAKE_ID).exists()

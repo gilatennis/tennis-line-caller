@@ -28,3 +28,10 @@ def effective_mode(s: Session, paths: Paths) -> str:
 def view(s: Session, paths: Paths) -> dict:
     take = store.get_setting(s, "take")
     return {"take": take, "mode": effective_mode(s, paths), "take_mode": take_mode(paths, take)}
+
+
+def publish(request, s, paths) -> dict:
+    """Tell every open tab the current settings; returns them. Safe from sync routes (thread-safe hand-over)."""
+    v = view(s, paths)
+    request.app.state.broadcaster.publish_threadsafe({"type": "settings", **v})
+    return v

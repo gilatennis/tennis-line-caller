@@ -49,10 +49,13 @@ describe('TopBar', () => {
     expect(screen.queryByText(/needs? calibrating/)).toBeNull()
   })
 
-  it('checks again when the tab changes (after calibrating)', async () => {
+  it('checks again after a fit, not on every tab change', async () => {
     const { rerender } = render(<TopBar {...props} tab="calibrate" />)
     await act(async () => {})
     rerender(<TopBar {...props} tab="takes" />)
+    await act(async () => {})
+    expect(api.cameras).toHaveBeenCalledTimes(1)
+    rerender(<TopBar {...props} tab="takes" calibrated={1} />)
     await act(async () => {})
     expect(api.cameras).toHaveBeenCalledTimes(2)
   })

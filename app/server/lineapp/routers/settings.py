@@ -42,7 +42,4 @@ def put_settings(
         store.set_setting(s, "take", body.take)
     if mode is not None:
         store.set_setting(s, "mode", mode)
-    view = settings.view(s, paths)
-    # tell every open tab (sync route: runs off the event loop, so hand over thread-safely)
-    request.app.state.broadcaster.publish_threadsafe({"type": "settings", **view})
-    return view
+    return settings.publish(request, s, paths)

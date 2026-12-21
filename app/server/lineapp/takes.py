@@ -1,4 +1,5 @@
 import re
+import shutil
 from pathlib import Path
 
 import cv2
@@ -39,7 +40,7 @@ def trash(paths: Paths, take_id: str) -> Path:
     if dst.exists():
         raise FileExistsError(f"{take_id} is already in the trash")
     dst.parent.mkdir(parents=True, exist_ok=True)
-    src.rename(dst)
+    shutil.move(src, dst)  # a plain rename fails when recordings/ is on another disk
     return dst
 
 

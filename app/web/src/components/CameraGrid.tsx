@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as api from '../api'
 import { gridSlots } from '../layout'
-import { accuracyLabel, GOOD_PX, positionName } from '../setup'
+import { camAccuracy, positionName } from '../setup'
 import type { CameraTile, DiscoveredCamera } from '../types'
 
 /** Newest preview Blob per camera; tiles subscribe individually so previews never re-render App. */
@@ -67,15 +67,14 @@ function Tile({ cam, slot, take, running, previews, onOpen }: {
     )
   }
   const src = running ? live : frameSrc(cam.id, take)
+  const acc = camAccuracy(cam)
   return (
     <button className={`cam-tile${wide}`} data-testid="cam-tile" data-position={cam.position} style={style} onClick={() => onOpen(cam.id)}>
       <div className="cam-title"><span>{positionName(cam.position)}</span> <span className="cam-id">cam {cam.id}</span></div>
       {src ? <img src={src} alt={`camera ${cam.id}`} /> : <div className="cam-body">waiting for preview</div>}
       <div className="cam-meta">
         <span>{cam.fps != null ? `${Math.round(cam.fps)} fps` : 'Frame rate unknown'}</span>
-        <span className={cam.calibrated && cam.rms_px != null && cam.rms_px <= GOOD_PX ? '' : 'redo'}>
-          {cam.calibrated && cam.rms_px != null ? accuracyLabel(cam.rms_px) : 'Not calibrated'}
-        </span>
+        <span className={acc.good ? '' : 'redo'}>{acc.label}</span>
       </div>
     </button>
   )
@@ -94,9 +93,15 @@ function Large({ cam, take, running, previews, onClose }: {
   )
 }
 
-interface Props { take: string | null; running: boolean; previews: PreviewStore }
+interface Props {
+  take: string | null
+  running: boolean
+  previews: PreviewStore
+  /** Bumped by App after a calibration fit, so the accuracy shown here is fetched again. */
+  calibrated?: number
+}
 
-export default function CameraGrid({ take, running, previews }: Props) {
+export default function CameraGrid({ take, running, previews, calibrated = 0 }: Props) {
   const [cams, setCams] = useState<CameraTile[]>([])
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<number | null>(null)
@@ -112,7 +117,7 @@ export default function CameraGrid({ take, running, previews }: Props) {
       (e: Error) => { if (!cancelled) setError(e.message) },
     )
     return () => { cancelled = true }
-  }, [take])
+  }, [take, calibrated])
 
   const slots = useMemo(() => gridSlots(cams), [cams])
   const openCam = cams.find((c) => c.id === open) ?? null

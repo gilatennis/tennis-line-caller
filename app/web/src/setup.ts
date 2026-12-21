@@ -1,15 +1,31 @@
-import type { CameraTile } from './types'
+import type { CameraTile, RunState } from './types'
+
+export const IDLE_RUN: RunState = {
+  state: 'idle', run_id: null, take: null, mode: null, source: null,
+  frame: 0, n_frames: 0, fps: null, error: null, status: null,
+}
+
+/** The run as the chosen take's screen sees it: a finished replay of another take shows as idle. */
+export function runForTake(run: RunState, take: string | null): RunState {
+  return run.take == null || run.take === take ? run : IDLE_RUN
+}
 
 /** Lines must sit within this many pixels of the court for the calls to be trusted. */
 export const GOOD_PX = 1.5
 
-/** Cameras with video in the take whose calibration is missing or worse than GOOD_PX. */
-export function needsCalibrating(cams: CameraTile[]): CameraTile[] {
-  return cams.filter((c) => c.has_video && (!c.calibrated || c.rms_px == null || c.rms_px > GOOD_PX))
-}
-
 export function accuracyLabel(rmsPx: number): string {
   return `Line accuracy: ${rmsPx <= GOOD_PX ? 'good' : 'redo'} (${rmsPx.toFixed(1)} px)`
+}
+
+/** A camera's calibration as shown to the operator: good only when calibrated within GOOD_PX. */
+export function camAccuracy(c: CameraTile): { label: string; good: boolean } {
+  if (!c.calibrated || c.rms_px == null) return { label: 'Not calibrated', good: false }
+  return { label: accuracyLabel(c.rms_px), good: c.rms_px <= GOOD_PX }
+}
+
+/** Cameras with video in the take whose calibration is missing or worse than GOOD_PX. */
+export function needsCalibrating(cams: CameraTile[]): CameraTile[] {
+  return cams.filter((c) => c.has_video && !camAccuracy(c).good)
 }
 
 /** "NET_NEAR_LEFT" -> "Net, near left"; "BASELINE_FAR" -> "Far baseline". */

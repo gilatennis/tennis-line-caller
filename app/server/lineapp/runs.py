@@ -11,6 +11,7 @@ import logging
 import math
 import threading
 import time
+from contextlib import contextmanager
 
 from linecaller.calls.replay_session import ReplaySession
 from linecaller.core import match_settings
@@ -172,6 +173,17 @@ class RunManager:
             return run_id
         finally:
             self._start_lock.release()
+
+    @contextmanager
+    def idle(self):
+        """Run the body with no replay running and none able to start (e.g. while a take is deleted).
+
+        Raises RunBusy if a run is running or stopping; a start() during the body raises RunBusy."""
+        with self._start_lock:
+            with self._lock:
+                if self._state in ("running", "stopping"):
+                    raise RunBusy(f"a run is {self._state}")
+            yield
 
     def stop(self, timeout: float = 5.0) -> None:
         """Ask the worker to stop and wait for it. Blocks: async routes use run_in_threadpool."""

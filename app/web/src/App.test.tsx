@@ -153,6 +153,16 @@ describe('App settings', () => {
     expect(await screen.findByText('No takes yet.')).toBeInTheDocument()
   })
 
+  it('deleting the chosen take un-chooses it everywhere, without waiting for the server message', async () => {
+    vi.spyOn(api, 'deleteTake').mockResolvedValue({ deleted: TAKE })
+    render(<App />)
+    await screen.findAllByTestId('take-pick')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete take' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
+    expect(await screen.findByText('Choose a take on the Takes screen to see its cameras.')).toBeInTheDocument()
+  })
+
   it('keeps the Cameras screen as it was across a tab switch', async () => {
     vi.spyOn(api, 'discover').mockResolvedValue([{ id: 0, position: 'BASELINE_NEAR', available: true, ip: '10.0.0.5', state: 'streaming' }])
     render(<App />)

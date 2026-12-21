@@ -1,14 +1,21 @@
 import TakeList from '../components/TakeList'
-import { takeParts as parts } from '../setup'
+import { runForTake, takeParts as parts } from '../setup'
 import type { SoundMode } from '../speech'
 import type { Call, RunState, Settings, Take } from '../types'
 import History from './History'
 import Replay from './Replay'
 
+function heading(id: string) {
+  const { day, time } = parts(id)
+  return `${day}, ${time}`
+}
+
 interface Props {
   takes: Take[]
   settings: Settings | null
   run: RunState
+  /** A replay is running or stopping. */
+  running: boolean
   calls: Call[]
   fresh: Call | null
   visible: boolean
@@ -20,14 +27,13 @@ interface Props {
   error: string | null
 }
 
-export default function Takes({ takes, settings, run, calls, fresh, visible, sound, onSound, onSelect, onMode, onDelete, error }: Props) {
-  const running = run.state === 'running' || run.state === 'stopping'
+export default function Takes({ takes, settings, run, running, calls, fresh, visible, sound, onSound, onSelect, onMode, onDelete, error }: Props) {
   const take = takes.find((t) => t.id === settings?.take) ?? null
 
   return (
     <section className="panel takes">
       <aside className="takes-side">
-        <TakeList takes={takes} selected={settings?.take ?? null} running={running} onSelect={onSelect} onDelete={onDelete} />
+        <TakeList takes={takes} selected={take?.id ?? null} running={running} onSelect={onSelect} onDelete={onDelete} />
       </aside>
       <div className="takes-main">
         {error && <p className="error" role="alert">{error}</p>}
@@ -36,7 +42,7 @@ export default function Takes({ takes, settings, run, calls, fresh, visible, sou
         ) : (
           <>
             <div className="take-head">
-              <h2>{parts(take.id).day}, {parts(take.id).time}</h2>
+              <h2>{heading(take.id)}</h2>
               <span className="modes" role="group" aria-label="Court">
                 {(['singles', 'doubles'] as const).map((m) => (
                   <button key={m} className={settings?.mode === m ? 'active' : ''} disabled={running} onClick={() => onMode(m)}>
@@ -55,7 +61,7 @@ export default function Takes({ takes, settings, run, calls, fresh, visible, sou
                 </select>
               </label>
             </div>
-            <Replay run={run} calls={calls} fresh={fresh} hasDetections={take.has_detections} take={take.id} visible={visible} />
+            <Replay run={runForTake(run, take.id)} calls={calls} fresh={fresh} hasDetections={take.has_detections} visible={visible} />
           </>
         )}
         <h3>Earlier replays</h3>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../api'
 import type { CalibFit, CalibView, CameraTile } from '../types'
-import { accuracyLabel, GOOD_PX, positionName } from '../setup'
+import { accuracyLabel, camAccuracy, GOOD_PX, positionName } from '../setup'
 
 const LOUPE_R = 20
 const LOUPE_PX = 240
@@ -40,7 +40,14 @@ function Diagram({ view, sel }: { view: CalibView; sel: Sel | null }) {
   return <canvas ref={ref} className="calib-diag" width={250} height={360} />
 }
 
-export default function Calibrate({ take, running }: { take: string | null; running: boolean }) {
+export default function Calibrate({ take, running, calibrated = 0, onFit }: {
+  take: string | null
+  running: boolean
+  /** Bumped by App after each fit, so the picker's accuracy is fetched again. */
+  calibrated?: number
+  /** Called after a fit is saved, so the other screens fetch the cameras' accuracy again. */
+  onFit?: () => void
+}) {
   const [camList, setCamList] = useState<CameraTile[]>([])
   const [camSel, setCam] = useState<number | null>(null)
   const cam = camSel ?? -1
@@ -77,7 +84,7 @@ export default function Calibrate({ take, running }: { take: string | null; runn
       setCam((c) => (c !== null && l.some((x) => x.id === c) ? c : (l[0]?.id ?? null)))
     }, (e) => { if (!ignore) setErr(e instanceof Error ? e.message : String(e)) })
     return () => { ignore = true }
-  }, [take])
+  }, [take, calibrated])
 
   const load = useCallback(async () => {
     if (!take || camSel === null) return
@@ -202,6 +209,7 @@ export default function Calibrate({ take, running }: { take: string | null; runn
   const doFit = () =>
     run(async (alive) => {
       const c = await api.calibFit(cam, t)
+      onFit?.()
       if (!alive()) return
       setFit(c)
       setOverlay(++bust.current)
@@ -225,7 +233,7 @@ export default function Calibrate({ take, running }: { take: string | null; runn
           <select value={camSel ?? ''} disabled={off || camList.length === 0} onChange={(e) => setCam(Number(e.target.value))}>
             {camList.map((c) => (
               <option key={c.id} value={c.id}>
-                {positionName(c.position)}, {c.calibrated && c.rms_px != null ? accuracyLabel(c.rms_px).toLowerCase() : 'not calibrated'}
+                {positionName(c.position)}, {camAccuracy(c).label.toLowerCase()}
               </option>
             ))}
           </select>

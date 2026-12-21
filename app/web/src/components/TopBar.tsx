@@ -16,6 +16,8 @@ interface Props {
   run: RunState
   /** The chosen take; its cameras' calibration decides the setup chip. */
   take: string | null
+  /** Bumped by App after a calibration fit, so the chip is checked again. */
+  calibrated?: number
 }
 
 function chipText(bad: CameraTile[]) {
@@ -29,16 +31,16 @@ function runText(run: RunState) {
   return null
 }
 
-export default function TopBar({ tab, onTab, run, take }: Props) {
+export default function TopBar({ tab, onTab, run, take, calibrated = 0 }: Props) {
   const [bad, setBad] = useState<CameraTile[]>([])
 
-  // Checked again on every tab change, so the chip clears after calibrating.
+  // Checked again after each fit, so the chip clears once the camera is calibrated.
   useEffect(() => {
     if (!take) { setBad([]); return }
     let live = true
     api.cameras(take).then((c) => { if (live) setBad(needsCalibrating(c)) }, () => { if (live) setBad([]) })
     return () => { live = false }
-  }, [take, tab])
+  }, [take, calibrated])
 
   const status = runText(run)
   return (
@@ -54,7 +56,7 @@ export default function TopBar({ tab, onTab, run, take }: Props) {
       {bad.length > 0 && (
         <button className="setup-chip" onClick={() => onTab('calibrate')}>{chipText(bad)}</button>
       )}
-      {status && <span className={`run-state ${run.state}`} data-testid="run-state">{status}</span>}
+      {status && <span className="run-state" data-testid="run-state">{status}</span>}
       {run.state === 'error' && run.error && <span className="error">{run.error}</span>}
     </header>
   )

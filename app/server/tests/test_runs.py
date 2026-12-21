@@ -129,6 +129,21 @@ def test_second_start_raises_busy(make):
     assert rm.state == "idle"
 
 
+def test_idle_holds_off_starts_and_refuses_while_running(make):
+    """Deleting a take works inside idle(): no replay can start until it is done."""
+    gate = (5, threading.Event())
+    rm, _ = make(gate=gate)
+    with rm.idle():
+        with pytest.raises(RunBusy):
+            rm.start(TAKE_ID, "singles", "cache")
+    rm.start(TAKE_ID, "singles", "cache")
+    with pytest.raises(RunBusy):
+        with rm.idle():
+            pass
+    gate[1].set()
+    rm.wait(5)
+
+
 def test_stop_ends_run_as_stopped(sf, make):
     gate = (5, threading.Event())
     rm, _ = make(speed=1.0, gate=gate)

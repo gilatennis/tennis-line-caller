@@ -23,6 +23,32 @@ describe('CourtMap', () => {
     expect(Number(dot.getAttribute('cy'))).toBe(5)
   })
 
+  it('rings the newest call, and only that one', () => {
+    vi.spyOn(api, 'cameras').mockResolvedValue([])
+    const old = call({ event: 1, x: 1, z: 2 }), latest = call({ event: 2, x: 3, z: 4 })
+    render(<CourtMap calls={[old, latest]} showRejected={false} latest={latest} />)
+    const rings = screen.getAllByTestId('latest-ring')
+    expect(rings).toHaveLength(1)
+    expect(Number(rings[0].getAttribute('cx'))).toBe(-3)
+    expect(Number(rings[0].getAttribute('cy'))).toBe(4)
+  })
+
+  it('fades the earlier bounces so the newest stands out, but keeps a chosen one bright', () => {
+    vi.spyOn(api, 'cameras').mockResolvedValue([])
+    const a = call({ event: 1 }), b = call({ event: 2 }), latest = call({ event: 3 })
+    render(<CourtMap calls={[a, b, latest]} showRejected={false} latest={latest} selected={b} />)
+    const op = screen.getAllByTestId('court-dot').map((d) => Number(d.getAttribute('opacity')))
+    expect(op[0]).toBeLessThan(1) // an earlier bounce
+    expect(op[1]).toBe(1) // the one picked in the list
+    expect(op[2]).toBe(1) // the newest
+  })
+
+  it('draws every dot at full strength when no newest call is given (e.g. a finished run)', () => {
+    vi.spyOn(api, 'cameras').mockResolvedValue([])
+    render(<CourtMap calls={[call({ event: 1 }), call({ event: 2 })]} showRejected={false} />)
+    expect(screen.getAllByTestId('court-dot').map((d) => d.getAttribute('opacity'))).toEqual(['1', '1'])
+  })
+
   it('marks each camera at its rig position, labelled with its id', async () => {
     vi.spyOn(api, 'cameras').mockResolvedValue([cam(0, 'BASELINE_NEAR'), cam(1, 'NET_NEAR_LEFT'), cam(5, 'BASELINE_FAR')])
     render(<CourtMap calls={[]} showRejected={false} />)

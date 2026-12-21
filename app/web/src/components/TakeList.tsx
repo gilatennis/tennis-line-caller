@@ -40,23 +40,23 @@ export default function TakeList({ takes, selected, running, onSelect, onDelete 
           {d.takes.map((t) => {
             const { time } = parts(t.id)
             const sel = t.id === selected
+            const len = length(t.duration_s)
             return (
-              <div key={t.id} className={`take-item${sel ? ' sel' : ''}${t.error ? ' bad' : ''}`} data-testid="take-item">
+              <div key={t.id} className={`take-item${t.error ? ' bad' : ''}`} data-testid="take-item">
                 <button className="take-pick" data-testid="take-pick" aria-pressed={sel} disabled={running} onClick={() => onSelect(t.id)}>
                   <span className="take-time">{time}</span>
-                  {length(t.duration_s) && <span className="take-len">{length(t.duration_s)}</span>}
+                  {len && <span className="take-len">{len}</span>}
                   <span className="take-state">{state(t)}</span>
                 </button>
-                {sel && !running && asking !== t.id && (
-                  <button className="take-delete" onClick={() => setAsking(t.id)}>Delete take</button>
-                )}
-                {sel && !running && asking === t.id && (
+                {sel && !running && (asking === t.id ? (
                   <div className="take-confirm" role="alertdialog" aria-label="Delete take">
                     <p>Delete the {time} take and its video?</p>
                     <button className="danger" onClick={() => { setAsking(null); onDelete(t.id) }}>Delete</button>
                     <button onClick={() => setAsking(null)}>Keep it</button>
                   </div>
-                )}
+                ) : (
+                  <button className="take-delete" onClick={() => setAsking(t.id)}>Delete take</button>
+                ))}
               </div>
             )
           })}

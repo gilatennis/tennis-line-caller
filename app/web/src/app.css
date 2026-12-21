@@ -9,6 +9,8 @@
   --rule: #C9D4CE;
   --rule-soft: #E3E9E5;
   --out-fill: #F07A3E;
+  --sel: #DDE8E2;
+  --in-fill: #CFE8DA;
   --out-text: #B4420E;
   --record: #C42B22;
   --warn: #FBE6DA;
@@ -35,7 +37,7 @@ h3 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
 .topbar { display: flex; gap: 1.25rem; align-items: center; padding: .6rem 1.25rem; background: var(--court); color: #fff; flex-wrap: wrap; }
 .brand { font-family: var(--display); font-weight: 700; font-size: 1.35rem; }
 .topbar nav { display: flex; gap: .25rem; }
-.topbar nav button { background: none; border: 0; color: #DDE8E2; font-weight: 500; padding: .4rem .8rem; border-radius: 6px; }
+.topbar nav button { background: none; border: 0; color: var(--sel); font-weight: 500; padding: .4rem .8rem; border-radius: 6px; }
 .topbar nav button:hover { background: var(--court-dark); }
 .topbar nav button.active { background: var(--ground); color: var(--ink); font-weight: 600; }
 .topbar :focus-visible { outline-color: #fff; }
@@ -100,18 +102,12 @@ h3 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
 .call-list th, .call-list td, .history-runs th, .history-runs td { padding: .4rem .7rem; text-align: left; border-bottom: 1px solid var(--rule-soft); }
 .call-list th, .history-runs th { color: var(--muted); font-weight: 600; border-bottom-color: var(--rule); }
 .call-list tbody tr, .history-runs tbody tr { cursor: pointer; }
-.call-list tr.sel, .history-runs tr.sel { background: #DDE8E2; }
+.call-list tr.sel, .history-runs tr.sel { background: var(--sel); }
 .call-list tr.rejected { opacity: .5; }
 .call-list .in { color: var(--court); font-weight: 600; }
 .call-list .out { color: var(--out-text); font-weight: 600; }
 .history-runs { margin-bottom: 1rem; }
-.history-runs .mismatch { color: var(--out-text); }
 .still-panel img { max-width: 560px; width: 100%; display: block; margin-top: .5rem; border-radius: 6px; }
-.call-flash { position: fixed; top: 20%; left: 0; right: 0; text-align: center; font-family: var(--display); font-size: 12rem; font-weight: 700; pointer-events: none; animation: flash 1.5s ease-out forwards; z-index: 20; } /* above the enlarged camera view (.cam-large, z-index 10) */
-.call-flash.in { color: var(--court); }
-.call-flash.out { color: var(--out-fill); }
-@keyframes flash { from { opacity: 1; } to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .call-flash { animation-duration: 3s; animation-timing-function: steps(1, end); } }
 
 /* Calibrate */
 .calib-top { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .5rem; }
@@ -121,7 +117,7 @@ h3 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
 .calib-lists h4 { margin: .5rem .4rem .15rem; color: var(--muted); font-size: .85rem; }
 .calib-lists .item { display: flex; justify-content: space-between; padding: 2px 6px; cursor: pointer; }
 .calib-lists .item:hover { background: var(--rule-soft); }
-.calib-lists .item.sel { background: #DDE8E2; outline: 1px solid var(--court); }
+.calib-lists .item.sel { background: var(--sel); outline: 1px solid var(--court); }
 .calib-lists .item.done { color: var(--court); font-weight: 600; }
 .calib-lists .x { color: var(--record); background: none; border: 0; padding: 0 .2rem; }
 .calib-diag { background: var(--court); border-radius: 6px; display: block; }
@@ -135,3 +131,13 @@ h3 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
   .takes { flex-direction: column; }
   .takes-side { flex: none; width: 100%; max-height: none; }
 }
+
+/* Last call: a fixed panel above the call list, so nothing covers the court map */
+.last-call { display: flex; align-items: baseline; gap: 1rem; padding: .6rem 1rem; margin-bottom: .75rem; border-radius: 8px; background: #fff; border: 1px solid var(--rule); min-height: 5.5rem; }
+.last-call-word { font-family: var(--display); font-size: 4.5rem; font-weight: 700; line-height: 1; }
+.last-call.in .last-call-word { color: var(--court); }
+.last-call.out .last-call-word { color: var(--out-fill); }
+.last-call-detail { color: var(--ink); }
+.last-call.new { animation: arrive 1.5s ease-out; }
+@keyframes arrive { from { background: var(--sel); border-color: var(--court); } to { background: #fff; border-color: var(--rule); } }
+@media (prefers-reduced-motion: reduce) { .last-call.new { animation: none; border-color: var(--court); } }

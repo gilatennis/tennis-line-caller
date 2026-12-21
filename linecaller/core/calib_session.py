@@ -95,15 +95,15 @@ class CalibSession:
             c = load_calibration(cj)
             d["cal"] = {"rms_px": c.rms_px, "flags": c.flags, "k1": c.k1, "k2": c.k2}
         d["has_overlay"] = (self.calib / f"overlay_cam{cam}.png").exists()
-        return d
-
-    def view(self, cam):
-        with self.lock:
-            d = self._view(cam)
+        # Court geometry too: callers replace their whole view with the reply to each edit.
         d["key_points"] = sorted(court.KEY_POINTS)
         d["key_pts_xz"] = {k: list(v) for k, v in court.KEY_POINTS.items()}
         d["line_geom"] = {k: [list(a), list(b)] for k, (a, b) in court.LINES.items()}
         return d
+
+    def view(self, cam):
+        with self.lock:
+            return self._view(cam)
 
     def click(self, cam, kind, name, u, v, frame):
         self.check_cam(cam)

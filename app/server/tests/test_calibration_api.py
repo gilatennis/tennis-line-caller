@@ -24,6 +24,18 @@ def test_calibration_api_click_get_delete(client):
     assert r.status_code == 200 and r.json()["points"] == []
 
 
+def test_calibration_edits_return_the_full_view(client):
+    """The page replaces its view with each edit's reply, so it needs the court geometry too."""
+    full = set(client.get("/api/calibration/0", params={"take": TAKE_ID}).json())
+    edits = [
+        click(client),
+        client.post("/api/calibration/0/delete", params={"take": TAKE_ID}, json={"kind": "point", "name": PT}),
+        client.post("/api/calibration/0/frame", params={"take": TAKE_ID}, json={"frame": 0}),
+    ]
+    for r in edits:
+        assert r.status_code == 200 and set(r.json()) == full
+
+
 def test_calibration_clicks_shared_by_takes_of_one_date(client, paths):
     other = paths.recordings / "2026-01-01" / "11-00-00"
     shutil.copytree(paths.recordings / TAKE_ID, other)

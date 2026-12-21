@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from .. import settings, store, takes
 from ..config import Paths
 from ..deps import get_paths, get_run_manager, get_session
-from ..runs import RunManager, run_active
+from ..runs import RunBusy, RunManager
 
 router = APIRouter()
 
@@ -23,13 +23,14 @@ def delete_take(
     paths: Paths = Depends(get_paths),
     rm: RunManager = Depends(get_run_manager),
 ):
-    if run_active(rm):
-        raise HTTPException(409, "a take can't be deleted while a replay is running")
     try:
-        takes.trash(paths, take_id)
+        with rm.idle():  # no replay of it can start while it is being moved
+            takes.trash(paths, take_id)
+    except RunBusy:
+        raise HTTPException(409, "a take can't be deleted while a replay is running")
     except FileExistsError as e:
         raise HTTPException(409, str(e))
     if store.get_setting(s, "take") == take_id:
         store.delete_setting(s, "take")
-        request.app.state.broadcaster.publish_threadsafe({"type": "settings", **settings.view(s, paths)})
+        settings.publish(request, s, paths)
     return {"deleted": take_id}

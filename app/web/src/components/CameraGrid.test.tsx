@@ -98,4 +98,12 @@ describe('CameraGrid', () => {
     rerender(<CameraGrid {...props} take="u" />)
     await waitFor(() => expect(api.cameras).toHaveBeenCalledWith('u'))
   })
+
+  it('shows the new accuracy after a fit, without changing take', async () => {
+    const { rerender } = render(<CameraGrid {...props} />)
+    await screen.findAllByText('Not calibrated')
+    vi.mocked(api.cameras).mockResolvedValue(cams.map((c) => ({ ...c, calibrated: true, rms_px: 0.8 })))
+    rerender(<CameraGrid {...props} calibrated={1} />)
+    await waitFor(() => expect(screen.queryByText('Not calibrated')).toBeNull())
+  })
 })

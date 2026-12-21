@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { accuracyLabel, needsCalibrating, positionName } from './setup'
+import { accuracyLabel, IDLE_RUN, needsCalibrating, positionName, runForTake } from './setup'
 import type { CameraTile } from './types'
 
 const cam = (id: number, over: Partial<CameraTile> = {}): CameraTile => ({
   id, position: 'NET_NEAR_LEFT', half: 'near', has_video: true, fps: 60, calibrated: true, rms_px: 0.9, ...over,
+})
+
+describe('runForTake', () => {
+  const done = { ...IDLE_RUN, state: 'idle' as const, run_id: 7, take: 't', frame: 600, n_frames: 600 }
+  it('keeps a run of the chosen take', () => expect(runForTake(done, 't')).toBe(done))
+  it('shows a replay of another take as idle', () => expect(runForTake(done, 'other')).toEqual(IDLE_RUN))
 })
 
 describe('needsCalibrating', () => {
