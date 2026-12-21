@@ -30,6 +30,17 @@ def resolve(paths: Paths, take_id: str) -> Path:
     return d
 
 
+def trash(paths: Paths, take_id: str) -> Path:
+    """Move a take to recordings/.trash/<take_id> (not listed, still recoverable); returns the new path."""
+    src = resolve(paths, take_id)
+    dst = paths.recordings / ".trash" / take_id
+    if dst.exists():
+        raise FileExistsError(f"{take_id} is already in the trash")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    src.rename(dst)
+    return dst
+
+
 def calib_dir(paths: Paths, take_id: str) -> Path:
     return paths.calibration / take_id.split("/")[0]
 

@@ -24,6 +24,13 @@ def set_setting(s: Session, key: str, value: str) -> None:
     s.commit()
 
 
+def delete_setting(s: Session, key: str) -> None:
+    row = s.get(Setting, key)
+    if row:
+        s.delete(row)
+        s.commit()
+
+
 def create_run(s: Session, take, mode, take_mode, fps, source, engine_version) -> Run:
     run = Run(
         take=take,

@@ -36,3 +36,38 @@ def test_takes_lists_invalid_take_json_with_error(client, paths):
     (t,) = client.get("/api/takes").json()
     assert t["id"] == TAKE_ID and t["error"]
     assert t["cameras"] == [0, 1] and t["has_detections"] is True
+
+
+def test_delete_take_moves_it_to_trash(client, paths):
+    make_take(paths, "2026-02-01/09-00-00", **{"note.txt": "x"})
+    r = client.delete("/api/takes/2026-02-01/09-00-00")
+    assert r.status_code == 200
+    assert not (paths.recordings / "2026-02-01/09-00-00").exists()
+    assert (paths.recordings / ".trash" / "2026-02-01/09-00-00" / "note.txt").read_text() == "x"
+    assert [t["id"] for t in client.get("/api/takes").json()] == [TAKE_ID]
+
+
+def test_delete_unknown_take_404(client):
+    assert client.delete("/api/takes/2026-03-03/01-02-03").status_code == 404
+    assert client.delete("/api/takes/not-a-take").status_code == 404
+
+
+def test_delete_selected_take_clears_the_setting(client, paths):
+    assert client.put("/api/settings", json={"take": TAKE_ID}).status_code == 200
+    assert client.delete(f"/api/takes/{TAKE_ID}").status_code == 200
+    assert client.get("/api/settings").json()["take"] is None
+
+
+def test_delete_take_refused_during_run_409(paths):
+    import threading
+
+    from fastapi.testclient import TestClient
+    from lineapp.main import create_app
+
+    gate = threading.Event()
+    with TestClient(create_app(paths, gate=(5, gate))) as c:
+        c.put("/api/settings", json={"take": TAKE_ID})
+        assert c.post("/api/runs", json={"source": "cache"}).status_code == 201
+        assert c.delete(f"/api/takes/{TAKE_ID}").status_code == 409
+        c.post("/api/runs/current/stop")
+    assert (paths.recordings / TAKE_ID).is_dir()
