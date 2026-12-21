@@ -20,6 +20,10 @@ done
 line="server $ip port $NTP_PORT iburst"
 mkdir -p "$(dirname "$FILE")"
 if [[ -f "$FILE" && "$(cat "$FILE")" == "$line" ]]; then
+  # Same server as before, but chrony has likely backed off (up to minutes
+  # between polls) while it was unreachable, e.g. a Pi booted before the
+  # processing program. Poll now so the clock is stepped before recording.
+  chronyc burst 4/4 >/dev/null
   exit 0
 fi
 printf '%s\n' "$line" >"$FILE.tmp"
