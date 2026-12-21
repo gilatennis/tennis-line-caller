@@ -43,7 +43,8 @@ def test_delete_take_moves_it_to_trash(client, paths):
     r = client.delete("/api/takes/2026-02-01/09-00-00")
     assert r.status_code == 200
     assert not (paths.recordings / "2026-02-01/09-00-00").exists()
-    assert (paths.recordings / ".trash" / "2026-02-01/09-00-00" / "note.txt").read_text() == "x"
+    assert (paths.recordings.parent / "deleted-takes" / "2026-02-01/09-00-00" / "note.txt").read_text() == "x"
+    assert not (paths.recordings / ".trash").exists()  # nothing scanning recordings/ may find a deleted take
     assert [t["id"] for t in client.get("/api/takes").json()] == [TAKE_ID]
 
 

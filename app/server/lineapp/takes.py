@@ -31,9 +31,11 @@ def resolve(paths: Paths, take_id: str) -> Path:
 
 
 def trash(paths: Paths, take_id: str) -> Path:
-    """Move a take to recordings/.trash/<take_id> (not listed, still recoverable); returns the new path."""
+    """Move a take to deleted-takes/<take_id> beside recordings/ (still recoverable); returns the new path.
+
+    Outside recordings/ on purpose: tools that scan recordings/ (training-frame extraction) must not find it."""
     src = resolve(paths, take_id)
-    dst = paths.recordings / ".trash" / take_id
+    dst = paths.recordings.parent / "deleted-takes" / take_id
     if dst.exists():
         raise FileExistsError(f"{take_id} is already in the trash")
     dst.parent.mkdir(parents=True, exist_ok=True)

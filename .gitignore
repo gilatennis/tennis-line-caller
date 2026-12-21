@@ -49,6 +49,7 @@ pyrightconfig.json
 data/
 outputs/
 recordings/
+deleted-takes/
 
 .cache/
 .env

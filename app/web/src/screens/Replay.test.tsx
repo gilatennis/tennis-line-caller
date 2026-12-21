@@ -15,7 +15,7 @@ const mk = (event: number, o: Partial<Call> = {}): Call => ({
   x: 1, z: 5, cams: [0, 1], flags: [], rejected: '', delay_s: 0.4, ...o,
 })
 
-const G = { hasDetections: true }
+const G = { hasDetections: true, take: 't' as string | null }
 
 const speak = vi.fn()
 beforeEach(() => {
@@ -83,7 +83,7 @@ describe('Replay', () => {
   })
 
   it('the fast replay needs saved ball positions', () => {
-    render(<Replay hasDetections={false} run={IDLE} calls={[]} fresh={null} />)
+    render(<Replay {...G} hasDetections={false} run={IDLE} calls={[]} fresh={null} />)
     expect(screen.getByRole('button', { name: 'Replay with saved ball positions (fast)' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Find the ball again (slower)' })).toBeEnabled()
   })
@@ -116,5 +116,12 @@ describe('Replay', () => {
     expect(screen.queryByTestId('call-flash')).toBeNull()
     rerender(<Replay {...G} visible run={RUN} calls={[c1, mk(2)]} fresh={mk(2)} />)
     expect(screen.getByTestId('call-flash')).toBeInTheDocument()
+  })
+
+  it("shows nothing of a replay of another take", () => {
+    render(<Replay {...G} take="other" run={{ ...RUN, state: 'idle', status: 'done' }} calls={[mk(1)]} fresh={null} />)
+    expect(screen.queryAllByTestId('call-row')).toHaveLength(0)
+    expect(screen.queryAllByTestId('court-dot')).toHaveLength(0)
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
   })
 })

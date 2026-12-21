@@ -14,11 +14,14 @@ interface Props {
   fresh: Call | null
   /** The chosen take has saved ball positions, so the fast replay can run. */
   hasDetections: boolean
+  /** The chosen take; a replay of any other take is not shown here. */
+  take: string | null
   /** False while another tab is showing; Replay stays mounted but must not flash calls that arrive meanwhile. */
   visible?: boolean
 }
 
-export default function Replay({ run, calls, fresh, hasDetections, visible = true }: Props) {
+export default function Replay({ run: anyRun, calls, fresh, hasDetections, take, visible = true }: Props) {
+  const run = anyRun.take == null || anyRun.take === take ? anyRun : { ...anyRun, run_id: null, frame: 0, n_frames: 0 }
   const [showRejected, setShowRejected] = useState(false)
   const [selected, setSelected] = useState<Call | null>(null)
   const [error, setError] = useState<string | null>(null)

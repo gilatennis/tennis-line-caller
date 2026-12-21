@@ -55,7 +55,7 @@ export default function Takes({ takes, settings, run, calls, fresh, visible, sou
                 </select>
               </label>
             </div>
-            <Replay run={run} calls={calls} fresh={fresh} hasDetections={take.has_detections} visible={visible} />
+            <Replay run={run} calls={calls} fresh={fresh} hasDetections={take.has_detections} take={take.id} visible={visible} />
           </>
         )}
         <h3>Earlier replays</h3>
