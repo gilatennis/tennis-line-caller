@@ -257,7 +257,12 @@ class RunManager:
                 run_id = store.create_run(s, take, sess.mode, take_mode, sess.fps, source, engine_version()).id
             stop = stop or threading.Event()
             if run_log is not None:
-                run_log.open(self._paths.live_runs / str(run_id))
+                try:
+                    run_log.open(self._paths.live_runs / str(run_id))
+                except Exception:  # saving is optional: the run goes on without a log
+                    log.exception("run %s: could not open the run log; running without one", run_id)
+                    _close_log(run_log)
+                    run_log = None
             thread = threading.Thread(
                 target=self._work, args=(sess, preview, run_id, stop, source, run_log), name=f"run-{run_id}", daemon=True
             )

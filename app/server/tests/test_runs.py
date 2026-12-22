@@ -358,6 +358,22 @@ def test_run_log_failure_does_not_stop_live_calling(sf, make, monkeypatch):
         assert [c.call for c in store.list_calls(s, run_id)] == ["IN", "OUT"]
 
 
+def test_run_log_open_failure_does_not_stop_live_calling(sf, make, monkeypatch):
+    from lineapp import runs
+
+    def boom(self, folder):
+        raise OSError("read-only disk")
+
+    monkeypatch.setattr(runs.RunLog, "open", boom)
+    link = FakeLink([0, 1, 2], [])
+    rm, _ = make_live(make, link)
+    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    rm.wait(5)
+    with sf() as s:
+        assert store.get_run(s, run_id).status == "done"
+        assert [c.call for c in store.list_calls(s, run_id)] == ["IN", "OUT"]
+
+
 def test_live_run_stops_on_request(sf, loop, make):
     link = FakeLink([0, 1, 2], [], hold=True)
     rm, _ = make_live(make, link)
