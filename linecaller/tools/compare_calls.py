@@ -10,9 +10,7 @@ rally_start flag are not compared: replay numbers events in announcement order.
 
 import argparse
 import sys
-from pathlib import Path
 
-import pandas as pd
 
 from linecaller.core import schema
 from linecaller.core.timebase import scale_window, take_fps

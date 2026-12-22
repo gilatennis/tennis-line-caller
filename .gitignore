@@ -75,3 +75,7 @@ app/web/public/sounds/
 
 # ONNX exports made by linecaller/speed (re-created on demand)
 models/ball_detection/weights/*.onnx
+
+# local test and ROCm/MIOpen scratch dirs
+pytest-of-*/
+miopen-lockfiles/

@@ -306,11 +306,6 @@ class ProcessingProgram:
             print(f"\nDiscovery status: {'ON' if self.show_discovery_status else 'OFF'}")
             if self.show_discovery_status and self.discovery:
                 self.discovery.print_status()
-        # NOTE: live exposure/gain tuning (gain_up/down/big_*, exposure_up/down)
-        # and camera selection (0-5, a) are commented out while cameras_cpp does
-        # not implement the `gain=`/`exposure=` control commands from the legacy
-        # C program (cameras/src/input/udp.c). Re-enable when cameras_cpp
-        # supports runtime exposure/gain control.
 
     def _toggle_detection(self) -> None:
         if self.ball_detector is not None:

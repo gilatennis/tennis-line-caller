@@ -35,8 +35,6 @@ def handle_display_key(key: int) -> Command:
         return Command("step_forward_10")
     elif key == ord("<"):
         return Command("step_backward_10")
-    # Gain/exposure keys were removed as dead code (2026-12-10): cameras_cpp has no
-    # `gain=`/`exposure=` commands yet. See the roadmap item for retiring live/main.py.
     return Command("none")
 
 
@@ -61,7 +59,5 @@ def print_help(simulate: bool = False) -> None:
         print("  d - Toggle discovery status display")
         print("  r - Force rediscovery of cameras")
         print("  v - Toggle ball detection (YOLO)")
-        # NOTE: exposure/gain tuning keys (= - + _ ] [ 0-5 a) are hidden while
-        # cameras_cpp does not implement `gain=`/`exposure=` control commands.
     print("  h - Show this help")
     print("\n" + "=" * 60 + "\n")

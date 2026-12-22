@@ -3,8 +3,6 @@
 
 import argparse
 import os
-import sys
-import time
 from pathlib import Path
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 

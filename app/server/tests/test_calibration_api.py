@@ -1,6 +1,5 @@
 import shutil
 
-import pytest
 from conftest import TAKE_ID
 from fastapi.testclient import TestClient
 from lineapp.main import create_app

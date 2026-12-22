@@ -1,6 +1,6 @@
 import json
 
-from conftest import TAKE_ID, VIDEOS
+from conftest import TAKE_ID
 
 
 def make_take(paths, take_id, **files):

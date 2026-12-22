@@ -128,7 +128,7 @@ def write_rallies(rallies, coverage, path, fps):
 
 
 def main():
-    sim = Path(sys.argv[1])
+    sim = Path(sys.argv[1]).resolve()
     fps = float(sys.argv[2]) if len(sys.argv) > 2 else float(take_fps(sim.parent))
     df = schema.read_detections(sim / "detections.csv")
     det = df[df.kind == "det"].copy()

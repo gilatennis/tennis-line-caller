@@ -266,7 +266,6 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(legacy[0].ips, ["10.0.0.1"])
 
     def test_repo_cameras_json_loads(self):
-        from pathlib import Path
 
         cams = cs.load_expected(str(CAMERAS_JSON))
         self.assertEqual([c.id for c in cams], list(range(6)))

@@ -21,7 +21,7 @@ import struct
 import sys
 import time
 
-from linecaller.live.sei_timestamp import de_emulate, parse_sei_capture_ns
+from linecaller.live.sei_timestamp import parse_sei_capture_ns
 
 SEI_UUID = bytes(
     [
