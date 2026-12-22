@@ -25,10 +25,12 @@ class LiveStats:
     clock_off: dict = field(default_factory=dict)  # camera -> its Pi clock is off (CameraLink.clock_off)
 
 
-def live_frames(batches, cams, detect, every=2, stats=None, clock_ns=time.time_ns):
+def live_frames(batches, cams, detect, every=2, stats=None, clock_ns=time.time_ns, record=None):
     """(frame, {cam: [(cx, cy, conf)]}) for each kept slot of the batches of grid groups.
 
-    detect(images) -> one [(cx, cy, conf)] list per image. Only cameras in `cams` are searched."""
+    detect(images) -> one [(cx, cy, conf)] list per image. Only cameras in `cams` are searched.
+    record(f, capture_ns, searched, cams, dets), if given, is called once per yielded frame, before the yield:
+    capture_ns is the latest capture time of the slot's cameras with an image (None if none), cams those cameras."""
     stats = stats if stats is not None else LiveStats()
     slot = f = 0
     for batch in batches:
@@ -39,18 +41,21 @@ def live_frames(batches, cams, detect, every=2, stats=None, clock_ns=time.time_n
             slot += 1
         for i, group in enumerate(kept):
             stats.frames += 1
-            if i < len(kept) - 1:
-                stats.dropped += 1
-                yield f, {}
-                f += 1
-                continue
             present = [(c, group[c]) for c in cams if group.get(c) is not None and group[c].data is not None]
-            res = detect([fr.data for _, fr in present]) if present else []
-            stats.cams_seen = {c for c, _ in present}
             times = [fr.capture_ns for _, fr in present if fr.capture_ns]
-            if times:
-                stats.lag_s = (clock_ns() - max(times)) / 1e9
-            yield f, {c: list(d) for (c, _), d in zip(present, res) if d}
+            searched = i == len(kept) - 1
+            if searched:
+                res = detect([fr.data for _, fr in present]) if present else []
+                stats.cams_seen = {c for c, _ in present}
+                if times:
+                    stats.lag_s = (clock_ns() - max(times)) / 1e9
+                dets = {c: list(d) for (c, _), d in zip(present, res) if d}
+            else:
+                stats.dropped += 1
+                dets = {}
+            if record is not None:
+                record(f, max(times) if times else None, searched, [c for c, _ in present], dets)
+            yield f, dets
             f += 1
 
 

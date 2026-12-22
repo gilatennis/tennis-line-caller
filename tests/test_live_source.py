@@ -39,6 +39,19 @@ class TestLiveFrames(unittest.TestCase):
         self.assertEqual(det.calls, [[("x", 4)]])
         self.assertEqual(stats.dropped, 2)
 
+    def test_record_sees_every_frame_searched_or_not(self):
+        det = FakeDetector({("b", 6): [(10.0, 20.0, 0.9)]})
+        b1 = [{0: fr(0, ("a", 0), 100), 1: fr(1, ("a", 1), 300)}, {0: None}]
+        b2 = [{0: fr(0, ("b", i), 500 + i), 1: fr(1, ("b", i), 400)} for i in range(8)]  # kept slots 0, 2, 4, 6
+        rows = []
+        out = list(live_frames([b1, b2], [0, 1], det.detect, record=lambda *a: rows.append(a)))
+        self.assertEqual([r[0] for r in rows], [f for f, _ in out])
+        self.assertEqual([r[2] for r in rows], [True, False, False, False, True])
+        self.assertEqual(rows[1][4], {})
+        self.assertEqual(rows[1][3], [0, 1])
+        self.assertEqual(rows[0][1], 300)
+        self.assertEqual(rows[4][1], 506)
+
     def test_other_cameras_are_ignored_and_a_missing_camera_gives_nothing(self):
         det = FakeDetector({"c0": [(5.0, 6.0, 0.8)], "c4": [(7.0, 8.0, 0.8)]})
         batch = [{0: fr(0, "c0"), 1: None, 4: fr(4, "c4")}]
