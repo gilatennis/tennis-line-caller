@@ -69,7 +69,8 @@ def make_run(tmp_path, with_calls=True):
     """A take with trusted detections, its fake60/run.json, a calibration and a live run on it.
 
     The run's frames are the take's frames from OFFSET on, a few skipped, as live_frames would record them;
-    its calls are what the engine announced on exactly those frames."""
+    its calls are what the engine produced on exactly those frames, finish included: the app's run log keeps
+    every announcement the engine makes for the run, also those after Stop that were never announced."""
     take_dir, calib_dir, run_dir = tmp_path / "take", tmp_path / "calib", tmp_path / "live-runs" / "1"
     (take_dir / "analysis").mkdir(parents=True)
     (take_dir / "fake60").mkdir()

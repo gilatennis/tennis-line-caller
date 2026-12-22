@@ -1,7 +1,8 @@
 """What a live run's engine saw, saved as it happens so a later check can replay it.
 
 Folder: run.json (the run's settings), detections.csv (ball positions per frame), frames.csv (one row per
-frame given to the engine), calls.csv (the announcements, written at close)."""
+frame given to the engine), calls.csv (written at close: everything the engine produced for the run, which can
+include calls made after Stop, from the frames already taken and the finish, that were never announced)."""
 
 import csv
 import json

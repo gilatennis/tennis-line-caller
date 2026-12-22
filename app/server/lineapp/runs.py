@@ -70,6 +70,19 @@ def _close_log(run_log) -> None:
         log.exception("could not close the run log")
 
 
+def _log_rest(run_log, all_anns, anns, steps) -> None:
+    """After Stop: give the log this step's announcements and those of the steps left (the live source has
+    ended, so the next step is the finish), so calls.csv holds everything the engine produced for the run.
+    These calls were never announced or stored. A failure is logged and ignored, like the run log's others."""
+    try:
+        all_anns.extend(anns)
+        for _, more in steps:
+            all_anns.extend(more)
+        run_log.calls(all_anns)
+    except Exception:
+        log.exception("could not log the calls made after Stop")
+
+
 def _finite(v: float | None) -> float | None:
     """NaN/inf are not valid JSON: send null."""
     return v if v is not None and math.isfinite(v) else None
@@ -365,13 +378,19 @@ class RunManager:
         speed = self._speed if paced else None
         t0, last_progress = time.monotonic(), None
         all_anns = []
+        steps = iter(sess.steps())
         with self._sf() as s:
-            for f, anns in sess.steps():
+            for f, anns in steps:
                 if speed is not None:
                     delay = t0 + f / (fps * speed) - time.monotonic()
                     if delay > 0 and stop.wait(delay):
+                        if run_log is not None:
+                            _log_rest(run_log, all_anns, anns, steps)
                         return "stopped"
                 if stop.is_set():
+                    # live runs only (replays have no run log: draining one would run the rest of the take)
+                    if run_log is not None:
+                        _log_rest(run_log, all_anns, anns, steps)
                     return "stopped"
                 if run_log is not None and anns:
                     all_anns.extend(anns)

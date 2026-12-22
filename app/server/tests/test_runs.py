@@ -342,6 +342,30 @@ def test_live_run_saves_its_log(sf, make, paths):
     assert len(pd.read_csv(folder / "frames.csv")) > 0
 
 
+def test_live_run_stopped_mid_rally_logs_the_calls_made_after_stop(sf, make, paths):
+    """calls.csv holds everything the engine produced: the finish's call is logged though never announced."""
+    from linecaller.tools.check_fake_live import _read_exact, read_frames, replay_calls, _saved_frames
+    from linecaller.core import schema
+
+    link = FakeLink([0, 1, 2], [], hold=True)
+    rm, _ = make_live(make, link)
+    link.groups = link.groups[: 2 * 110]  # frames 0..109: the second bounce is still open (finish calls it)
+    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    wait_until(lambda: rm.snapshot()["live"]["frames"] >= 110)
+    with sf() as s:
+        wait_until(lambda: len(store.list_calls(s, run_id)) == 1)
+    rm.stop()
+    with sf() as s:
+        assert [c.call for c in store.list_calls(s, run_id)] == ["IN"]
+    folder = paths.live_runs / str(run_id)
+    logged = pd.read_csv(folder / "calls.csv")
+    assert logged.call.tolist() == ["IN", "OUT"]
+    meta = json.loads((folder / "run.json").read_text())
+    dets = _read_exact(folder / "detections.csv", schema.names(schema.DETECTIONS))
+    again = replay_calls(_saved_frames(read_frames(folder / "frames.csv"), dets), meta["calib_dir"], meta["cameras"], "singles")
+    assert again.call.tolist() == logged.call.tolist() and again.t.tolist() == logged.t.tolist()
+
+
 def test_run_log_failure_does_not_stop_live_calling(sf, make, monkeypatch):
     from lineapp import runs
 
