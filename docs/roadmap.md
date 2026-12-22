@@ -1,6 +1,6 @@
 # Roadmap — From Detection to Line Calls
 
-Last updated: 2026-12-20 (rev 7: recording saves the cameras' H.264 directly, branch `feat/raw-recording`; rev 6: Live screen with camera tiles, sound clips, `linecaller` package, audit quick wins; rev 5: operator app Part 2 done; rev 4: cut to status and plan; history is in git and `docs/history/`).
+Last updated: 2026-12-22 (rev 8: raw recording merged and live-checked; web redesign phases; live calling built on `feat/live-calling` with a Pi clock guard; rev 7: recording saves the cameras' H.264 directly, branch `feat/raw-recording`; rev 6: Live screen with camera tiles, sound clips, `linecaller` package, audit quick wins; rev 5: operator app Part 2 done; rev 4: cut to status and plan; history is in git and `docs/history/`).
 
 This is the only doc that says what is done and what is next. How to run the
 line-calling pipeline: `docs/line-calling.md`.
@@ -20,7 +20,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Gain/exposure runtime control | ⚠️ Legacy C app only | **Missing in `cameras_cpp`** — regression |
 | Sensor capture timestamps (`capture_ns` in SEI) + central SNTP | ✅ | Clock-offset accuracy between Pis not yet measured |
 | Synchronizer (eager / median / timestamp-grid) | ✅ | — |
-| Synchronized recording (frame N = same instant in all files) | 🟡 | Rebuilt 2026-12-20 (branch `feat/raw-recording`): each camera's H.264 saved as received + exact `capture_ns`; `align_take` makes the aligned 60fps videos after stop. Tested on this box incl. a local RTP loopback; **Pi deploy + 30 s live check pending** |
+| Synchronized recording (frame N = same instant in all files) | ✅ | Rebuilt 2026-12-20, merged 2026-12-21: each camera's H.264 saved as received + exact `capture_ns`; `align_take` makes the aligned 60fps videos after stop. Live check passed with all 6 Pis (take `2026-12-21/17-00-34`). Recording still runs from `main.py`, not the app |
 | YOLO26s v2 detector | ✅ P 0.915 / R 0.832, 20ms @1280 | Nearside-only training data |
 | Per-camera Kalman tracker (2D, pixels) | ✅ tested (`tests/test_ball_tracker.py`; a dead track was reported one extra tick, fixed 2026-12-10) | No cross-camera identity, no 3D |
 | Recordings | ✅ 11 sessions | Only 2026-09-15 is synchronized and calibrated (7 takes; the 3 long ones are 30fps). No usable 60fps take yet (all < 25 s) |
@@ -32,16 +32,25 @@ line-calling pipeline: `docs/line-calling.md`.
 | Replay mode (causal calls, as if live) | ✅ `replay_take.py`: matches offline on 803/803 events, ~1.1 s delay | Detector 0.33× real time; delay above the 1 s target |
 | Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
 | Operator app (Part 2) | ✅ `app/`: FastAPI + React SPA over Tailscale, three tabs: **Live** (camera tiles, court map with camera markers, calls list, Start/Stop), **Calibrate**, **History**. Calls are announced by browser speech or by local sound clips (Speech/Clips switch in the top bar). Same calls as `replay_take.py` (342/342 on 11-05-57); call transport delay about 1 ms on the same host | Replays recorded takes only; no serve rule, no match/practice (Part 3) |
-| Live calling in the app (one half) | 🟡 branch `feat/live-calling`: Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the Pis.** Untested: detector on 3 cams at 60 fps (Phase 0 speed test not done). Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
+| Live calling in the app (one half) | 🟡 branch `feat/live-calling`: Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the Pis.** Untested: detector on 3 cams at 60 fps (Phase 0 speed test not done; full frames measured 21 sets/s, live needs 30, so expect skipped frames). A camera whose Pi clock is > 2 s off is left out and named on the Live calling tab (2026-12-22). Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
 
 
-**Next: operator app Part 3** — the serve rule and Match/Practice modes, on top of the Part 2 app.
-Agreed design: `docs/superpowers/specs/2026-12-09-operator-app-design.md` §6 (serve rule, Match /
-Practice switch) and §6b (Deuce / Ad fallback). No plan written yet: first step is a plan, checked
-on recorded serves in the 09-15 takes.
+**Now: web app redesign** (agreed 2026-12-21; mockup canvas
+https://claude.ai/artifact/KBMdvnSybGbnMxS7sV14ch). Four phases:
 
-**Order of work after that** (agreed 2026-12-09/10): Part 3 serve rule → Part 4 speed (benchmark
-in "Next" step 3, then Phase 6) → live capture in the app and retire `main.py` (Open work). The
+| Phase | What | Status |
+|---|---|---|
+| 0 | Speed test: detector on one half's 3 cameras at 60 fps (gate for live calling) | Not started |
+| 1 | New screens on today's APIs: Cameras, Takes, Calibrate tabs, Last call panel | ✅ merged 2026-12-21 |
+| 2 | Record from the browser (replaces `main.py` recording) | Not started |
+| 3 | Live calling on one half (near or far) | 🟡 built on `feat/live-calling`, not merged, never run on the Pis |
+
+Decisions: live calling covers one half only (compute is limited); live calling and recording never
+run together; unsure calls are left out until the engine has a confidence.
+
+**After that:** operator app Part 3 — the serve rule and Match/Practice modes
+(`docs/superpowers/specs/2026-12-09-operator-app-design.md` §6 and §6b; no plan yet, check it on
+recorded serves in the 09-15 takes) → Part 4 speed (Phase 6) → retire `main.py` (Open work). The
 code-quality refactors (Open work) can be slotted in between, one at a time, when the user asks.
 
 ### Recordings inventory
@@ -131,7 +140,7 @@ live recording check (below), measure sync with the flash test, and calibrate th
   `python -m linecaller.tools.align_take <take>` in the background, which writes the aligned
   `camera_*.mp4` + sidecars and `recording_summary.json`. The Pi now sends each timestamp SEI with
   its own encoded frame (`PendingTimestamps`). Ctrl-C closes a take cleanly.
-- **Live check, step by step** (resume here):
+- **Live check, step by step** (passed 2026-12-21, kept as the procedure for a new machine):
   1. Merge or check out `feat/raw-recording` on the machine that records (Mac: `pip install av`).
   2. `pytest tests/test_record_loopback.py -v` must pass there (GStreamer check, no Pis).
   3. Deploy the camera app: `./scripts/deploy_cameras_cpp.sh` (first build of `stream_session.cpp`
@@ -140,15 +149,14 @@ live recording check (below), measure sync with the flash test, and calibrate th
      `recording_summary.json`: every `camera_*.mp4` opens, `achieved_fps` ≥ 57, `gap_pct` < 10%,
      `missing_capture_ns` = 0.
 - **Not yet done:** manual exposure/gain in `cameras_cpp` (below); no tool yet for the flash test.
-- **Branch state (2026-12-21):** `feat/raw-recording` pushed, not merged; 434 tests pass on the GPU
-  box, including the loopback test in both packetizations. Reviewed; deferred minors: a camera that
+- **Branch state:** `feat/raw-recording` merged to master 2026-12-21. Deferred minors: a camera that
   never sends a keyframe is missing from `recording_summary.json`; `pending_` not cleared on play;
   record queue unbounded.
 - **Live check passed (2026-12-21, GPU box, take `2026-12-21/17-00-34`):** 6/6 Pis, 30 s,
   `missing_capture_ns` = 0, `achieved_fps` 59.4–60.0, `gap_pct` ≤ 1%, all mp4s open (1790 frames).
   Alignment took ~50 s. First attempt failed: Pis kept months-old clocks because
   `tennis-set-time-source` did nothing when the source was unchanged and chrony had backed off
-  (fixed: it now runs `chronyc burst`). Pi clocks still are not checked before recording.
+  (fixed: it now runs `chronyc burst`). Pi clocks still are not checked before recording (live calling now leaves out a camera whose clock is > 2 s off).
 - **Measure sync accuracy:** film one shared flash (LED, phone screen, clap board) with all
   6 cameras and compare `capture_ns` of the first frame showing it. Target ≤ 2 ms between Pis.
 - **Restore gain/exposure in `cameras_cpp`** (only the legacy C app has it). Lighting changes
@@ -166,6 +174,7 @@ live recording check (below), measure sync with the flash test, and calibrate th
   `gain=`/`exposure=` commands); add them to the app if runtime tuning is needed.
 
 **Code quality** (audit 2026-12-10: `docs/superpowers/specs/2026-12-10-codebase-audit.md`)
+- Done 2026-12-22: stale gain/exposure comments, `clean_rallies` resolves its path, unused imports, `TakeNotFound` uses `str(exc)`.
 - Done 2026-12-10: tracker fix, dead code and superseded tools deleted, `TUNED_FPS` defaults,
   schema column docs, FastAPI exception handlers, sorted imports, `ruff format` (Python 4 spaces,
   line length 120; JS/TS 2 spaces in `.editorconfig`).
@@ -175,9 +184,6 @@ live recording check (below), measure sync with the flash test, and calibrate th
   dataclass for `judge_event`; one label matcher and one `calls_mode` (eval and review page
   disagree today); FastAPI response models and shared dependencies; React: WebSocket feed hook out
   of `App.tsx`, one data-fetching hook, shared calls panel for Live and History.
-- Small leftovers: stale gain/exposure comments in `live/main.py` and `command_handler.py`;
-  `clean_rallies` should resolve a relative path before reading fps; unused imports (about 16,
-  mostly tests); `TakeNotFound` handler should use `str(exc)`.
 - Wait: `live/` clean-up (goes away when `main.py` is retired); split `Calibrate.tsx`.
 
 **Operator tools** (connectivity plan phases 3–4; phases 0–2 done, see `docs/pi-setup.md`)
@@ -249,7 +255,7 @@ live recording check (below), measure sync with the flash test, and calibrate th
 | Risk | Mitigation |
 |---|---|
 | Pi clock offset larger than expected | Flash test (Open work); if > 2ms, estimate per-camera offsets from triangulation residuals |
-| 30fps recordings too coarse for bounces | Recorder rebuilt 2026-12-20 (raw H.264, live check pending); pipeline follows the take's fps; first 60fps session must include a labelled test take |
+| 30fps recordings too coarse for bounces | Recorder rebuilt 2026-12-20 (raw H.264, live check passed 2026-12-21); pipeline follows the take's fps; first 60fps session must include a labelled test take |
 | Two cameras (2, 3) could not reach 60fps | Fixed in software 2026-12-18 (`sensor_clock_mhz`); live check confirms; else record without them |
 | Net-camera FOV inadequate (`camera-test-log.md`) | Verify every line is seen by ≥ 2 cameras before recording eval |
 | Ball ~2px wide on 135° baseline cams at far end | Rely on nearer cameras; unsharp + per-camera conf; P2 head in v3 |
