@@ -1,6 +1,10 @@
 import json
+import shutil
+from fractions import Fraction
 from types import SimpleNamespace
 
+import av
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -8,7 +12,14 @@ from linecaller.calls.live_source import LiveSession
 from linecaller.calls.run_log import RunLog
 from linecaller.core.calibration import save_calibration
 from linecaller.testing import fast_rally_dets, frames_of, make_cal
-from linecaller.tools.check_fake_live import check_dirs, reference_frames, take_offset
+from linecaller.tools import make_fake60
+from linecaller.tools.check_fake_live import (
+    check_dirs,
+    converted_detections,
+    kept_phase,
+    reference_frames,
+    take_offset,
+)
 
 T0 = 10**12
 
@@ -106,7 +117,7 @@ def test_check_passes_on_a_run_that_matches_its_reference(tmp_path):
     r = check_dirs(take_dir, calib_dir, run_dir, labels=[])
     assert r["engine"] == {"pass": True, "differ": 0}
     assert r["reference"]["pass"] and r["reference"]["offset"] == OFFSET and r["reference"]["offset_spread"] == 0
-    assert r["reference"]["n_replay"] > 0
+    assert r["reference"]["n_replay"] > 0 and r["reference"]["source"] == "trusted"
     assert r["cost"]["searched_share"] == pytest.approx(1 - len(SKIPPED) / (160 - OFFSET + 40))
     assert r["cost"]["missing_images"] == 0
 
@@ -123,3 +134,113 @@ def test_check_names_a_missing_calls_file(tmp_path):
     take_dir, calib_dir, run_dir = make_run(tmp_path, with_calls=False)
     with pytest.raises(FileNotFoundError, match="calls.csv"):
         check_dirs(take_dir, calib_dir, run_dir, labels=[])
+
+
+def _frames_at(ks, t0=T0):
+    """frames.csv rows whose capture times are 60 fps frames ks (one None row too)."""
+    return pd.DataFrame(
+        {
+            "frame": list(range(len(ks) + 1)),
+            "capture_ns": pd.Series([t0 + k * 10**9 // 60 for k in ks] + [None], dtype=object),
+            "searched": [1] * (len(ks) + 1),
+            "cams": ["0"] * (len(ks) + 1),
+        }
+    )
+
+
+def test_kept_phase_is_the_parity_of_the_60fps_frames_live_kept():
+    assert kept_phase(_frames_at([10, 12, 20]), T0) == 0
+    assert kept_phase(_frames_at([11, 13, 21]), T0) == 1
+    with pytest.raises(ValueError, match=r"2 .*1 |1 .*2 "):
+        kept_phase(_frames_at([10, 12, 13]), T0)
+
+
+N_SRC = 8  # source (30 fps) frames per camera
+
+
+def _level(cam, f):
+    return 20 + 10 * f + 100 * cam
+
+
+def _tiny_take(tmp_path, cams=(0, 1)):
+    """A take whose fake60/ holds make_fake60 conversions of tiny mp4s: camera c, source frame f is flat grey _level(c, f)."""
+    take = tmp_path / "take"
+    for c in cams:
+        src = tmp_path / f"camera_{c}_POS{c}.mp4"
+        with av.open(str(src), "w") as box:
+            s = box.add_stream("libx264", rate=30)
+            s.width, s.height, s.pix_fmt = 160, 120, "yuv420p"
+            s.time_base = Fraction(1, 30)
+            for f in range(N_SRC):
+                img = np.full((120, 160), _level(c, f), dtype=np.uint8)
+                fr = av.VideoFrame.from_ndarray(img, format="gray").reformat(format="yuv420p")
+                fr.pts = f
+                for p in s.encode(fr):
+                    box.mux(p)
+            for p in s.encode(None):
+                box.mux(p)
+        assert make_fake60.convert(src, take / "fake60" / f"camera_{c}_POS{c}.h264") == 2 * N_SRC
+    return take
+
+
+class FakeDetect:
+    """One detection per image: cx = the image's mean grey; records each call's images."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, images):
+        self.calls.append([float(im.mean()) for im in images])
+        return [[(float(im.mean()), 7.0, 0.5)] for im in images]
+
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg missing")
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("phase", [0, 1])
+def test_converted_detections_detect_each_kept_60fps_frame_once_per_take_frame(tmp_path, phase):
+    take = _tiny_take(tmp_path)
+    det = FakeDetect()
+    out = converted_detections(take, [0, 1], phase, det)
+    assert len(det.calls) == N_SRC and all(len(c) == 2 for c in det.calls)  # one call per take frame, both cameras
+    for f, means in enumerate(det.calls):
+        assert means == pytest.approx([_level(0, f), _level(1, f)], abs=4)
+    assert list(out.columns) == ["camera_id", "frame", "kind", "cx", "cy", "conf", "track_id"]
+    assert sorted(zip(out.camera_id, out.frame)) == sorted((c, f) for c in (0, 1) for f in range(N_SRC))
+    assert set(out.kind) == {"det"} and out.track_id.isna().all()
+    for c, f, cx in out[["camera_id", "frame", "cx"]].itertuples(index=False):
+        assert cx == pytest.approx(_level(c, f), abs=4)
+
+    cache = take / "fake60" / f"detections_phase{phase}_cams0-1.csv"
+    assert cache.exists()
+    again = converted_detections(take, [0, 1], phase, FakeDetect())
+    assert len(det.calls) == N_SRC  # not called again
+    pd.testing.assert_frame_equal(again.reset_index(drop=True), out.reset_index(drop=True))
+
+
+@needs_ffmpeg
+def test_converted_detections_reads_the_cache_without_detecting(tmp_path):
+    take = _tiny_take(tmp_path)
+    converted_detections(take, [0, 1], 0, FakeDetect())
+    det = FakeDetect()
+    converted_detections(take, [0, 1], 0, det)
+    assert det.calls == []
+
+
+def test_check_with_converted_reference_reads_its_cache(tmp_path):
+    take_dir, calib_dir, run_dir = make_run(tmp_path)
+    trusted = pd.read_csv(take_dir / "analysis/detections.csv")
+    cache = take_dir / "fake60/detections_phase0_cams0-1.csv"
+
+    def no_detect(images):
+        raise AssertionError("the cache must be used")
+
+    trusted.to_csv(cache, index=False)
+    r = check_dirs(take_dir, calib_dir, run_dir, labels=[], reference="converted", detect=no_detect)
+    assert r["reference"]["pass"] and r["reference"]["source"] == "converted"
+
+    trusted[trusted.frame < 100].to_csv(cache, index=False)  # the second bounce never seen
+    r = check_dirs(take_dir, calib_dir, run_dir, labels=[], reference="converted", detect=no_detect)
+    assert not r["reference"]["pass"]
+    assert r["cost"]["lost"] == check_dirs(take_dir, calib_dir, run_dir, labels=[])["cost"]["lost"]  # (c) keeps trusted

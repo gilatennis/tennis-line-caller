@@ -1,6 +1,6 @@
 """Check a live run fed by the fake Pis against the take it streamed.
 
-  python -m linecaller.tools.check_fake_live <date>/<time> <run_id>
+  python -m linecaller.tools.check_fake_live <date>/<time> <run_id> [--reference trusted|converted]
 
 Reads app/server/live-runs/<run_id>/ (run.json, frames.csv, detections.csv, calls.csv, written by
 RunLog) and <take>/fake60/run.json (T0 of the fake Pis). Live frame f is take frame f + offset, the
@@ -9,7 +9,10 @@ offset found from the frames' capture times. Prints:
   (a) engine: the run's own saved detections, replayed frame by frame, give exactly its calls;
   (b) reference: the take's trusted detections (analysis/detections.csv), the same frames and
       cameras blanked as live skipped, replayed the same way, against the live calls with
-      compare_calls' pass marks; the offset must hold for every frame;
+      compare_calls' pass marks; the offset must hold for every frame. With --reference converted,
+      the reference detections come from the live detector run on the converted 60 fps files
+      (fake60/), the frames live kept: the re-encode itself makes borderline balls, which the
+      trusted file never saw. They are cached in fake60/detections_phase<p>_cams<ids>.csv;
   (c) cost: calls lost to the skips, share of frames searched, missing camera images, bounce to call
       delay, and the live and trusted calls scored against eval/bounces.json.
 
@@ -18,10 +21,12 @@ Exit code 0 only if (a) and (b) pass.
 
 import argparse
 import csv
+import itertools
 import json
 import sys
 from pathlib import Path
 
+import av
 import numpy as np
 import pandas as pd
 
@@ -73,6 +78,71 @@ def take_offset(frames, t0_ns):
         raise ValueError("no frame of the run has a capture time")
     offset = int(np.median(diffs))
     return offset, int(max(abs(d - offset) for d in diffs))
+
+
+def kept_phase(frames, t0_ns):
+    """Parity of the 60 fps frames live kept: live frame f saw 60 fps frame 2 * (f + offset) + phase."""
+    ks = [round((int(c) - t0_ns) * 60 / 1e9) for c in frames["capture_ns"] if c is not None and not pd.isna(c)]
+    if not ks:
+        raise ValueError("no frame of the run has a capture time")
+    odd = sum(k % 2 for k in ks)
+    if 0 < odd < len(ks):
+        raise ValueError(f"live kept {len(ks) - odd} even and {odd} odd 60 fps frames: no single phase")
+    return int(odd > 0)
+
+
+def _decoded(path):
+    """BGR images of an Annex-B H.264 file in decode order (60 fps frame k), as live gets them."""
+    with av.open(str(path), format="h264") as box:
+        for frame in box.decode(video=0):
+            yield frame.to_ndarray(format="bgr24")
+
+
+def converted_detections(take_dir, cams, phase, detect):
+    """Detections of the converted 60 fps files on the frames live kept, in the DETECTIONS schema.
+
+    60 fps frame k with k % 2 == phase is take frame (k - phase) // 2; detect is called once per take frame
+    with all cameras' images, as live calls it. Cached in <take>/fake60/detections_phase<p>_cams<ids>.csv."""
+    fake60 = Path(take_dir) / "fake60"
+    cache = fake60 / f"detections_phase{phase}_cams{'-'.join(str(c) for c in cams)}.csv"
+    names = schema.names(schema.DETECTIONS)
+    if cache.exists():
+        return _read_exact(cache, names)
+    paths = []
+    for c in cams:
+        found = sorted(fake60.glob(f"camera_{c}_*.h264"))
+        if len(found) != 1:
+            raise FileNotFoundError(f"{fake60}: expected one camera_{c}_*.h264, found {len(found)}")
+        paths.append(found[0])
+    rows = []
+    for k, images in enumerate(itertools.zip_longest(*(_decoded(p) for p in paths))):
+        if k % 2 != phase:
+            continue
+        f = (k - phase) // 2
+        present = [(c, im) for c, im in zip(cams, images) if im is not None]
+        for (c, _), dets in zip(present, detect([im for _, im in present])):
+            rows += [(c, f, "det", x, y, p, None) for x, y, p in dets]
+        if f % 1000 == 0:
+            print(f"  converted reference: take frame {f}", flush=True)
+    tmp = cache.with_suffix(".csv.tmp")  # only a finished pass gets the cache's name
+    pd.DataFrame(rows, columns=names).to_csv(tmp, index=False)  # floats in full (round-trip) precision
+    tmp.replace(cache)
+    return _read_exact(cache, names)  # the same frame whether detected now or read from the cache
+
+
+def _live_detector():
+    """The live default detector (app/server/lineapp/runs.py::_ball_finder), built on first use."""
+    built = []
+
+    def detect(images):
+        if not built:
+            from linecaller.detect.offline_detect import MODEL
+            from linecaller.speed.batch_detector import BatchDetector
+
+            built.append(BatchDetector(str(MODEL), imgsz=1280).detect)
+        return built[0](images)
+
+    return detect
 
 
 def reference_frames(dets, frames, offset, cams, blank):
@@ -130,8 +200,13 @@ def _shifted(calls, offset):
     return out
 
 
-def check_dirs(take_dir, calib_dir, run_dir, labels):
-    """The check with explicit paths; labels: the take's labels (any half)."""
+def check_dirs(take_dir, calib_dir, run_dir, labels, reference="trusted", detect=None):
+    """The check with explicit paths; labels: the take's labels (any half).
+
+    reference: "trusted" (analysis/detections.csv) or "converted" (detections of the fake60 files,
+    by detect, the live default detector if None) as (b)'s reference. (c) always uses the trusted file."""
+    if reference not in ("trusted", "converted"):
+        raise ValueError(f"reference must be trusted or converted, not {reference!r}")
     take_dir, run_dir = Path(take_dir), Path(run_dir)
     calls_path = run_dir / "calls.csv"
     if not calls_path.exists():
@@ -149,12 +224,19 @@ def check_dirs(take_dir, calib_dir, run_dir, labels):
     offset, spread = take_offset(frames, t0)
     trusted = schema.read_detections(take_dir / "analysis/detections.csv")
     trusted = trusted[trusted.kind == "det"]
-    ref = replay_calls(reference_frames(trusted, frames, offset, cams, True), calib_dir, cams, mode)
+    ref_dets = trusted
+    if reference == "converted":
+        ref_dets = converted_detections(take_dir, cams, kept_phase(frames, t0), detect or _live_detector())
+    ref = replay_calls(reference_frames(ref_dets, frames, offset, cams, True), calib_dir, cams, mode)
+    skipped = ref
+    if reference == "converted":
+        skipped = replay_calls(reference_frames(trusted, frames, offset, cams, True), calib_dir, cams, mode)
     full = replay_calls(reference_frames(trusted, frames, offset, cams, False), calib_dir, cams, mode)
-    reference = compare_calls.compare(ref, live, LIVE_FPS)
-    reference["pass"] = bool(compare_calls.accepted(reference) and spread == 0)
-    reference["offset"] = offset
-    reference["offset_spread"] = spread
+    result = compare_calls.compare(ref, live, LIVE_FPS)
+    result["pass"] = bool(compare_calls.accepted(result) and spread == 0)
+    result["offset"] = offset
+    result["offset_spread"] = spread
+    result["source"] = reference
 
     searched = frames[frames.searched == 1]
     missing = sum(len(set(cams) - _cams(c)) for c in searched["cams"])
@@ -163,16 +245,16 @@ def check_dirs(take_dir, calib_dir, run_dir, labels):
     cost = {
         "searched_share": float(frames.searched.mean()) if len(frames) else 0.0,
         "missing_images": int(missing),
-        "lost": compare_calls.compare(full, ref, LIVE_FPS),
+        "lost": compare_calls.compare(full, skipped, LIVE_FPS),
         "delay_median_s": float(delays.median()) if len(delays) else float("nan"),
         "delay_p95_s": float(delays.quantile(0.95)) if len(delays) else float("nan"),
         "score_live": run_eval.score(_shifted(live, offset), half_labels),
         "score_trusted": run_eval.score(_shifted(full, offset), half_labels),
     }
-    return {"engine": {"pass": differ == 0, "differ": int(differ)}, "reference": reference, "cost": cost}
+    return {"engine": {"pass": differ == 0, "differ": int(differ)}, "reference": result, "cost": cost}
 
 
-def check(take, run_dir):
+def check(take, run_dir, reference="trusted"):
     """The check of a run on recordings/<take>: calibration from run.json, labels from eval/bounces.json."""
     run_dir = Path(run_dir)
     meta = json.loads((run_dir / "run.json").read_text())
@@ -182,7 +264,7 @@ def check(take, run_dir):
         for lab in eval_labels.load_labels(eval_labels.DEFAULT_PATH)
         if lab["session"] == session and lab["take"] == time_
     ]
-    return check_dirs(RECORDINGS / take, Path(meta["calib_dir"]), run_dir, labels)
+    return check_dirs(RECORDINGS / take, Path(meta["calib_dir"]), run_dir, labels, reference=reference)
 
 
 def _acc(s):
@@ -195,7 +277,7 @@ def _print(r):
     print(f"(a) engine: {'PASS' if e['pass'] else 'FAIL'}  ({e['differ']} calls differ from the run's own replay)")
     n = max(ref["n_offline"], 1)
     print(
-        f"(b) reference: {'PASS' if ref['pass'] else 'FAIL'}  offset {ref['offset']} frames (spread {ref['offset_spread']}), "
+        f"(b) reference ({ref['source']} detections): {'PASS' if ref['pass'] else 'FAIL'}  offset {ref['offset']} frames (spread {ref['offset_spread']}), "
         f"reference {ref['n_offline']}, live {ref['n_replay']}, matched {ref['matched']} ({ref['matched'] / n:.1%}), "
         f"live-only {len(ref['only_replay'])}, same call {ref['same_call']}, same rejection {ref['same_rejected']}"
     )
@@ -222,8 +304,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("take", help="<date>/<time> under recordings/")
     ap.add_argument("run_id", help="folder under app/server/live-runs/")
+    ap.add_argument(
+        "--reference",
+        choices=["trusted", "converted"],
+        default="trusted",
+        help="(b)'s reference: the take's analysis/detections.csv, or the live detector on the fake60 files",
+    )
     a = ap.parse_args(argv)
-    r = check(a.take, LIVE_RUNS / a.run_id)
+    r = check(a.take, LIVE_RUNS / a.run_id, reference=a.reference)
     _print(r)
     return 0 if r["engine"]["pass"] and r["reference"]["pass"] else 1
 
