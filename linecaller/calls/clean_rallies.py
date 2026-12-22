@@ -78,9 +78,12 @@ def fast_frames(d, fps=TUNED_FPS):
 def rally_thresholds(n_cams):
     """(min cams seeing a fast ball per frame, min cams per rally), capped at the cameras present.
 
-    Unchanged for a rig of >= MIN_RALLY_CAMS cameras; lets a smaller rig still find rallies.
+    Unchanged for a rig of more than MIN_RALLY_CAMS cameras. A rig of MIN_RALLY_CAMS or fewer
+    (one half in live calling) needs MIN_CAMS per rally: 3 of 3 let one camera with a poor view
+    hold back or discard real rallies (2026-09-15 takes, 32 labelled bounces, no false calls).
     """
-    return min(MIN_CAMS, n_cams), min(MIN_RALLY_CAMS, n_cams)
+    per_rally = MIN_RALLY_CAMS if n_cams > MIN_RALLY_CAMS else MIN_CAMS
+    return min(MIN_CAMS, n_cams), min(per_rally, n_cams)
 
 
 def find_rallies(seen, fps=TUNED_FPS):

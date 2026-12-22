@@ -82,12 +82,15 @@ class TestReplay(unittest.TestCase):
         self.assertEqual(run_replay(dets, [0, 1], [0, 1]), [])
 
     def test_late_confirmation_still_has_mov_rows(self):
-        # cams 0 and 1 make the rally active; cam 2 joins late, so confirmation waits for it
-        dets = fast_rally_dets(cams=(0, 1, 2), frames=range(0, 220), bounces_at=(40.4, 85.6, 130.6), seen_from={2: 100})
+        # 4 cameras need 3 per rally: cams 0 and 1 make the rally active; cams 2 and 3 join late,
+        # so confirmation waits for them
+        dets = fast_rally_dets(
+            cams=(0, 1, 2, 3), frames=range(0, 220), bounces_at=(40.4, 85.6, 130.6), seen_from={2: 100, 3: 100}
+        )
         with tempfile.TemporaryDirectory() as d:
             batch, rallies = batch_reference(d, dets, [0, 1])
         self.assertEqual(len(rallies), 1)
-        ann = run_replay(dets, [0, 1, 2], [0, 1])
+        ann = run_replay(dets, [0, 1, 2, 3], [0, 1])
         first = min(ann, key=lambda fa: fa[1].call.t)
         self.assertGreater(first[0] - first[1].call.t, 60)  # held until the late confirmation
         self.assertMatchesBatch(ann, batch)
