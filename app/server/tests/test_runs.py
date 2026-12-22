@@ -1,4 +1,5 @@
 import asyncio
+import json
 import threading
 import time
 
@@ -327,6 +328,34 @@ def test_live_run_publishes_calls_and_closes_the_link(sf, loop, make):
         assert [c.call for c in store.list_calls(s, run_id)] == ["IN", "OUT"]
     states = [RunStateMessage(**m) for m in messages(loop, client) if m["type"] == "run_state"]
     assert states[0].source == "live" and states[0].half == "near"
+
+
+def test_live_run_saves_its_log(sf, make, paths):
+    link = FakeLink([0, 1, 2], [])
+    rm, _ = make_live(make, link)
+    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    rm.wait(5)
+    folder = paths.live_runs / str(run_id)
+    assert json.loads((folder / "run.json").read_text())["half"] == "near"
+    calls = pd.read_csv(folder / "calls.csv")
+    assert calls.call.tolist() == ["IN", "OUT"]
+    assert len(pd.read_csv(folder / "frames.csv")) > 0
+
+
+def test_run_log_failure_does_not_stop_live_calling(sf, make, monkeypatch):
+    from lineapp import runs
+
+    def boom(self, *a):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(runs.RunLog, "frame", boom)
+    link = FakeLink([0, 1, 2], [])
+    rm, _ = make_live(make, link)
+    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    rm.wait(5)
+    with sf() as s:
+        assert store.get_run(s, run_id).status == "done"
+        assert [c.call for c in store.list_calls(s, run_id)] == ["IN", "OUT"]
 
 
 def test_live_run_stops_on_request(sf, loop, make):

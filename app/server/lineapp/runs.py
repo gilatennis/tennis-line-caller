@@ -15,6 +15,7 @@ from contextlib import contextmanager
 
 from linecaller.calls.live_source import LIVE_FPS, LiveSession, LiveStats, live_frames
 from linecaller.calls.replay_session import ReplaySession
+from linecaller.calls.run_log import RunLog
 from linecaller.core import match_settings, rig
 
 from . import store, takes
@@ -42,6 +43,31 @@ def _ball_finder():
     from linecaller.speed.batch_detector import BatchDetector
 
     return BatchDetector(str(MODEL), imgsz=1280).detect
+
+
+def _safe_record(run_log):
+    """run_log.frame that logs its first failure and then goes quiet: saving must never stop live calling."""
+    failed = []
+
+    def record(*args):
+        if failed:
+            return
+        try:
+            run_log.frame(*args)
+        except Exception:
+            failed.append(True)
+            log.exception("run log failed; no more frames will be logged for this run")
+
+    return record
+
+
+def _close_log(run_log) -> None:
+    if run_log is None:
+        return
+    try:
+        run_log.close()
+    except Exception:
+        log.exception("could not close the run log")
 
 
 def _finite(v: float | None) -> float | None:
@@ -188,13 +214,26 @@ class RunManager:
             try:
                 stats = LiveStats(clock_off=link.clock_off)
                 stop = threading.Event()
-                frames = live_frames(link.batches(stop), link.cameras, self._detect, stats=stats)
+                run_log = RunLog(
+                    {
+                        "take": take,
+                        "half": half,
+                        "mode": mode,
+                        "fps": LIVE_FPS,
+                        "cameras": calibrated,
+                        "calib_dir": str(calib),
+                    }
+                )
+                frames = live_frames(
+                    link.batches(stop), link.cameras, self._detect, stats=stats, record=_safe_record(run_log)
+                )
                 sess = LiveSession(calib, calibrated, frames, mode=mode)
             except BaseException:
                 preview.close()
                 raise
             return self._launch(
-                take, "live", sess, preview, match_settings.load_mode(take_dir), {"half": half}, stats=stats, stop=stop
+                take, "live", sess, preview, match_settings.load_mode(take_dir), {"half": half}, stats=stats, stop=stop,
+                run_log=run_log,
             )
 
     @contextmanager
@@ -211,14 +250,16 @@ class RunManager:
         finally:
             self._start_lock.release()
 
-    def _launch(self, take, source, sess, preview, take_mode, extra, stats=None, stop=None) -> int:
+    def _launch(self, take, source, sess, preview, take_mode, extra, stats=None, stop=None, run_log=None) -> int:
         """Create the run row and start the worker; closes preview if that fails. Under _starting()."""
         try:
             with self._sf() as s:
                 run_id = store.create_run(s, take, sess.mode, take_mode, sess.fps, source, engine_version()).id
             stop = stop or threading.Event()
+            if run_log is not None:
+                run_log.open(self._paths.live_runs / str(run_id))
             thread = threading.Thread(
-                target=self._work, args=(sess, preview, run_id, stop, source), name=f"run-{run_id}", daemon=True
+                target=self._work, args=(sess, preview, run_id, stop, source, run_log), name=f"run-{run_id}", daemon=True
             )
             with self._lock:
                 self._state, self._run_id, self._error, self._frame = "running", run_id, None, 0
@@ -251,6 +292,7 @@ class RunManager:
                     self._publish_state_locked()
                 raise
         except BaseException:
+            _close_log(run_log)
             preview.close()
             raise
         return run_id
@@ -286,16 +328,17 @@ class RunManager:
             thread.join(timeout)
 
     def _work(
-        self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event, source: str
+        self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event, source: str, run_log=None
     ) -> None:
         status, err = "error", "worker exited unexpectedly"
         try:
-            status = self._steps(sess, preview, run_id, stop, paced=source == "cache")
+            status = self._steps(sess, preview, run_id, stop, paced=source == "cache", run_log=run_log)
             err = None
         except Exception as e:
             log.exception("run %s failed", run_id)
             status, err = "error", str(e) or type(e).__name__
         finally:
+            _close_log(run_log)
             preview.close()
             try:
                 with self._sf() as s:
@@ -310,12 +353,13 @@ class RunManager:
                 self._publish_state_locked()
 
     def _steps(
-        self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event, paced: bool
+        self, sess: ReplaySession, preview: PreviewReader, run_id: int, stop: threading.Event, paced: bool, run_log=None
     ) -> str:
         """Paced to `speed` for cached detections only: source=detect runs as fast as the GPU allows."""
         fps, n_frames = sess.fps, sess.n_frames
         speed = self._speed if paced else None
         t0, last_progress = time.monotonic(), None
+        all_anns = []
         with self._sf() as s:
             for f, anns in sess.steps():
                 if speed is not None:
@@ -324,6 +368,9 @@ class RunManager:
                         return "stopped"
                 if stop.is_set():
                     return "stopped"
+                if run_log is not None and anns:
+                    all_anns.extend(anns)
+                    run_log.calls(all_anns)
                 for a in anns:
                     row = store.add_call(s, run_id, a.call, a.delay_s, a.emit_frame, fps)
                     self._bc.publish_threadsafe(call_message(row))
