@@ -12,7 +12,7 @@ offset found from the frames' capture times. Prints:
       compare_calls' pass marks; the offset must hold for every frame. With --reference converted,
       the reference detections come from the live detector run on the converted 60 fps files
       (fake60/), the frames live kept: the re-encode itself makes borderline balls, which the
-      trusted file never saw. They are cached in fake60/detections_gst_phase<p>_cams<ids>.csv;
+      trusted file never saw. They are cached in fake60/detections_gst_<setting>_phase<p>_cams<ids>.csv;
   (c) cost: calls lost to the skips, share of frames searched, missing camera images, bounce to call
       delay, and the live and trusted calls scored against eval/bounces.json.
 
@@ -33,6 +33,7 @@ from linecaller.calls.call_lines import _rows
 from linecaller.calls.live_source import LIVE_FPS, LiveSession
 from linecaller.core import eval_labels, schema
 from linecaller.paths import RECORDINGS, REPO_ROOT
+from linecaller.speed.batch_detector import LIVE_SETTING
 from linecaller.tools import compare_calls, run_eval
 
 LIVE_RUNS = REPO_ROOT / "app" / "server" / "live-runs"
@@ -136,10 +137,10 @@ def converted_detections(take_dir, cams, phase, detect):
     """Detections of the converted 60 fps files on the frames live kept, in the DETECTIONS schema.
 
     60 fps frame k with k % 2 == phase is take frame (k - phase) // 2; detect is called once per take frame
-    with all cameras' images, as live calls it. Cached in <take>/fake60/detections_gst_phase<p>_cams<ids>.csv;
+    with all cameras' images, as live calls it. Cached in <take>/fake60/detections_gst_<setting>_phase<p>_cams<ids>.csv;
     a cache older than any of the files is redone."""
     fake60 = Path(take_dir) / "fake60"
-    cache = fake60 / f"detections_gst_phase{phase}_cams{'-'.join(str(c) for c in cams)}.csv"
+    cache = fake60 / f"detections_gst_{LIVE_SETTING}_phase{phase}_cams{'-'.join(str(c) for c in cams)}.csv"
     names = schema.names(schema.DETECTIONS)
     paths = []
     for c in cams:
@@ -172,10 +173,9 @@ def _live_detector():
 
     def detect(images):
         if not built:
-            from linecaller.detect.offline_detect import MODEL
-            from linecaller.speed.batch_detector import BatchDetector
+            from linecaller.speed.batch_detector import live_ball_finder
 
-            built.append(BatchDetector(str(MODEL), imgsz=1280).detect)
+            built.append(live_ball_finder().detect)
         return built[0](images)
 
     return detect

@@ -38,11 +38,10 @@ class RunBusy(Exception):
 
 
 def _ball_finder():
-    """detect(images) -> [(cx, cy, conf)] per image: the offline detector's model and settings, batched."""
-    from linecaller.detect.offline_detect import MODEL
-    from linecaller.speed.batch_detector import BatchDetector
+    """detect(images) -> [(cx, cy, conf)] per image: the offline model, fp16 GPU graph, warmed up."""
+    from linecaller.speed.batch_detector import live_ball_finder
 
-    return BatchDetector(str(MODEL), imgsz=1280).detect
+    return live_ball_finder().detect
 
 
 def _safe_record(run_log):

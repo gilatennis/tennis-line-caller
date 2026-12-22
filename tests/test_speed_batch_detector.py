@@ -164,3 +164,16 @@ def test_graph_resize_on_gpu_matches_cpu_resize(img):
     gpu = det.detect([img], resize=(450, 800))[0]
     assert cpu, "sample frame should have a ball at 800 px"
     _close(gpu, cpu, px=1.0, dc=0.05)
+
+
+def test_live_ball_finder_is_fp16_graph_warmed_and_matches_torch(img):
+    from linecaller.speed.batch_detector import BatchDetector, live_ball_finder
+
+    det = live_ball_finder()
+    assert (det.backend, det.half, det.imgsz) == ("torch-graph", True, 1280)
+    assert sorted(det.graph_buckets) == [1, 2, 4]  # captured before the first live frame
+    ref = BatchDetector(str(MODEL), imgsz=1280).detect([img])[0]
+    got = det.detect([img, img, img])
+    assert len(got) == 3 and len(det.graph_buckets) == 3  # 3 images reuse the 4 bucket
+    for dets in got:
+        _close(dets, ref, 1.5, 0.05)

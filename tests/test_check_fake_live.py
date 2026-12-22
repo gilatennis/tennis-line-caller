@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from linecaller.calls.live_source import LiveSession
+from linecaller.speed.batch_detector import LIVE_SETTING
 from linecaller.calls.run_log import RunLog
 from linecaller.core.calibration import save_calibration
 from linecaller.testing import fast_rally_dets, frames_of, make_cal
@@ -228,7 +229,7 @@ def test_converted_detections_detect_each_kept_60fps_frame_once_per_take_frame(t
     for c, f, cx in out[["camera_id", "frame", "cx"]].itertuples(index=False):
         assert cx == pytest.approx(_level(c, f), abs=4)
 
-    cache = take / "fake60" / f"detections_gst_phase{phase}_cams0-1.csv"
+    cache = take / "fake60" / f"detections_gst_{LIVE_SETTING}_phase{phase}_cams0-1.csv"
     assert cache.exists()
     again = converted_detections(take, [0, 1], phase, FakeDetect())
     assert len(det.calls) == N_SRC  # not called again
@@ -248,7 +249,7 @@ def test_converted_detections_reads_the_cache_without_detecting(tmp_path):
 def test_converted_detections_recompute_a_cache_older_than_the_files(tmp_path):
     take = _tiny_take(tmp_path)
     converted_detections(take, [0, 1], 0, FakeDetect())
-    cache = take / "fake60" / "detections_gst_phase0_cams0-1.csv"
+    cache = take / "fake60" / f"detections_gst_{LIVE_SETTING}_phase0_cams0-1.csv"
     h264 = take / "fake60" / "camera_1_POS1.h264"
     old = h264.stat().st_mtime - 10
     os.utime(cache, (old, old))
@@ -261,7 +262,7 @@ def test_converted_detections_recompute_a_cache_older_than_the_files(tmp_path):
 def test_check_with_converted_reference_reads_its_cache(tmp_path):
     take_dir, calib_dir, run_dir = make_run(tmp_path)
     trusted = pd.read_csv(take_dir / "analysis/detections.csv")
-    cache = take_dir / "fake60/detections_gst_phase0_cams0-1.csv"
+    cache = take_dir / f"fake60/detections_gst_{LIVE_SETTING}_phase0_cams0-1.csv"
     for c in (0, 1):
         (take_dir / f"fake60/camera_{c}_POS{c}.h264").touch()  # never decoded: the cache is newer
 
