@@ -147,3 +147,15 @@ def test_stop_ends_the_stream_early(tiny_h264):
         assert 0 < pi.sent < 60
     finally:
         pi.close()
+
+
+def test_receiver_socket_buffer_holds_a_keyframe_burst():
+    # a ~140 KB keyframe arrives as one burst of packets; the kernel default (212 KB with
+    # per-packet overhead) overflowed on it and the decoder lost frames until it recovered
+    from linecaller.live.stream_receiver import UDP_BUFFER_BYTES
+
+    rx = CameraStreamReceiver(CameraInfo(0, "C0", "127.0.0.1", "h0", _free_udp_port(), 0))
+    found = []
+    rx.pipeline.iterate_elements().foreach(lambda e: found.append(e) if e.get_factory().get_name() == "udpsrc" else None)
+    (src,) = found
+    assert src.get_property("buffer-size") == UDP_BUFFER_BYTES >= 4 * 1024 * 1024
