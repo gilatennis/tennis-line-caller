@@ -313,6 +313,31 @@ class OnlyFlagServerTest(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
+    def test_calls_file_replaces_the_takes_calls_and_labels_go_to_the_take(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            take = root / "rec" / "2026-01-01" / "10-00-00"
+            (take / "analysis").mkdir(parents=True)
+            calls_df().to_csv(take / "analysis" / "calls.csv", index=False)
+            other = root / "review" / "calls.csv"
+            other.parent.mkdir()
+            calls_df().iloc[[1]].to_csv(other, index=False)
+            (root / "calib").mkdir()
+            labels = root / "bounces.json"
+            srv = rc.make_server(take, root / "calib", labels, 0, blind=True, calls_path=other)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                base = f"http://127.0.0.1:{srv.server_address[1]}"
+                _, ev = req(base + "/events")
+                self.assertEqual([e["event"] for e in ev], [2])
+                self.assertEqual(req(base + "/label", {"event": 2, "label": "OUT"})[0], 200)
+                (lab,) = json.loads(labels.read_text())["labels"]
+                self.assertEqual((lab["session"], lab["take"], lab["label"]), ("2026-01-01", "10-00-00", "OUT"))
+                self.assertFalse((take / "analysis" / "review_cache").exists())
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
     def test_only_matches_whole_flag(self):
         df = calls_df()
         df.loc[0, "flags"] = "not_single_camera_x"
