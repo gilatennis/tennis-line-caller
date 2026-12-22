@@ -127,7 +127,7 @@ describe('Replay', () => {
 describe('Replay in live mode', () => {
   const LIVE: RunState = {
     ...IDLE, state: 'running', run_id: 7, take: 't', source: 'live', half: 'far', fps: 30, status: 'running',
-    live: { frames: 900, cameras: [3, 4, 5], searched_fps: 29.5, lag_s: 0.62 },
+    live: { frames: 900, cameras: [3, 4, 5], searched_fps: 29.5, lag_s: 0.62, clock_off: [] },
   }
 
   it('starts live calling on the chosen half', async () => {
@@ -137,6 +137,12 @@ describe('Replay in live mode', () => {
     await userEvent.click(screen.getByLabelText('Far half'))
     await userEvent.click(screen.getByRole('button', { name: 'Start live calling' }))
     expect(start).toHaveBeenCalledWith('far')
+  })
+
+  it('warns when a camera\'s Pi clock is off', () => {
+    const run = { ...LIVE, live: { ...LIVE.live!, clock_off: [4] } }
+    render(<Replay {...G} live run={run} calls={[]} fresh={null} />)
+    expect(screen.getByTestId('clock-off')).toHaveTextContent('Pi clock off on camera 4')
   })
 
   it('shows the cameras, speed and delay while live, and stops', async () => {

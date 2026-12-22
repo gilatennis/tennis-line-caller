@@ -22,6 +22,7 @@ class LiveStats:
     dropped: int = 0  # of those, frames not searched because the ball finder was behind
     lag_s: float | None = None  # now minus the capture time of the last searched slot
     cams_seen: set = field(default_factory=set)  # cameras with an image in the last searched slot
+    clock_off: dict = field(default_factory=dict)  # camera -> its Pi clock is off (CameraLink.clock_off)
 
 
 def live_frames(batches, cams, detect, every=2, stats=None, clock_ns=time.time_ns):

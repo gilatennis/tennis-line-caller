@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from lineapp.camera_link import CameraLink, PortsBusy, busy_ports
+from lineapp.camera_link import CameraLink, ClockGuard, PortsBusy, busy_ports
 
 
 def cam(i, port, available=True):
@@ -170,3 +170,34 @@ def test_closing_the_previews_closes_the_link_once():
     assert p.rx.stopped and p.ntp.stopped
     link.close()  # a second close does nothing
     assert p.ctl.sent == [("play", [0]), ("stop", [0]), ("close", [])]
+
+
+class Frame:
+    def __init__(self, camera_id, capture_ns):
+        self.camera_id, self.capture_ns, self.data = camera_id, capture_ns, b"img"
+
+
+class Collect:
+    def __init__(self):
+        self.frames = []
+
+    def on_frame(self, frame):
+        self.frames.append(frame)
+
+
+def test_clock_guard_keeps_a_far_off_pi_clock_out_of_the_grid():
+    now = 1_000 * 10**9
+    sync, off = Collect(), {0: False, 1: False, 2: False}
+    guard = ClockGuard(sync, off, max_skew_s=2.0, clock_ns=lambda: now)
+    guard.on_frame(Frame(0, now - 50_000_000))  # 50 ms old: fine
+    guard.on_frame(Frame(1, now - 90 * 24 * 3600 * 10**9))  # months behind
+    guard.on_frame(Frame(2, now + 5 * 10**9))  # 5 s ahead
+    assert [f.camera_id for f in sync.frames] == [0]
+    assert off == {0: False, 1: True, 2: True}
+    guard.on_frame(Frame(1, now - 10_000_000))  # clock fixed: frames flow again
+    assert off[1] is False and [f.camera_id for f in sync.frames] == [0, 1]
+
+
+def test_clock_guard_passes_other_calls_to_the_synchronizer():
+    guard = ClockGuard(FakeSync([[{"g": 1}]]), {})
+    assert guard.get_synchronized_frames() == [{"g": 1}]

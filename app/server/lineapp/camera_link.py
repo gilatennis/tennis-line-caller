@@ -7,10 +7,12 @@ refuses while any of the half's stream ports is taken.
 import errno
 import socket
 import threading
+import time
 
 from .previews import encode_preview, preview_every
 
 STREAM_FPS = 60.0  # cameras_cpp rate; the grid slot length
+MAX_CLOCK_SKEW_S = 2.0  # a frame's capture time this far from ours means the Pi's clock is off
 
 
 class PortsBusy(RuntimeError):
@@ -37,6 +39,27 @@ def _default_sync(receiver):
     from linecaller.live.synchronizer import make_sync_strategy
 
     return make_sync_strategy("grid", receiver, fps=STREAM_FPS, live=True)
+
+
+class ClockGuard:
+    """Wraps the grid synchronizer: frames whose capture time is more than max_skew_s from this
+    machine's clock never reach it, and `off[cam]` says whether the camera's last frame was one.
+
+    The grid starts at the oldest frame and fills slots up to this machine's clock, so one Pi with
+    a months-old clock would make it build billions of empty slots; a Pi ahead would never be used."""
+
+    def __init__(self, sync, off: dict, max_skew_s: float = MAX_CLOCK_SKEW_S, clock_ns=time.time_ns):
+        self._sync, self.off, self._clock = sync, off, clock_ns
+        self._max_ns = int(max_skew_s * 1e9)
+
+    def on_frame(self, frame) -> None:
+        bad = frame.capture_ns is not None and abs(self._clock() - frame.capture_ns) > self._max_ns
+        self.off[frame.camera_id] = bad
+        if not bad:
+            self._sync.on_frame(frame)
+
+    def __getattr__(self, name):
+        return getattr(self._sync, name)
 
 
 class LivePreviews:
@@ -76,6 +99,9 @@ class CameraLink:
         self._drain_stop = threading.Event()
         self._drain = None
         self._closed = False
+        # camera -> its Pi clock is off (frames kept out of the grid); keys fixed here, so another
+        # thread can read it while the drain thread updates it
+        self.clock_off = {c: False for c in self.camera_ids}
 
     @property
     def cameras(self) -> list[int]:
@@ -115,7 +141,7 @@ class CameraLink:
         self._ctl.start_streaming(self._cams)
         self._rx.add_cameras(self._cams)
         self._rx.start_all()
-        self._sync = self._sync_factory(self._rx)
+        self._sync = ClockGuard(self._sync_factory(self._rx), self.clock_off)
         self._drain = threading.Thread(target=self._drain_loop, name="camera-drain", daemon=True)
         self._drain.start()
 

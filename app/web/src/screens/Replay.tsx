@@ -92,6 +92,11 @@ export default function Replay({ run, calls, fresh, hasDetections, visible = tru
           {active && run.live
             ? `${run.half === 'far' ? 'Far' : 'Near'} half: ${run.live.cameras.length} cameras, ${run.live.searched_fps} fps, ${run.live.lag_s == null ? '-' : run.live.lag_s.toFixed(1)} s behind`
             : active ? 'Waiting for the cameras…' : 'Not calling. Choose a half and press Start; quit main.py first.'}
+          {active && run.live && run.live.clock_off.length > 0 && (
+            <span className="error" data-testid="clock-off">
+              Pi clock off on camera {run.live.clock_off.join(', ')}: its frames are left out
+            </span>
+          )}
         </div>
       ) : (
         <div className="live-progress">

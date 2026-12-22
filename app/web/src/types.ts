@@ -26,6 +26,7 @@ export interface LiveSummary {
   cameras: number[]
   searched_fps: number
   lag_s: number | null
+  clock_off: number[] // cameras whose Pi clock is off: their frames are left out
 }
 
 export interface Call {

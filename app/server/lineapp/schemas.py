@@ -35,6 +35,7 @@ class LiveSummary(BaseModel):
     cameras: list[int]
     searched_fps: float
     lag_s: float | None
+    clock_off: list[int] = []  # cameras whose Pi clock is off: their frames are left out
 
 
 class CallMessage(BaseModel):
