@@ -253,9 +253,11 @@ def test_thread_start_failure_with_finish_run_failure_still_sets_error(sf, make,
 class FakeLink:
     """CameraLink's face: open/cameras/batches/previews/close, fed from the fixture detections."""
 
-    def __init__(self, cams, groups, hold=None):
+    def __init__(self, cams, groups, hold=None, open_error=None):
         self.cams, self.groups, self.hold = cams, groups, hold
+        self.open_error = open_error
         self.opened = self.closed = False
+        self.clock_off = {c: False for c in cams}
 
     @property
     def cameras(self):
@@ -263,6 +265,11 @@ class FakeLink:
 
     def open(self):
         self.opened = True
+        if self.open_error is not None:  # failed part way: something may already be running
+            raise self.open_error
+
+    def close(self):
+        self.closed = True
 
     def batches(self, stop):
         for g in self.groups:
@@ -280,7 +287,7 @@ class FakeLink:
                 return {}
 
             def close(self):
-                link.closed = True
+                link.close()
 
         return P()
 
@@ -331,6 +338,16 @@ def test_live_run_stops_on_request(sf, loop, make):
     assert rm.snapshot()["status"] == "stopped" and link.closed
 
 
+def test_live_summary_names_cameras_whose_clock_is_off(make):
+    link = FakeLink([0, 1, 2], [], hold=True)
+    rm, _ = make_live(make, link)
+    rm.start_live(TAKE_ID, "singles", "near")
+    assert rm.snapshot()["live"]["clock_off"] == []
+    link.clock_off[1] = True
+    assert rm.snapshot()["live"]["clock_off"] == [1]
+    rm.stop()
+
+
 def test_live_refuses_a_half_without_two_calibrated_cameras(make):
     link = FakeLink([3, 4, 5], [])
     rm, _ = make_live(make, link)
@@ -346,6 +363,14 @@ def test_live_closes_the_link_when_the_start_fails(make, monkeypatch):
     with pytest.raises(RuntimeError, match="db down"):
         rm.start_live(TAKE_ID, "singles", "near")
     assert link.opened and link.closed
+
+
+def test_live_closes_the_link_when_opening_it_fails(make):
+    link = FakeLink([0, 1, 2], [], open_error=RuntimeError("controller failed"))
+    rm, _ = make_live(make, link)
+    with pytest.raises(RuntimeError, match="controller failed"):
+        rm.start_live(TAKE_ID, "singles", "near")
+    assert link.closed and rm.state == "idle"
 
 
 def test_replay_and_live_share_one_slot(make):

@@ -228,10 +228,14 @@ class _Link:
     def __init__(self, error=None):
         self.error, self.closed = error, False
         self.cameras = [0, 1]
+        self.clock_off = {0: False, 1: False}
 
     def open(self):
         if self.error:
             raise self.error
+
+    def close(self):
+        self.closed = True
 
     def batches(self, stop):
         while not stop.is_set():
@@ -246,7 +250,7 @@ class _Link:
                 return {}
 
             def close(self):
-                link.closed = True
+                link.close()
 
         return P()
 

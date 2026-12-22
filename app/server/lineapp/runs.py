@@ -146,6 +146,7 @@ class RunManager:
             "cameras": sorted(st.cams_seen),
             "searched_fps": round(searched / secs, 1) if secs > 0 else 0.0,
             "lag_s": None if st.lag_s is None else round(st.lag_s, 2),
+            "clock_off": sorted(c for c, off in st.clock_off.items() if off),
         }
 
     def _publish_state_locked(self) -> None:
@@ -178,10 +179,14 @@ class RunManager:
             if self._detect is None:
                 self._detect = self._detector_factory()  # slow the first time: loads the model
             link = self._link_factory(calibrated)
-            link.open()
+            try:
+                link.open()
+            except BaseException:  # failed part way: the time server or receivers may be running
+                link.close()
+                raise
             preview = link.previews(LIVE_FPS)
             try:
-                stats = LiveStats()
+                stats = LiveStats(clock_off=link.clock_off)
                 stop = threading.Event()
                 frames = live_frames(link.batches(stop), link.cameras, self._detect, stats=stats)
                 sess = LiveSession(calib, calibrated, frames, mode=mode)
