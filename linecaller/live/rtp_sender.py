@@ -10,7 +10,7 @@ import time
 import gi
 
 gi.require_version("Gst", "1.0")
-from gi.repository import Gst  # noqa: E402
+from gi.repository import GLib, Gst  # noqa: E402
 
 from linecaller.live.sei_timestamp import SEI_UUID  # noqa: E402
 
@@ -50,7 +50,9 @@ class RtpH264Sender:
 
     def send(self, au: bytes, capture_ns: int, k: int) -> None:
         for data in (sei_nal(capture_ns), au):
-            buf = Gst.Buffer.new_wrapped(data)
+            # GLib.Bytes owns a copy. new_wrapped(data) does not keep the Python
+            # bytes alive, so the payloader could read freed memory (corrupt frames).
+            buf = Gst.Buffer.new_wrapped_bytes(GLib.Bytes.new(data))
             buf.pts = k * Gst.SECOND // self.fps
             buf.duration = Gst.SECOND // self.fps
             self._src.emit("push-buffer", buf)
