@@ -195,6 +195,52 @@ def main():
     print("OVERALL:", "PASS" if all_pass else "FAIL")
     sys.exit(0 if all_pass else 1)
 
+# --- pytest: parse_sei_capture_ns finds NALs by start code (no per-byte Python) ---
+
+_CAPTURE_NS = 1_735_800_000_000_123_456
+
+
+def _sei_nal_bare(capture_ns):
+    from linecaller.live.rtp_sender import sei_nal
+
+    return sei_nal(capture_ns)[4:]  # drop the 4-byte start code -> NAL-aligned
+
+
+def _slice_body(size=100_000, pairs=10):
+    """Slice-like bytes: no zeros (so no start codes) but chance 0x06 0x05 pairs."""
+    body = bytearray(b"\xab\xcd\xef\x11" * (size // 4))
+    step = len(body) // (pairs + 1)
+    for k in range(1, pairs + 1):
+        body[k * step : k * step + 2] = b"\x06\x05"
+    return bytes(body)
+
+
+def test_sei_then_large_slice_with_and_without_start_codes():
+    sei = _sei_nal_bare(_CAPTURE_NS)
+    slice_nal = b"\x65" + _slice_body()
+    annexb = b"\x00\x00\x00\x01" + sei + b"\x00\x00\x01" + slice_nal
+    assert parse_sei_capture_ns(annexb) == _CAPTURE_NS
+    # NAL-aligned SEI followed by a start-code-separated slice
+    assert parse_sei_capture_ns(sei + b"\x00\x00\x00\x01" + slice_nal) == _CAPTURE_NS
+    # SEI after a leading non-SEI NAL
+    assert parse_sei_capture_ns(b"\x00\x00\x01\x67\x42\x00\x1f" + b"\x00\x00\x01" + sei) == _CAPTURE_NS
+
+
+def test_slice_only_buffer_returns_none():
+    body = _slice_body()
+    assert parse_sei_capture_ns(b"\x65" + body) is None
+    assert parse_sei_capture_ns(b"\x00\x00\x00\x01\x65" + body) is None
+
+
+def test_parse_is_fast_on_large_slice():
+    buf = b"\x00\x00\x00\x01\x65" + _slice_body()
+    n = 200
+    t0 = time.perf_counter()
+    for _ in range(n):
+        parse_sei_capture_ns(buf)
+    per_call_ms = (time.perf_counter() - t0) / n * 1000
+    assert per_call_ms < 0.2, f"{per_call_ms:.3f} ms per call"
+
 
 if __name__ == "__main__":
     main()
