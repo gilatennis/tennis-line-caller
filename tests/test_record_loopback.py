@@ -29,7 +29,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 from linecaller.live.camera_discovery import CameraInfo  # noqa: E402
-from linecaller.live.sei_timestamp import SEI_UUID  # noqa: E402
+from linecaller.live.rtp_sender import RtpH264Sender, sei_nal  # noqa: E402
 from linecaller.live.stream_receiver import CameraStreamReceiver  # noqa: E402
 from linecaller.tools.align_take import align_take  # noqa: E402
 
@@ -38,24 +38,6 @@ N_FRAMES = 180
 SLOT = int(1e9 / FPS)
 T0 = (time.time_ns() // SLOT) * SLOT + SLOT // 2
 W, H = 160, 120
-
-
-def _emulate(rbsp: bytes) -> bytes:
-    """Insert H.264 emulation-prevention bytes."""
-    out = bytearray()
-    zeros = 0
-    for b in rbsp:
-        if zeros >= 2 and b <= 3:
-            out.append(3)
-            zeros = 0
-        out.append(b)
-        zeros = zeros + 1 if b == 0 else 0
-    return bytes(out)
-
-
-def _sei(capture_ns: int) -> bytes:
-    payload = bytes([0x05, 0x18]) + SEI_UUID + capture_ns.to_bytes(8, "big") + b"\x80"
-    return b"\x00\x00\x00\x01\x06" + _emulate(payload)
 
 
 def _make_aus() -> list[tuple[bytes, int]]:
@@ -85,7 +67,7 @@ def _with_sei(au: bytes, capture_ns: int) -> bytes:
             break
         i += 3
     start = i - 1 if i > 0 and au[i - 1] == 0 else i
-    return au[:start] + _sei(capture_ns) + au[start:]
+    return au[:start] + sei_nal(capture_ns) + au[start:]
 
 
 def _free_udp_port() -> int:
@@ -95,30 +77,36 @@ def _free_udp_port() -> int:
 
 
 def _send(aus: list[tuple[bytes, int]], port: int, sei_alone: bool) -> None:
-    """Send over RTP. sei_alone=True does what the Pi does: the SEI goes out as
-    its own access unit (RTP marker set) just before its frame, same timestamp,
+    """Send over RTP. sei_alone=True is the Pi's packetization (shared RtpH264Sender):
+    the SEI goes out as its own access unit just before its frame, same timestamp,
     with no h264parse in between. Otherwise the SEI sits inside the frame."""
-    parse = "" if sei_alone else "h264parse ! "
-    pipe = Gst.parse_launch(
-        "appsrc name=src is-live=true format=time "
-        "caps=video/x-h264,stream-format=byte-stream,alignment=au,framerate=60/1 ! "
-        f"{parse}rtph264pay pt=106 config-interval=-1 mtu=1400 ! "
-        f"udpsink host=127.0.0.1 port={port} sync=false"
-    )
-    src = pipe.get_by_name("src")
-    pipe.set_state(Gst.State.PLAYING)
+    if sei_alone:
+        sender = RtpH264Sender("127.0.0.1", port, FPS)
+    else:
+        pipe = Gst.parse_launch(
+            "appsrc name=src is-live=true format=time "
+            "caps=video/x-h264,stream-format=byte-stream,alignment=au,framerate=60/1 ! "
+            "h264parse ! rtph264pay pt=106 config-interval=-1 mtu=1400 ! "
+            f"udpsink host=127.0.0.1 port={port} sync=false"
+        )
+        src = pipe.get_by_name("src")
+        pipe.set_state(Gst.State.PLAYING)
     start = time.monotonic()
     for k, (frame, capture_ns) in enumerate(aus):
-        pieces = [_sei(capture_ns), frame] if sei_alone else [_with_sei(frame, capture_ns)]
-        for data in pieces:
-            buf = Gst.Buffer.new_wrapped(data)
+        if sei_alone:
+            sender.send(frame, capture_ns, k)
+        else:
+            buf = Gst.Buffer.new_wrapped(_with_sei(frame, capture_ns))
             buf.pts = k * Gst.SECOND // FPS
             buf.duration = Gst.SECOND // FPS
             src.emit("push-buffer", buf)
         time.sleep(max(0.0, start + (k + 1) / FPS - time.monotonic()))
-    src.emit("end-of-stream")
-    time.sleep(0.2)
-    pipe.set_state(Gst.State.NULL)
+    if sei_alone:
+        sender.close()
+    else:
+        src.emit("end-of-stream")
+        time.sleep(0.2)
+        pipe.set_state(Gst.State.NULL)
 
 
 @pytest.mark.parametrize("sei_alone", [False, True], ids=["sei_in_frame", "sei_own_au"])
