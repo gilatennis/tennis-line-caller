@@ -257,3 +257,18 @@ sets/s). Work is on branch `feat/miss-split` (not merged). Open routes, in rough
 5. Fine-tune the detector on 384 px crops (SAHI-style) — the 31 in-crop misses left.
 6. 60 fps re-check: no 60 fps take with play exists yet (only clips under 25 s); needs a
    new recorded session with labelled bounces. Else a faster or second GPU.
+
+## Live calling on one half, measured on the fake live test (2026-12-22)
+
+Phase 0 answered on the real live path (receivers, grid sync, detector, engine), with fake Pis
+streaming 09-15 takes converted to 60 fps. Live calling needs 30 sets/s (every second 60 fps
+slot, 3 cameras per set) and searches only the newest set when behind.
+
+| Setting | Detector in live calling | Frames searched | Calls lost to skips |
+|---|---|---|---|
+| fp32, torch, one image per call (before) | 19.1 sets/s | 64–66% | 54 of 169 (11-05-57 near) |
+| **fp16, torch-graph, one call per half (`live_ball_finder`)** | **28.9–29.3 sets/s** | **96.4–97.7%** | 4–15 per half |
+
+The benchmark's one-side fp16 + graph figure was 32.9 sets/s; live runs about 10% below it
+(three 60 fps streams decoded on the same CPU). Remaining gap to 30 sets/s: overlap preparing the
+next images with GPU work, or MIGraphX. Full per-half results: `roadmap.md` ("Fake live test").

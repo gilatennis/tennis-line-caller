@@ -183,3 +183,13 @@ take's trusted calls. One run per take and half.
    images, bounce-to-call delay, and live and trusted calls scored against `eval/bounces.json`.
    Exit code 0 only if (a) and (b) pass. If (b) fails, build the reference from detection on
    the converted 60 fps files: if that passes, the loss is the re-encode, not the pipeline.
+   `--reference converted` builds it with the live detector and GStreamer decoding (cached in
+   `fake60/detections_gst_<setting>_phase<p>_cams<ids>.csv`, keyed by the detector setting).
+
+Results of the 2026-12-22 runs on all 4 halves of 09-15: `roadmap.md` ("Fake live test").
+Those runs were scripted: the same steps as above, with the take set through `PUT /api/settings`,
+the run started with `POST /api/live` and stopped with `POST /api/runs/current/stop`.
+
+To relabel calls a run makes that the trusted pipeline never showed you:
+`$PY -m linecaller.tools.review_calls <date>/<time> --calls <calls.csv>` (labels still go to the
+take in `eval/bounces.json`; images are cached next to the calls file).

@@ -1,6 +1,6 @@
 # Roadmap — From Detection to Line Calls
 
-Last updated: 2026-12-22 (rev 8: raw recording merged and live-checked; web redesign phases; live calling built on `feat/live-calling` with a Pi clock guard; rev 7: recording saves the cameras' H.264 directly, branch `feat/raw-recording`; rev 6: Live screen with camera tiles, sound clips, `linecaller` package, audit quick wins; rev 5: operator app Part 2 done; rev 4: cut to status and plan; history is in git and `docs/history/`).
+Last updated: 2026-12-22 (rev 9: fake live test passes on all 4 halves; live detector fp16 + GPU graph keeps up at ~97% of frames; 2-of-3 rally rule for one half; rev 8: raw recording merged and live-checked; web redesign phases; live calling built on `feat/live-calling` with a Pi clock guard; rev 7: recording saves the cameras' H.264 directly, branch `feat/raw-recording`; rev 6: Live screen with camera tiles, sound clips, `linecaller` package, audit quick wins; rev 5: operator app Part 2 done; rev 4: cut to status and plan; history is in git and `docs/history/`).
 
 This is the only doc that says what is done and what is next. How to run the
 line-calling pipeline: `docs/line-calling.md`.
@@ -32,7 +32,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Replay mode (causal calls, as if live) | ✅ `replay_take.py`: matches offline on 803/803 events, ~1.1 s delay | Detector 0.33× real time; delay above the 1 s target |
 | Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
 | Operator app (Part 2) | ✅ `app/`: FastAPI + React SPA over Tailscale, three tabs: **Live** (camera tiles, court map with camera markers, calls list, Start/Stop), **Calibrate**, **History**. Calls are announced by browser speech or by local sound clips (Speech/Clips switch in the top bar). Same calls as `replay_take.py` (342/342 on 11-05-57); call transport delay about 1 ms on the same host | Replays recorded takes only; no serve rule, no match/practice (Part 3) |
-| Live calling in the app (one half) | 🟡 branch `feat/live-calling`: Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the Pis.** Untested: detector on 3 cams at 60 fps (Phase 0 speed test not done; full frames measured 21 sets/s, live needs 30, so expect skipped frames). A camera whose Pi clock is > 2 s off is left out and named on the Live calling tab (2026-12-22). Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
+| Live calling in the app (one half) | 🟡 branch `feat/live-calling` (validated end to end with the **fake live test** on all 4 halves of 09-15, 2026-12-22; results below): Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the real Pis.** Detector (fp16 + GPU graph, one call per half) runs 29 sets/s against 30 needed, so ~3% of frames are skipped. A camera whose Pi clock is > 2 s off is left out and named on the Live calling tab (2026-12-22). Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
 
 
 **Now: web app redesign** (agreed 2026-12-21; mockup canvas
@@ -40,13 +40,45 @@ https://claude.ai/artifact/KBMdvnSybGbnMxS7sV14ch). Four phases:
 
 | Phase | What | Status |
 |---|---|---|
-| 0 | Speed test: detector on one half's 3 cameras at 60 fps (gate for live calling) | Not started |
+| 0 | Speed test: detector on one half's 3 cameras at 60 fps (gate for live calling) | ✅ measured on the fake live test 2026-12-22: 29 sets/s, 96–98% of frames searched |
 | 1 | New screens on today's APIs: Cameras, Takes, Calibrate tabs, Last call panel | ✅ merged 2026-12-21 |
 | 2 | Record from the browser (replaces `main.py` recording) | Not started |
-| 3 | Live calling on one half (near or far) | 🟡 built on `feat/live-calling`, not merged, never run on the Pis |
+| 3 | Live calling on one half (near or far) | 🟡 built on `feat/live-calling`, passes the fake live test on all 4 halves; not merged, never run on the real Pis |
 
 Decisions: live calling covers one half only (compute is limited); live calling and recording never
-run together; unsure calls are left out until the engine has a confidence.
+run together; unsure calls are left out until the engine has a confidence; a half (3 cameras)
+confirms a rally on 2 of its 3 cameras (2026-12-22).
+
+**Fake live test (2026-12-22, design `docs/superpowers/specs/2026-12-22-fake-live-test-design.md`,
+how to run: `line-calling.md` §7).** Fake Pis stream a recorded take (converted to 60 fps) frame by
+frame over loopback RTP; the app calls it live exactly as at the court; `check_fake_live` compares.
+Final runs (fp16 + GPU graph, 2-of-3 rule, runs 7–10 in `app/server/live-runs/`):
+
+| Half | (a) engine | (b) vs reference | Frames searched | Calls lost to skips | Delay median / p95 | Labelled calls right (live / trusted) |
+|---|---|---|---|---|---|---|
+| 11-05-57 near | PASS | PASS 160/160 | 96.4% | 15 of 169 | 1.16 / 1.75 s | 99.1% / 99.1% |
+| 11-05-57 far | PASS | PASS 148/148 | 97.7% | 5 of 156 | 1.19 / 1.85 s | 98.1% / 99.1% |
+| 11-18-43 near | PASS | PASS 91/91 | 97.5% | 4 of 99 | 1.17 / 1.94 s | 98.3% / 98.5% |
+| 11-18-43 far | PASS | PASS 102/102 | 97.6% | 4 of 101 | 1.16 / 1.89 s | 98.5% / 100% |
+
+What the test found and fixed on the way: (1) the SEI timestamp parser was pure Python (2.1 ms per
+frame), so with 3 cameras the receivers fell behind until the clock guard dropped everything;
+rewritten (0.007 ms); (2) live used the slowest detector setting (fp32, one image per call,
+19 sets/s, 65% of frames searched); now fp16 + GPU graph (`live_ball_finder`), 29 sets/s;
+(3) keyframe bursts overflowed the default UDP socket buffer; now 4 MB per camera socket;
+(4) 3-of-3 rally confirmation let one weak camera hold calls up to 18 s or drop whole rallies;
+now 2 of 3 (+32 labelled bounces called over the 4 halves, no false calls, max delay 3 s).
+
+Still open from the test: ~1,000–1,350 camera images missing per 12-minute run (down from ~2,100
+before the buffer fix; mostly the first ~0.4 s of each stream, rest not chased); the last ~3% of
+frames skipped cost 4–15 calls per half (small further speed-up would close it); the (c) share of
+frames searched also counts frames after the fakes stop (minor reporting bug).
+
+**Next session (pick up here):** 1. final whole-branch review of `feat/live-calling` (SDD ledger
+`.superpowers/sdd/2026-12-22-fake-live-test/progress.md` lists the deferred minor findings), then
+merge; 2. Phase 0 on the real Pis: live calling one half at the court (or the Pis streaming at home)
+and compare with the fake runs; 3. optional: run `fake_pis` on the Mac to add a real LAN hop;
+4. Phase 2, record from the browser.
 
 **After that:** operator app Part 3 — the serve rule and Match/Practice modes
 (`docs/superpowers/specs/2026-12-09-operator-app-design.md` §6 and §6b; no plan yet, check it on
@@ -254,6 +286,7 @@ live recording check (below), measure sync with the flash test, and calibrate th
 
 | Risk | Mitigation |
 |---|---|
+| Live detector has ~3% headroom short (29 vs 30 sets/s) | Measured on the fake live test; skipped frames cost 4–15 calls per half. Next: overlap image prep with the GPU, or MIGraphX |
 | Pi clock offset larger than expected | Flash test (Open work); if > 2ms, estimate per-camera offsets from triangulation residuals |
 | 30fps recordings too coarse for bounces | Recorder rebuilt 2026-12-20 (raw H.264, live check passed 2026-12-21); pipeline follows the take's fps; first 60fps session must include a labelled test take |
 | Two cameras (2, 3) could not reach 60fps | Fixed in software 2026-12-18 (`sensor_clock_mhz`); live check confirms; else record without them |
