@@ -12,7 +12,7 @@ offset found from the frames' capture times. Prints:
       compare_calls' pass marks; the offset must hold for every frame. With --reference converted,
       the reference detections come from the live detector run on the converted 60 fps files
       (fake60/), the frames live kept: the re-encode itself makes borderline balls, which the
-      trusted file never saw. They are cached in fake60/detections_phase<p>_cams<ids>.csv;
+      trusted file never saw. They are cached in fake60/detections_gst_phase<p>_cams<ids>.csv;
   (c) cost: calls lost to the skips, share of frames searched, missing camera images, bounce to call
       delay, and the live and trusted calls scored against eval/bounces.json.
 
@@ -26,7 +26,6 @@ import json
 import sys
 from pathlib import Path
 
-import av
 import numpy as np
 import pandas as pd
 
@@ -91,29 +90,66 @@ def kept_phase(frames, t0_ns):
     return int(odd > 0)
 
 
+# The decode -> BGR elements of the live receiver's display branch (linecaller/live/stream_receiver.py):
+# the reference must see the very pixels live saw (PyAV's conversion differs by a few grey levels).
+LIVE_DECODE = "avdec_h264 ! videoconvert ! video/x-raw,format=BGR"
+
+
 def _decoded(path):
-    """BGR images of an Annex-B H.264 file in decode order (60 fps frame k), as live gets them."""
-    with av.open(str(path), format="h264") as box:
-        for frame in box.decode(video=0):
-            yield frame.to_ndarray(format="bgr24")
+    """BGR images of an Annex-B H.264 file in decode order (60 fps frame k), decoded as live decodes them."""
+    import gi
+
+    gi.require_version("Gst", "1.0")
+    gi.require_version("GstApp", "1.0")
+    from gi.repository import Gst, GstApp  # noqa: F401  (GstApp: appsink's pull_sample)
+
+    Gst.init(None)
+    pipe = Gst.parse_launch(
+        f"filesrc name=src ! h264parse ! {LIVE_DECODE} ! appsink name=sink sync=false max-buffers=4 drop=false"
+    )
+    pipe.get_by_name("src").set_property("location", str(path))
+    sink = pipe.get_by_name("sink")
+    pipe.set_state(Gst.State.PLAYING)
+    try:
+        while True:
+            sample = sink.pull_sample()  # None at end of stream (or on error)
+            if sample is None:
+                break
+            buf, st = sample.get_buffer(), sample.get_caps().get_structure(0)
+            h, w = st.get_value("height"), st.get_value("width")
+            ok, info = buf.map(Gst.MapFlags.READ)
+            if not ok:
+                raise RuntimeError(f"{path}: could not map a decoded frame")
+            try:
+                img = np.frombuffer(info.data, dtype=np.uint8).reshape((h, w, 3)).copy()
+            finally:
+                buf.unmap(info)
+            yield img
+        msg = pipe.get_bus().pop_filtered(Gst.MessageType.ERROR)
+        if msg is not None:
+            raise RuntimeError(f"{path}: {msg.parse_error()[0].message}")
+    finally:
+        pipe.set_state(Gst.State.NULL)
 
 
 def converted_detections(take_dir, cams, phase, detect):
     """Detections of the converted 60 fps files on the frames live kept, in the DETECTIONS schema.
 
     60 fps frame k with k % 2 == phase is take frame (k - phase) // 2; detect is called once per take frame
-    with all cameras' images, as live calls it. Cached in <take>/fake60/detections_phase<p>_cams<ids>.csv."""
+    with all cameras' images, as live calls it. Cached in <take>/fake60/detections_gst_phase<p>_cams<ids>.csv;
+    a cache older than any of the files is redone."""
     fake60 = Path(take_dir) / "fake60"
-    cache = fake60 / f"detections_phase{phase}_cams{'-'.join(str(c) for c in cams)}.csv"
+    cache = fake60 / f"detections_gst_phase{phase}_cams{'-'.join(str(c) for c in cams)}.csv"
     names = schema.names(schema.DETECTIONS)
-    if cache.exists():
-        return _read_exact(cache, names)
     paths = []
     for c in cams:
         found = sorted(fake60.glob(f"camera_{c}_*.h264"))
         if len(found) != 1:
             raise FileNotFoundError(f"{fake60}: expected one camera_{c}_*.h264, found {len(found)}")
         paths.append(found[0])
+    if cache.exists() and cache.stat().st_mtime >= max(p.stat().st_mtime for p in paths):
+        print(f"using cached reference {cache}", flush=True)
+        return _read_exact(cache, names)
     rows = []
     for k, images in enumerate(itertools.zip_longest(*(_decoded(p) for p in paths))):
         if k % 2 != phase:

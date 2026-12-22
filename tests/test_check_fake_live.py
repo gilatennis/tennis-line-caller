@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 from fractions import Fraction
 from types import SimpleNamespace
@@ -194,7 +195,22 @@ class FakeDetect:
         return [[(float(im.mean()), 7.0, 0.5)] for im in images]
 
 
-needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg missing")
+def _gst_ok():
+    try:
+        import gi
+
+        gi.require_version("Gst", "1.0")
+        from gi.repository import Gst
+
+        Gst.init(None)
+    except (ImportError, ValueError):
+        return False
+    return all(Gst.ElementFactory.find(e) for e in ("filesrc", "h264parse", "avdec_h264", "videoconvert", "appsink"))
+
+
+needs_ffmpeg = pytest.mark.skipif(
+    shutil.which("ffmpeg") is None or not _gst_ok(), reason="ffmpeg or GStreamer elements missing"
+)
 
 
 @needs_ffmpeg
@@ -212,7 +228,7 @@ def test_converted_detections_detect_each_kept_60fps_frame_once_per_take_frame(t
     for c, f, cx in out[["camera_id", "frame", "cx"]].itertuples(index=False):
         assert cx == pytest.approx(_level(c, f), abs=4)
 
-    cache = take / "fake60" / f"detections_phase{phase}_cams0-1.csv"
+    cache = take / "fake60" / f"detections_gst_phase{phase}_cams0-1.csv"
     assert cache.exists()
     again = converted_detections(take, [0, 1], phase, FakeDetect())
     assert len(det.calls) == N_SRC  # not called again
@@ -228,10 +244,26 @@ def test_converted_detections_reads_the_cache_without_detecting(tmp_path):
     assert det.calls == []
 
 
+@needs_ffmpeg
+def test_converted_detections_recompute_a_cache_older_than_the_files(tmp_path):
+    take = _tiny_take(tmp_path)
+    converted_detections(take, [0, 1], 0, FakeDetect())
+    cache = take / "fake60" / "detections_gst_phase0_cams0-1.csv"
+    h264 = take / "fake60" / "camera_1_POS1.h264"
+    old = h264.stat().st_mtime - 10
+    os.utime(cache, (old, old))
+    det = FakeDetect()
+    converted_detections(take, [0, 1], 0, det)
+    assert len(det.calls) == N_SRC
+    assert cache.stat().st_mtime >= h264.stat().st_mtime
+
+
 def test_check_with_converted_reference_reads_its_cache(tmp_path):
     take_dir, calib_dir, run_dir = make_run(tmp_path)
     trusted = pd.read_csv(take_dir / "analysis/detections.csv")
-    cache = take_dir / "fake60/detections_phase0_cams0-1.csv"
+    cache = take_dir / "fake60/detections_gst_phase0_cams0-1.csv"
+    for c in (0, 1):
+        (take_dir / f"fake60/camera_{c}_POS{c}.h264").touch()  # never decoded: the cache is newer
 
     def no_detect(images):
         raise AssertionError("the cache must be used")
