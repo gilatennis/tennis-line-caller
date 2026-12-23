@@ -193,3 +193,20 @@ the run started with `POST /api/live` and stopped with `POST /api/runs/current/s
 To relabel calls a run makes that the trusted pipeline never showed you:
 `$PY -m linecaller.tools.review_calls <date>/<time> --calls <calls.csv>` (labels still go to the
 take in `eval/bounces.json`; images are cached next to the calls file).
+
+## 8. Live calling with the real cameras
+
+**Not yet run on the real Pis**; section 7 is the only test so far. Calls one court half live from the
+operator app.
+
+1. Have a court calibration for today: record a short take, then calibrate it (section 1). The cameras
+   must not move afterwards: live calling does not handle a moved camera.
+2. Quit `main.py`, then start the app without `LINEAPP_RIG_FILE`:
+   ```bash
+   cd app/server && $PY -m lineapp
+   ```
+3. In the web app, choose today's take in Takes, then open Live calling, pick the half and press Start.
+4. Press Stop to end the run. It is saved in `app/server/live-runs/<run_id>/`.
+
+At least 2 of the half's 3 cameras must be calibrated. Limits and what the page shows:
+`app/README.md`, "Live calling".

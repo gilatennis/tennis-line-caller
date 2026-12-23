@@ -15,6 +15,7 @@ uvgRTP to whichever machine sent `play`. Answers `discover` with a JSON status r
 - Build and install: `./scripts/deploy_cameras_cpp.sh` from the repo root builds on every Pi
   (CMake + Ninja, uvgRTP prebuilt by `scripts/build_uvgrtp.sh`) and installs
   `tennis-camera.service` (systemd, runs `build/cameras_cpp`).
-- Tests (off-Pi): `tests/control_test.cpp`, `tests/pi_status_test.cpp`.
+- Tests (off-Pi, build command at the top of each file): `tests/control_test.cpp`,
+  `tests/pi_status_test.cpp`, `tests/frame_rate_check_test.cpp`, `tests/pending_timestamps_test.cpp`.
 
 Setup, network and deploy details: `docs/pi-setup.md`.

@@ -69,7 +69,7 @@ bounces (`bounce_2d.py`) → court position through per-session court calibratio
 ## 5b. Operator app (`app/`)
 
 A web app for the operator: FastAPI server (`app/server`) plus a React page (`app/web`), opened from a
-laptop over Tailscale. It finds and previews the cameras, runs live calling (section 4), calibrates cameras,
+laptop over Tailscale. It finds the cameras, runs live calling (section 4), calibrates cameras,
 replays a recorded take through the same engine as `replay_take.py`, and keeps a history of runs. Design:
 `docs/superpowers/specs/2026-12-09-operator-app-design.md`; how to run it: `app/README.md`.
 

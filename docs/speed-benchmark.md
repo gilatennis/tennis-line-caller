@@ -249,7 +249,7 @@ not been measured.
 
 **Status: paused (2026-12-19), good enough for now.** Best setting: `crops_seeded`, full
 search every set, crop cut-off 0.25 (`sd_r1_c25`). Still short of Gate D (98% at ≥ 60
-sets/s). Work is on branch `feat/miss-split` (not merged). Open routes, in rough order:
+sets/s). The work is merged to master. Open routes, in rough order:
 1. Drop tracks that do not move like a ball (speed, straight path) — wrong-object tracks.
 2. Seeder: an out-of-court pair should not cancel single-camera seeds (CPU only).
 3. Wider crop after a track misses a few frames — balls just outside the crop.

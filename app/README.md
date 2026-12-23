@@ -2,7 +2,7 @@
 
 Web app for the line-calling system, with four tabs:
 
-- **Cameras:** find the Pis and see each camera's picture.
+- **Cameras:** find the Pis and see each camera's view, from the chosen take or the run in progress.
 - **Live calling:** call one court half live from the cameras.
 - **Takes:** choose or delete a recorded take, set singles or doubles, replay it with its calls, and see past runs.
 - **Calibrate:** click the court lines per camera.
