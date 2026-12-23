@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../api'
+import CalibMap from '../components/CalibMap'
 import { usePreviewUrl, type PreviewStore } from '../previews'
 import { accuracyLabel, GOOD_PX, liveCalibration, positionName } from '../setup'
 import { streamText } from '../streams'
@@ -9,38 +10,6 @@ const LOUPE_R = 20
 const LOUPE_PX = 240
 
 type Sel = { kind: 'point' | 'line'; name: string }
-
-function Diagram({ view, sel }: { view: CalibView; sel: Sel | null }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const c = ref.current
-    const g = c?.getContext?.('2d')
-    if (!c || !g) return
-    const D = 5.485, Lh = 11.885, m = 18
-    const sx = (c.width - 2 * m) / (2 * D), sz = (c.height - 2 * m) / (2 * Lh)
-    const X = (x: number) => m + (D - x) * sx
-    const Z = (z: number) => m + (z + Lh) * sz
-    g.clearRect(0, 0, c.width, c.height)
-    for (const [n, [a, b]] of Object.entries(view.line_geom)) {
-      const hl = sel?.kind === 'line' && sel.name === n
-      g.strokeStyle = hl ? '#ff0' : '#fff'
-      g.lineWidth = hl ? 4 : 1.5
-      g.beginPath(); g.moveTo(X(a[0]), Z(a[1])); g.lineTo(X(b[0]), Z(b[1])); g.stroke()
-    }
-    g.lineWidth = 1; g.strokeStyle = '#8cf'
-    g.beginPath(); g.moveTo(X(-D), Z(0)); g.lineTo(X(D), Z(0)); g.stroke()
-    g.fillStyle = '#8cf'; g.font = '11px sans-serif'; g.fillText('net', X(D) - 20, Z(0) - 3)
-    g.fillStyle = '#ccc'
-    g.fillText('far baseline (Z -)', m, 11)
-    g.fillText('near baseline (Z +)', m, c.height - 4)
-    if (sel?.kind === 'point' && view.key_pts_xz[sel.name]) {
-      const [x, z] = view.key_pts_xz[sel.name]
-      g.fillStyle = '#f33'; g.strokeStyle = '#ff0'; g.lineWidth = 2
-      g.beginPath(); g.arc(X(x), Z(z), 7, 0, 7); g.fill(); g.stroke()
-    }
-  }, [view, sel])
-  return <canvas ref={ref} className="calib-diag" width={250} height={360} />
-}
 
 export default function Calibrate({ running, streams, previews, calibrated = 0, onFit }: {
   running: boolean
@@ -229,7 +198,7 @@ export default function Calibrate({ running, streams, previews, calibrated = 0, 
           <select value={camSel ?? ''} disabled={off || camList.length === 0} onChange={(e) => setCam(Number(e.target.value))}>
             {camList.map((c) => (
               <option key={c.id} value={c.id}>
-                {positionName(c.position)}: {liveCalibration(c).label}
+                Cam {c.id}, {positionName(c.position)}: {liveCalibration(c).label}
               </option>
             ))}
           </select>
@@ -248,6 +217,7 @@ export default function Calibrate({ running, streams, previews, calibrated = 0, 
       {!view ? <p>Loading...</p> : (
         <div className="calib-main">
           <div className="calib-left">
+            <CalibMap view={view} sel={sel} cams={camList} cam={camSel} disabled={off} onCam={setCam} />
             <div className="calib-lists">
               <h4>Points ({view.points.length})</h4>
               {view.key_points.map((n) => {
@@ -272,7 +242,6 @@ export default function Calibrate({ running, streams, previews, calibrated = 0, 
                 )
               })}
             </div>
-            <Diagram view={view} sel={sel} />
           </div>
           <div>
             {!view.has_still ? (

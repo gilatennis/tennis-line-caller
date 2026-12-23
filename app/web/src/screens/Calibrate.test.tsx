@@ -69,8 +69,8 @@ describe('Calibrate', () => {
   it('names cameras plainly with their calibration', async () => {
     vi.mocked(api.cameras).mockResolvedValue([{ ...cams[0], calibrated: true, rms_px: 2.33 }, cams[1]])
     render(<Calibrate {...props} />)
-    expect(await screen.findByRole('option', { name: 'Far baseline: Calibrated 1 December 2026 (2.3 px, redo)' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Net, far left: Not calibrated' })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'Cam 0, Far baseline: Calibrated 1 December 2026 (2.3 px, redo)' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Cam 1, Net, far left: Not calibrated' })).toBeInTheDocument()
   })
 
   it('fit shows line accuracy and the overlay', async () => {
@@ -134,8 +134,8 @@ describe('Calibrate', () => {
 
   it('camera picker comes from api.cameras and shows positions', async () => {
     render(<Calibrate {...props} />)
-    expect(await screen.findByRole('option', { name: /^Far baseline/ })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /^Net, far left/ })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /^Cam 0, Far baseline/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /^Cam 1, Net, far left/ })).toBeInTheDocument()
     expect(screen.getAllByRole('option')).toHaveLength(2)
     expect(api.cameras).toHaveBeenCalledWith()
   })
@@ -152,5 +152,24 @@ describe('Calibrate', () => {
     resolve0(view({ frame: 5, points: [{ name: 'P_A', u: 1, v: 1 }] }))
     await new Promise((r) => setTimeout(r, 20))
     expect(screen.getByAltText('calibration frame')).toHaveAttribute('src', expect.stringContaining('t=7'))
+  })
+
+  it('shows where the chosen camera stands, and picks another from the map', async () => {
+    vi.spyOn(api, 'cameras').mockResolvedValue([
+      { id: 0, position: 'BASELINE_NEAR' }, { id: 1, position: 'NET_NEAR_LEFT' },
+    ].map((c) => ({ ...c, half: 'near', has_video: false, fps: null, calibrated: false, rms_px: null, calib_day: '2026-12-23' })))
+    const load = vi.spyOn(api, 'calibration').mockResolvedValue(view())
+    const { rerender } = render(<Calibrate {...props} />)
+    expect(await screen.findByText(/Cam 0 is behind the middle of the near baseline/)).toBeInTheDocument()
+    const mark = (id: number) => screen.getAllByTestId('calib-cam').find((e) => e.dataset.cam === String(id))!
+    expect(mark(0)).toHaveAttribute('aria-current')
+    await userEvent.click(mark(1))
+    expect(await screen.findByText(/Cam 1 is at the left net post, facing the near half/)).toBeInTheDocument()
+    expect(mark(1)).toHaveAttribute('aria-current')
+    expect(mark(0)).not.toHaveAttribute('aria-current')
+    expect(load).toHaveBeenLastCalledWith(1)
+    rerender(<Calibrate {...props} running />)
+    await userEvent.click(mark(0))
+    expect(mark(1)).toHaveAttribute('aria-current') // locked during a run
   })
 })
