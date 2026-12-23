@@ -41,6 +41,7 @@ export default function Live({ view, step, onStep, run, running, calls, fresh, v
       </section>
     )
   }
+  if (view === 'record') return <section className="panel"><p>A take is being recorded. Stop it to call lines live.</p></section>
   return (
     <>
       <div className="live-steps" role="group" aria-label="Live calling steps">
@@ -48,7 +49,7 @@ export default function Live({ view, step, onStep, run, running, calls, fresh, v
         <button className={step === 'call' ? 'active' : ''} aria-pressed={step === 'call'} onClick={() => onStep('call')}>2. Call lines</button>
       </div>
       {step === 'calibrate'
-        ? <Calibrate running={running} streams={streams} previews={previews} calibrated={calibrated} onFit={onFit} />
+        ? visible && <Calibrate running={running} streams={streams} previews={previews} calibrated={calibrated} onFit={onFit} />
         : <Replay live run={liveRun(run)} calls={calls} fresh={fresh} hasDetections={false} visible={visible} cams={cams} />}
     </>
   )

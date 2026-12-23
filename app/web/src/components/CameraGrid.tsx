@@ -15,7 +15,7 @@ interface Shown {
 }
 
 /** What a tile shows. Idle and live calling show the cameras; only an open take shows its own pictures. */
-function shown(cam: CameraTile, { view, running, run, streams }: Pick<Props, 'view' | 'running' | 'run' | 'streams'>): Shown {
+function shown(cam: CameraTile, { view, running, run, streams, clockOff }: Pick<Props, 'view' | 'running' | 'run' | 'streams' | 'clockOff'>): Shown {
   if (view === 'live') {
     if (run.half && cam.half !== run.half) {
       return { picture: 'none', kind: 'unused', label: 'Not in this run', text: `Live calling is running on the ${run.half} half only.` }
@@ -30,8 +30,12 @@ function shown(cam: CameraTile, { view, running, run, streams }: Pick<Props, 'vi
       : { picture: 'still', kind: 'still', label: 'Still from the take', text: '' }
   }
   const state = streams[cam.id]
-  if (state === 'streaming') return { picture: 'stream', kind: 'live', label: 'Streaming', text: 'Connecting…' }
-  return { picture: 'none', kind: 'unused', label: '', text: streamText(state) }
+  const rec = view === 'record'
+  if (state === 'streaming') {
+    const off = clockOff?.includes(cam.id)
+    return { picture: 'stream', kind: off ? 'warn' : 'live', label: off ? 'Clock off' : rec ? 'Recording' : 'Streaming', text: 'Connecting…' }
+  }
+  return { picture: 'none', kind: rec ? 'warn' : 'unused', label: rec ? 'Not recording' : '', text: streamText(state) }
 }
 
 function usePicture(cam: CameraTile | null, s: Shown | null, take: string | null, previews: PreviewStore) {
@@ -39,7 +43,7 @@ function usePicture(cam: CameraTile | null, s: Shown | null, take: string | null
   return cam && s?.picture === 'still' ? api.cameraFrameUrl(cam.id, take ?? undefined) : live
 }
 
-type TileProps = Omit<Props, 'calibrated'>
+type TileProps = Omit<Props, 'calibrated' | 'onCameras'>
 
 function Tile({ cam, slot, onOpen, ...p }: TileProps & {
   cam: CameraTile | null
@@ -94,12 +98,15 @@ interface Props {
   running: boolean
   /** The idle streams' states, by camera. */
   streams: Streams
+  /** Streaming cameras whose Pi clock is off. */
+  clockOff?: number[]
   previews: PreviewStore
   /** Bumped by App after a calibration fit, so the accuracy shown here is fetched again. */
   calibrated?: number
+  onCameras?: (cams: CameraTile[]) => void
 }
 
-export default function CameraGrid({ calibrated = 0, ...p }: Props) {
+export default function CameraGrid({ calibrated = 0, onCameras, ...p }: Props) {
   const [cams, setCams] = useState<CameraTile[]>([])
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<number | null>(null)
@@ -111,11 +118,11 @@ export default function CameraGrid({ calibrated = 0, ...p }: Props) {
     let cancelled = false
     setError(null)
     api.cameras(take ?? undefined).then(
-      (c) => { if (!cancelled) setCams(c) },
+      (c) => { if (!cancelled) { setCams(c); onCameras?.(c) } },
       (e: Error) => { if (!cancelled) setError(e.message) },
     )
     return () => { cancelled = true }
-  }, [take, calibrated])
+  }, [take, calibrated, onCameras])
 
   const slots = useMemo(() => gridSlots(cams), [cams])
   const openCam = cams.find((c) => c.id === open) ?? null

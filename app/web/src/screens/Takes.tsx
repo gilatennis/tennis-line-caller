@@ -21,16 +21,19 @@ interface Props {
   onSelect: (take: string) => void
   onMode: (mode: 'singles' | 'doubles') => void
   onDelete: (take: string) => void
+  onPrepare: (take: string) => void
+  /** The take being recorded. */
+  recording: string | null
   error: string | null
 }
 
-export default function Takes({ takes, settings, run, running, calls, fresh, visible, onSelect, onMode, onDelete, error }: Props) {
+export default function Takes({ takes, settings, run, running, calls, fresh, visible, onSelect, onMode, onDelete, onPrepare, recording, error }: Props) {
   const take = takes.find((t) => t.id === settings?.take) ?? null
 
   return (
     <section className="panel takes">
       <aside className="takes-side">
-        <TakeList takes={takes} selected={take?.id ?? null} running={running} onSelect={onSelect} onDelete={onDelete} />
+        <TakeList takes={takes} selected={take?.id ?? null} running={running || recording !== null} onSelect={onSelect} onDelete={onDelete} onPrepare={onPrepare} recording={recording} />
       </aside>
       <div className="takes-main">
         {error && <p className="error" role="alert">{error}</p>}

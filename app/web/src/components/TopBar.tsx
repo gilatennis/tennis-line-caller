@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import * as api from '../api'
-import { liveCalibration, positionName, takeParts, type View } from '../setup'
+import { clockText, liveCalibration, positionName, takeParts, type View } from '../setup'
 import type { SoundMode } from '../speech'
-import type { CameraTile, RunState } from '../types'
+import type { CameraTile, Recording, RunState } from '../types'
 
-export type Tab = 'cameras' | 'live' | 'takes'
+export type Tab = 'cameras' | 'live' | 'record' | 'takes'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'cameras', label: 'Cameras' },
   { id: 'live', label: 'Live calling' },
+  { id: 'record', label: 'Record' },
   { id: 'takes', label: 'Takes' },
 ]
 
@@ -16,6 +17,7 @@ interface Props {
   onTab: (t: Tab) => void
   run: RunState
   view: View
+  recording: Recording
   /** The open take. */
   take: string | null
   onCloseTake: () => void
@@ -43,11 +45,11 @@ function runText(run: RunState) {
   return null
 }
 
-export default function TopBar({ tab, onTab, run, view, take, onCloseTake, onCalibrate, sound, onSound, calibrated = 0 }: Props) {
+export default function TopBar({ tab, onTab, run, view, recording, take, onCloseTake, onCalibrate, sound, onSound, calibrated = 0 }: Props) {
   const [bad, setBad] = useState<CameraTile[]>([])
 
   // Checked again after each fit, so the chip clears once the camera is calibrated. A take needs none of this.
-  const cameras = view !== 'take'
+  const cameras = view !== 'take' && view !== 'record'
   useEffect(() => {
     if (!cameras) { setBad([]); return }
     let live = true
@@ -68,6 +70,9 @@ export default function TopBar({ tab, onTab, run, view, take, onCloseTake, onCal
       </nav>
       {bad.length > 0 && (
         <button className="setup-chip" onClick={onCalibrate}>{chipText(bad)}</button>
+      )}
+      {recording.recording && (
+        <span className="recording" data-testid="recording">● Recording {clockText(recording.elapsed_s)}</span>
       )}
       {view === 'take' && take && (
         <span className="open-take" data-testid="open-take">

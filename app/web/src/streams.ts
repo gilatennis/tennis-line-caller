@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import * as api from './api'
-import type { Streams } from './types'
+import type { CameraState, Streams } from './types'
 
 export const WATCH_MS = 2000
+const NONE: CameraState[] = []
+
+export const toStreams = (cams: CameraState[]): Streams => Object.fromEntries(cams.map((c) => [c.id, c.state]))
 
 /** The idle camera streams' states. While `watching` and the page is visible the server is asked again and
  * again, which also keeps the streams going; they stop by themselves soon after. */
-export function useStreams(watching: boolean): Streams {
-  const [streams, setStreams] = useState<Streams>({})
+export function useStreams(watching: boolean): CameraState[] {
+  const [cams, setCams] = useState<CameraState[]>(NONE)
   useEffect(() => {
     if (!watching) return
     let live = true
@@ -16,13 +19,13 @@ export function useStreams(watching: boolean): Streams {
       const next = () => { if (live) timer = setTimeout(ask, WATCH_MS) }
       if (document.hidden) return next()
       api.watchCameras().then((l) => {
-        if (live) setStreams(Object.fromEntries(l.map((c) => [c.id, c.state])))
+        if (live) setCams(l)
       }, () => {}).then(next)
     }
     ask()
-    return () => { live = false; clearTimeout(timer); setStreams({}) }
+    return () => { live = false; clearTimeout(timer); setCams(NONE) }
   }, [watching])
-  return streams
+  return cams
 }
 
 export function streamText(state: Streams[number] | undefined): string {

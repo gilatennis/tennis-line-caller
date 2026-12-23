@@ -35,12 +35,15 @@ tab shows that take instead: press **Close** in the top bar to go back to the ca
 4. **2. Call lines:** pick the near or far half, singles or doubles, and press **Start live calling**. The first
    start takes about 10 seconds.
 
-To record a take (not needed for live calling), quit the web app and run this from the repo folder; press `c` to
-start and stop:
+### Recording a take
 
-```bash
-~/.pyenv/versions/tennis-analysis-env/bin/python -m linecaller.live.main
-```
+1. **Record → 1. Calibrate cameras**, as for live calling. A take uses its day's calibration, so do not move the
+   cameras after it.
+2. **2. Record:** choose singles or doubles and press **Record**, then **Stop recording**. You can close the page
+   meanwhile. No line calls are made while recording.
+3. The take opens from **Takes** when its video is ready: this takes about 2 to 3 times as long as the take.
+
+Recording needs about 25 GB of disk space per hour. It stops by itself, and keeps the take, before the disk is full.
 
 First-time install, sounds, limits and troubleshooting: [`app/README.md`](app/README.md).
 

@@ -1,15 +1,28 @@
-import type { CameraTile, RunState } from './types'
+import type { CameraTile, Recording, RunState } from './types'
 
 export const IDLE_RUN: RunState = {
   state: 'idle', run_id: null, take: null, mode: null, source: null,
   frame: 0, n_frames: 0, fps: null, error: null, status: null,
 }
 
-export type View = 'idle' | 'live' | 'take'
+export const NOT_RECORDING: Recording = {
+  recording: false, take: null, mode: null, elapsed_s: 0, cameras: [], minutes_left: 0, saved: null, error: null,
+}
+
+/** 65 -> "1:05", 3665 -> "1:01:05" */
+export function clockText(seconds: number): string {
+  const s = Math.floor(seconds)
+  const two = (n: number) => String(n).padStart(2, '0')
+  const h = Math.floor(s / 3600)
+  return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`
+}
+
+export type View = 'idle' | 'live' | 'take' | 'record'
 
 /** What the app is doing, which decides what every screen shows: calling lines live, looking at a take (open, or
- * being replayed), or neither. */
-export function viewMode(run: RunState, take: string | null): View {
+ * being replayed), recording a take, or none of these. */
+export function viewMode(run: RunState, take: string | null, recording = false): View {
+  if (recording) return 'record'
   if (run.state === 'running' || run.state === 'stopping') return run.source === 'live' ? 'live' : 'take'
   return take ? 'take' : 'idle'
 }

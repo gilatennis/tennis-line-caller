@@ -31,7 +31,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Bounce detection, in/out decision | ✅ 2D pipeline on 09-15, one command (`process_take.py`): per-camera bounces → court → IN/OUT, with `suspect_hit` / `air_ball` rejection | Untuned test take 11-18-43: 96% of announced bounces real, 95–99% correct calls. Only 7 close calls (< 30 cm) labelled; single-camera events weakest (84%) |
 | Replay mode (causal calls, as if live) | ✅ `replay_take.py`: matches offline on 803/803 events, ~1.1 s delay | Detector 0.33× real time; delay above the 1 s target |
 | Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
-| Operator app (Part 2) | ✅ `app/`: FastAPI + React page over Tailscale, three tabs: **Cameras** (live pictures), **Live calling** (calibrate on a live picture, then call), **Takes** (open a take, replay it, past runs). Calls are announced by browser speech or by local sound clips. Replay gives the same calls as `replay_take.py` (342/342 on 11-05-57) | Recording is not in the app yet; no serve rule, no match/practice (Part 3) |
+| Operator app (Part 2) | ✅ `app/`: FastAPI + React page over Tailscale, four tabs: **Cameras** (live pictures), **Live calling** (calibrate on a live picture, then call), **Record**, **Takes** (open a take, replay it, past runs). Calls are announced by browser speech or by local sound clips. Replay gives the same calls as `replay_take.py` (342/342 on 11-05-57) | No serve rule, no match/practice (Part 3) |
 | Live calling in the app (one half) | 🟡 merged to master 2026-12-23, PR #2 (validated end to end with the **fake live test** on all 4 halves of 09-15, 2026-12-22; results below): Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the real Pis.** Detector (fp16 + GPU graph, one call per half) runs 29 sets/s against 30 needed, so ~3% of frames are skipped. A camera whose Pi clock is off (> 5 ms by its own report, or > 2 s by its frames) is left out and named on the Live calling tab. Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
 
 
@@ -42,7 +42,7 @@ https://claude.ai/artifact/KBMdvnSybGbnMxS7sV14ch). Four phases:
 |---|---|---|
 | 0 | Speed test: detector on one half's 3 cameras at 60 fps (gate for live calling) | ✅ measured on the fake live test 2026-12-22: 29 sets/s, 96–98% of frames searched |
 | 1 | New screens on today's APIs: Cameras, Takes, Calibrate tabs, Last call panel | ✅ merged 2026-12-21 |
-| 2 | Record from the browser (replaces `main.py` recording) | Not started |
+| 2 | Record from the browser (replaces `main.py` recording) | ✅ built 2026-12-23: **Record** tab, checked with the 6 real Pis in a room |
 | 3 | Live calling on one half (near or far) | 🟡 merged 2026-12-23 (PR #2), passes the fake live test on all 4 halves; never run on the real Pis |
 
 Decisions: live calling covers one half only (compute is limited); live calling and recording never
@@ -89,7 +89,7 @@ frames searched also counts frames after the fakes stop (minor reporting bug).
    - frames searched and delay over Wi-Fi, against the fake runs above (96–98%, about 1.2 s median).
    Then correct §8 where it was wrong: it was written from the code.
 2. Optional: run `fake_pis` on the Mac to add a real LAN hop.
-3. Redesign Phase 2: record from the browser.
+3. ~~Redesign Phase 2: record from the browser.~~ Done 2026-12-23.
 
 Small findings deferred during development are only on the GPU machine, in the git-ignored
 `.superpowers/sdd/2026-12-22-fake-live-test/progress.md`; not rechecked since.
@@ -188,8 +188,7 @@ live recording check (below), measure sync with the flash test, and calibrate th
   between sessions; target values: 1500 µs exposure, gain 1 (`docs/camera-settings.md`).
 
 **Live capture in the operator app, then retire `main.py`** (added 2026-12-10)
-- Live calling is in the app. Recording still needs the old program
-  (`linecaller/live/main.py`): add a **Record** button (redesign Phase 2).
+- Live calling and recording are in the app; the old program (`linecaller/live/main.py`) can be retired after a court test.
 - Then delete what the app already replaces: `main.py`, `display_manager.py` (pygame window),
   `command_handler.py` and `app_state.py` (keyboard commands), `simulation.py` (replay mode
   does this), and the separate status page.

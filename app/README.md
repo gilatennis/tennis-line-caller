@@ -1,12 +1,13 @@
 # Operator app
 
-Web app for the line-calling system, with three tabs:
+Web app for the line-calling system, with four tabs:
 
 - **Cameras:** live pictures of the cameras found, or, while a take is open, that take's pictures.
 - **Live calling:** 1. calibrate the cameras on a live picture, 2. call one court half live.
+- **Record:** 1. calibrate the cameras, 2. record a take from all of them.
 - **Takes:** open or delete a recorded take, set singles or doubles, replay it with its calls, and see past runs.
 
-What the screens show follows what the app is doing: calling lines live, an open take (until **Close**), or neither.
+What the screens show follows what the app is doing: calling lines live, recording, an open take (until **Close**), or none of these.
 The camera streams run only while a page shows them, and stop about 15 seconds after.
 
 Calls are shown and announced in the browser. Design:
@@ -79,3 +80,11 @@ so start `python -m lineapp` too:
 
     cd app/server && python -m pytest -q
     cd app/web && npm test
+
+## Recording
+
+- The cameras' streams are saved as they arrive in `recordings/<date>/<time>/raw/`; after Stop, `align_take` makes the
+  aligned videos in the background (log: `align.log`), also when the app is closed meanwhile.
+- Live calling, replays, calibration and settings are locked while recording.
+- A camera found later joins the take; the page shows cameras that are missing or whose clock is off.
+- "Video not prepared" in Takes means the computer was switched off too early: press **Prepare video**.

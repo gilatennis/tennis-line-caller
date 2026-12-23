@@ -42,6 +42,8 @@ h3 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
 .topbar nav button.active { background: var(--ground); color: var(--ink); font-weight: 600; }
 .topbar :focus-visible { outline-color: #fff; }
 .setup-chip { background: var(--warn); border-color: var(--warn); color: var(--out-text); border-radius: 999px; font-weight: 600; font-size: .9rem; }
+.recording { background: var(--out-text); color: #fff; border-radius: 999px; padding: .2rem .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.record-controls { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: .75rem; }
 .run-state { font-weight: 600; }
 .open-take { display: inline-flex; gap: .5rem; align-items: center; font-weight: 600; }
 .topbar .error { color: #FFD2C2; }

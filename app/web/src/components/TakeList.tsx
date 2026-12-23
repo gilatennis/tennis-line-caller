@@ -7,8 +7,11 @@ function length(s: number | null) {
   return s < 90 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min`
 }
 
-function state(t: Take) {
+function state(t: Take, recording: boolean) {
   if (t.error) return `Can't be read: ${t.error}`
+  if (recording) return 'Recording now'
+  if (t.video === 'preparing') return 'Preparing the video…'
+  if (t.video === 'unfinished') return 'Video not prepared'
   return t.has_detections ? 'Ball positions saved' : 'Ball not found yet'
 }
 
@@ -19,9 +22,12 @@ interface Props {
   running: boolean
   onSelect: (id: string) => void
   onDelete: (id: string) => void
+  onPrepare?: (id: string) => void
+  /** The take being recorded. */
+  recording?: string | null
 }
 
-export default function TakeList({ takes, selected, running, onSelect, onDelete }: Props) {
+export default function TakeList({ takes, selected, running, onSelect, onDelete, onPrepare, recording = null }: Props) {
   const [asking, setAsking] = useState<string | null>(null)
   if (takes.length === 0) return <p className="take-empty">No takes yet.</p>
 
@@ -43,11 +49,12 @@ export default function TakeList({ takes, selected, running, onSelect, onDelete 
             const len = length(t.duration_s)
             return (
               <div key={t.id} className={`take-item${t.error ? ' bad' : ''}`} data-testid="take-item">
-                <button className="take-pick" data-testid="take-pick" aria-pressed={sel} disabled={running} onClick={() => onSelect(t.id)}>
+                <button className="take-pick" data-testid="take-pick" aria-pressed={sel} disabled={running || (t.video ?? 'ready') !== 'ready'} onClick={() => onSelect(t.id)}>
                   <span className="take-time">{time}</span>
                   {len && <span className="take-len">{len}</span>}
-                  <span className="take-state">{state(t)}</span>
+                  <span className="take-state">{state(t, t.id === recording)}</span>
                 </button>
+                {t.video === 'unfinished' && !running && <button onClick={() => onPrepare?.(t.id)}>Prepare video</button>}
                 {sel && !running && (asking === t.id ? (
                   <div className="take-confirm" role="alertdialog" aria-label="Delete take">
                     <p>Delete the {time} take and its video?</p>

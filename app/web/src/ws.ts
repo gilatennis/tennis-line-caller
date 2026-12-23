@@ -52,6 +52,10 @@ export function connect(
         )
       }
       refill()
+      api.recording().then(
+        (r) => { if (!stopped && sock === ws) onMessage({ type: 'recording', ...r }) },
+        () => {}, // while recording, the next message comes within a second
+      )
     }
     ws.onmessage = (e) => {
       if (typeof e.data === 'string') {

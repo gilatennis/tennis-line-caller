@@ -92,6 +92,8 @@ class CameraMonitor:
     def finish_record(self) -> dict:
         """Close the files; returns {camera: RawStats}."""
         with self._cond:
+            # pages don't watch() while recording: keep the streams on, so the next take can start at once
+            self._wanted_until = max(self._wanted_until, time.monotonic() + self._watch_s)
             self._raw = None
             self._cond.notify_all()
             self._cond.wait_for(lambda: not self._writing)

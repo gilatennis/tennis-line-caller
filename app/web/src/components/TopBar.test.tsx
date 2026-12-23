@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TopBar from './TopBar'
 import * as api from '../api'
+import { NOT_RECORDING } from '../setup'
 import type { CameraTile, RunState } from '../types'
 
 const idle: RunState = { state: 'idle', run_id: null, take: null, mode: null, source: null, frame: 0, n_frames: 0, fps: null, error: null, status: null }
@@ -17,12 +18,12 @@ beforeEach(() => {
 })
 
 const props = { tab: 'takes' as const, onTab: () => {}, run: idle, view: 'idle' as 'idle' | 'live' | 'take', take: null as string | null,
-  onCloseTake: () => {}, onCalibrate: () => {}, sound: 'speech' as const, onSound: () => {} }
+  recording: NOT_RECORDING, onCloseTake: () => {}, onCalibrate: () => {}, sound: 'speech' as const, onSound: () => {} }
 
 describe('TopBar', () => {
-  it('shows the Cameras, Live calling and Takes tabs', async () => {
+  it('shows the Cameras, Live calling, Record and Takes tabs', async () => {
     render(<TopBar {...props} />)
-    for (const name of ['Cameras', 'Live calling', 'Takes']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['Cameras', 'Live calling', 'Record', 'Takes']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Takes' })).toHaveClass('active')
     await act(async () => {})
   })
@@ -77,6 +78,14 @@ describe('TopBar', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled()
     rerender(<TopBar {...props} />)
     expect(await screen.findByText('Near baseline needs calibrating')).toBeInTheDocument() // an old day is not good
+  })
+
+  it('shows how long it has been recording, and asks for no calibrating', async () => {
+    vi.mocked(api.cameras).mockResolvedValue([cam(0, 'BASELINE_NEAR', { calib_day: '2026-09-15' })])
+    render(<TopBar {...props} view="record" recording={{ ...NOT_RECORDING, recording: true, elapsed_s: 3665.4 }} />)
+    expect(screen.getByTestId('recording')).toHaveTextContent('Recording 1:01:05')
+    await act(async () => {})
+    expect(screen.queryByText(/needs? calibrating/)).toBeNull()
   })
 
   it('shows replay progress while running', async () => {

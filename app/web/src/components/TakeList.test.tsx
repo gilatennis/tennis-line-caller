@@ -60,4 +60,18 @@ describe('TakeList', () => {
     render(<TakeList {...base} takes={[]} selected={null} />)
     expect(screen.getByText('No takes yet.')).toBeInTheDocument()
   })
+
+  it('a take without its videos yet cannot be opened; a cut-off one can be prepared', async () => {
+    const onPrepare = vi.fn()
+    const takes: Take[] = [{ ...TAKES[0], video: 'preparing' }, { ...TAKES[1], video: 'unfinished' }]
+    const { rerender } = render(<TakeList {...base} selected={null} takes={takes} onPrepare={onPrepare} />)
+    const [a, b] = screen.getAllByTestId('take-pick')
+    expect(a).toHaveTextContent('Preparing the video…')
+    expect(a).toBeDisabled()
+    expect(b).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Prepare video' }))
+    expect(onPrepare).toHaveBeenCalledWith(TAKES[1].id)
+    rerender(<TakeList {...base} selected={null} takes={takes} running recording={TAKES[0].id} />)
+    expect(screen.getAllByTestId('take-pick')[0]).toHaveTextContent('Recording now')
+  })
 })

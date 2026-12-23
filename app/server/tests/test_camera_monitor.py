@@ -214,3 +214,13 @@ def test_reports_a_clock_that_is_off(rig, make):
     rig.cams[1].health = NS(status={"clock_synced": True, "clock_offset_us": 9000})
     m = make()
     wait_until(lambda: [c["clock_off"] for c in m.watch()] == [False, True])
+
+
+def test_the_streams_stay_on_after_a_recording(rig, make, tmp_path):
+    m = make(watch_s=0.3)
+    wait_until(lambda: states(m) == {0: "streaming", 1: "streaming"})
+    m.record(tmp_path)
+    time.sleep(0.5)  # the last watch() has run out
+    m.finish_record()
+    time.sleep(0.05)
+    assert rig.ports and [c["state"] for c in m.states()] == ["streaming", "streaming"]

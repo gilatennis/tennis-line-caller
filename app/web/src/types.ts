@@ -52,6 +52,8 @@ export interface Take {
   cameras: number[]
   has_detections: boolean
   duration_s: number | null
+  /** 'preparing': its videos are being made (or it is being recorded); 'unfinished': that was cut off. */
+  video?: 'ready' | 'preparing' | 'unfinished'
 }
 
 export interface CameraTile {
@@ -69,6 +71,21 @@ export interface CameraTile {
 /** The idle camera streams, by camera id. */
 export type StreamState = 'streaming' | 'starting' | 'missing' | 'busy'
 export type Streams = Record<number, StreamState>
+export interface CameraState { id: number; state: StreamState; clock_off: boolean }
+
+/** A take being recorded, or, when `recording` is false, how the last one ended. */
+export interface Recording {
+  recording: boolean
+  take: string | null
+  mode: string | null
+  elapsed_s: number
+  cameras: CameraState[]
+  /** Until the disk is too full. */
+  minutes_left: number
+  /** The last take saved. */
+  saved: string | null
+  error: string | null
+}
 
 export interface Settings {
   take: string | null
@@ -111,7 +128,9 @@ export interface ProgressMsg { type: 'progress'; frame: number; n_frames: number
 export type CallMsg = { type: 'call' } & Call
 /** Sent after any PUT /api/settings (from any tab); same body as GET /api/settings. */
 export type SettingsMsg = { type: 'settings' } & Settings
-export type WsMessage = RunStateMsg | ProgressMsg | CallMsg | SettingsMsg
+/** Sent when recording starts and stops, and every second meanwhile. */
+export type RecordingMsg = { type: 'recording' } & Recording
+export type WsMessage = RecordingMsg | RunStateMsg | ProgressMsg | CallMsg | SettingsMsg
 
 // Calibration view (CalibSession.view)
 export interface CalibFit { rms_px: number; flags: string[]; k1: number; k2: number }

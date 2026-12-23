@@ -1,5 +1,5 @@
 import type {
-  CalibFit, CalibView, CameraTile, CurrentRun, DiscoveredCamera, RunDetail, RunRow, RunState, Settings, Source, StreamState, Take,
+  CalibFit, CalibView, CameraState, CameraTile, CurrentRun, DiscoveredCamera, Recording, RunDetail, RunRow, RunState, Settings, Source, Take,
 } from './types'
 
 function detailText(detail: unknown): string {
@@ -62,12 +62,17 @@ export const calibrationStillUrl = (cam: number, bust?: number) => `/api/calibra
 
 export const takes = () => request<Take[]>('GET', '/api/takes')
 export const deleteTake = (id: string) => request<{ deleted: string }>('DELETE', `/api/takes/${id}`)
+export const prepareTake = (id: string) => request<{ preparing: string }>('POST', `/api/takes/${id}/prepare`)
 export const settings = () => request<Settings>('GET', '/api/settings')
 export const putSettings = (body: { take?: string | null; mode?: string }) => request<Settings>('PUT', '/api/settings', body)
 
 export const startRun = (source: Source) => request<{ run_id: number }>('POST', '/api/runs', { source })
 export const startLive = (half: 'near' | 'far', mode: 'singles' | 'doubles') =>
   request<{ run_id: number }>('POST', '/api/live', { half, mode })
+export const recording = () => request<Recording>('GET', '/api/recording')
+export const startRecording = (mode: 'singles' | 'doubles') => request<Recording>('POST', '/api/recording', { mode })
+export const stopRecording = () => request<Recording>('POST', '/api/recording/stop')
+
 export const stopRun = () => request<RunState>('POST', '/api/runs/current/stop')
 export const currentRun = () => request<CurrentRun>('GET', '/api/runs/current')
 export const runs = () => request<RunRow[]>('GET', '/api/runs')
@@ -77,7 +82,7 @@ export const cameras = (take?: string) => request<CameraTile[]>('GET', `/api/cam
 export const discover = () => request<DiscoveredCamera[]>('POST', '/api/cameras/discover')
 
 /** Keeps the idle camera streams going; ask again every few seconds. */
-export const watchCameras = () => request<{ id: number; state: StreamState }[]>('POST', '/api/cameras/watch')
+export const watchCameras = () => request<CameraState[]>('POST', '/api/cameras/watch')
 
 export const calibration = (cam: number) => request<CalibView>('GET', `/api/calibration/${cam}`)
 export const calibStill = (cam: number) => request<CalibView>('POST', `/api/calibration/${cam}/still`)

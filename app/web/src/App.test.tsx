@@ -222,4 +222,21 @@ describe('App views', () => {
     expect(put).toHaveBeenCalledWith({ take: null })
     expect(await screen.findByRole('button', { name: '1. Calibrate cameras' })).toBeInTheDocument()
   })
+
+  it('a recording started anywhere locks the other screens, and its take is listed after', async () => {
+    vi.mocked(api.settings).mockResolvedValue(NONE)
+    render(<App />)
+    await waitFor(() => expect(api.watchCameras).toHaveBeenCalled())
+    const rec = { recording: true, take: '2026-12-23/15-00-00', mode: 'singles', elapsed_s: 65, cameras: [], minutes_left: 90, saved: null, error: null }
+    send({ type: 'recording', ...rec })
+    expect(screen.getByTestId('recording')).toHaveTextContent('Recording 1:05')
+    await userEvent.click(screen.getByRole('button', { name: 'Live calling' }))
+    expect(screen.getByText('A take is being recorded. Stop it to call lines live.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Takes' }))
+    expect(screen.getByTestId('take-pick')).toBeDisabled()
+    vi.mocked(api.takes).mockClear()
+    send({ type: 'recording', ...rec, recording: false, take: null, saved: rec.take })
+    await waitFor(() => expect(api.takes).toHaveBeenCalled())
+    expect(screen.queryByTestId('recording')).toBeNull()
+  })
 })
