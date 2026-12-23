@@ -52,9 +52,9 @@ def sf(paths):
 def make(paths, sf, loop):
     managers = []
 
-    def build(speed=None, gate=None):
+    def build(speed=None, gate=None, cameras=None):
         bc = Broadcaster()
-        rm = RunManager(paths, sf, bc, speed, gate=gate)
+        rm = RunManager(paths, sf, bc, speed, gate=gate, cameras=cameras)
         rm.bind_loop(loop)
         client = on_loop(loop, bc.register)
         managers.append(rm)
@@ -307,8 +307,8 @@ def live_groups():
     }
 
 
-def make_live(make, link):
-    rm, client = make()
+def make_live(make, link, **kw):
+    rm, client = make(**kw)
     groups, by = live_groups()
     link.groups = groups
     rm.set_live_parts(link_factory=lambda cams: link,
@@ -506,3 +506,40 @@ def test_a_failing_camera_shutdown_still_ends_the_run(sf, make):
     assert rm.state == "idle"
     with sf() as s:
         assert store.get_run(s, run_id).status == "stopped"
+
+
+class Cameras:
+    """CameraMonitor's face for a run."""
+
+    def __init__(self):
+        self.log = []
+
+    def hold(self):
+        self.log.append("hold")
+
+    def release(self):
+        self.log.append("release")
+
+
+def test_a_run_holds_the_idle_streams_until_it_ends(make):
+    cams, link = Cameras(), FakeLink([0, 1, 2], [], hold=True)
+    rm, _ = make_live(make, link, cameras=cams)
+    link.open = lambda: cams.log.append("open")
+    rm.start_live(TAKE_ID, "singles", "near")
+    assert cams.log == ["hold", "open"]
+    with pytest.raises(RunBusy):
+        rm.start_live(TAKE_ID, "singles", "near")
+    assert cams.log == ["hold", "open"]
+    rm.stop()
+    assert cams.log == ["hold", "open", "release"]
+
+
+def test_a_failed_start_gives_the_cameras_back_once(make, monkeypatch):
+    cams = Cameras()
+    rm, _ = make_live(make, FakeLink([0, 1, 2], [], open_error=RuntimeError("no camera")), cameras=cams)
+    with pytest.raises(RuntimeError):
+        rm.start_live(TAKE_ID, "singles", "near")
+    assert cams.log == ["hold", "release"]
+    with pytest.raises(ValueError):
+        rm.start_live(TAKE_ID, "singles", "far")  # not calibrated
+    assert cams.log == ["hold", "release"] * 2

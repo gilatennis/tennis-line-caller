@@ -70,3 +70,9 @@ def test_discover_uses_injected_discovery(paths):
         rows = by_id(c.post("/api/cameras/discover").json())
     assert rows[0] == {"id": 0, "position": "BASELINE_NEAR", "available": True, "ip": "10.0.0.5", "state": "idle"}
     assert rows[1] == {"id": 1, "position": "NET_NEAR_LEFT", "available": False, "ip": None, "state": "offline"}
+
+
+def test_watch_asks_the_monitor(client):
+    seen = [{"id": 0, "state": "streaming"}]
+    client.app.state.camera_monitor = NS(watch=lambda: seen, close=lambda: None)
+    assert client.post("/api/cameras/watch").json() == seen

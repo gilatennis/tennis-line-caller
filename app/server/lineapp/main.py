@@ -9,9 +9,11 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from . import store
 from .broadcaster import Broadcaster
+from .camera_monitor import CameraMonitor
 from .config import Paths
 from .db import make_engine, migrate, session_factory
 from .deps import (  # noqa: F401  (re-exported providers)
+    get_camera_monitor,
     get_discovery,
     get_paths,
     get_run_manager,
@@ -31,7 +33,10 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
         migrate(paths.db)
         app.state.engine = make_engine(paths.db)
         app.state.session_factory = session_factory(app.state.engine)
-        app.state.run_manager = RunManager(paths, app.state.session_factory, app.state.broadcaster, speed, gate=gate)
+        app.state.camera_monitor = CameraMonitor(paths.rig_file, app.state.broadcaster.publish_preview_threadsafe)
+        app.state.run_manager = RunManager(
+            paths, app.state.session_factory, app.state.broadcaster, speed, gate=gate, cameras=app.state.camera_monitor
+        )
         with app.state.session_factory() as s:
             store.mark_interrupted(s)
         app.state.run_manager.bind_loop(asyncio.get_running_loop())
@@ -40,6 +45,7 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
         finally:
             try:
                 await run_in_threadpool(app.state.run_manager.stop)
+                await run_in_threadpool(app.state.camera_monitor.close)
             finally:
                 app.state.engine.dispose()
 

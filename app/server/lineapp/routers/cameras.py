@@ -11,7 +11,7 @@ from linecaller.core.court_draw import draw_court_overlay
 
 from .. import store, takes
 from ..config import Paths
-from ..deps import get_discovery, get_paths, get_session
+from ..deps import get_camera_monitor, get_discovery, get_paths, get_session
 
 router = APIRouter()
 
@@ -92,3 +92,9 @@ async def discover(disc=Depends(get_discovery)):
         }
         for c in disc.all_cameras
     ]
+
+
+@router.post("/cameras/watch")
+def watch(monitor=Depends(get_camera_monitor)):
+    """Asked again every few seconds by a page that shows the cameras; the streams stop when nobody asks."""
+    return monitor.watch()

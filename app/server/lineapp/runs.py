@@ -133,9 +133,11 @@ class RunManager:
         speed: float | None = 1.0,
         *,
         gate: tuple[int, threading.Event] | None = None,
+        cameras=None,
     ):
+        """cameras: the CameraMonitor, which gives up the camera ports while a run is starting or running."""
         self._paths, self._sf, self._bc = paths, session_factory, broadcaster
-        self._speed, self._gate = speed, gate
+        self._speed, self._gate, self._cameras = speed, gate, cameras
         self._lock = threading.Lock()
         self._start_lock = threading.Lock()
         self.starting = False  # a start holds the lock: the state is still idle, but settings must not change
@@ -276,10 +278,20 @@ class RunManager:
             if self._thread is not None:
                 self._thread.join()  # the previous worker has set its final state; let it exit
             self.starting = True
-            yield
+            if self._cameras is not None:
+                self._cameras.hold()
+            try:
+                yield
+            except BaseException:  # no worker: nobody else would give the cameras back
+                self._release_cameras()
+                raise
         finally:
             self.starting = False
             self._start_lock.release()
+
+    def _release_cameras(self) -> None:
+        if self._cameras is not None:
+            self._cameras.release()
 
     def _launch(self, take, source, sess, preview, take_mode, extra, stats=None, stop=None, run_log=None) -> int:
         """Create the run row and start the worker; closes preview if that fails. Under _starting()."""
@@ -379,6 +391,7 @@ class RunManager:
                 preview.close()  # a live run closes its cameras here; the run must end even if that fails
             except Exception:
                 log.exception("run %s: could not close its pictures or cameras", run_id)
+            self._release_cameras()
             try:
                 with self._sf() as s:
                     store.finish_run(s, run_id, status, err)
