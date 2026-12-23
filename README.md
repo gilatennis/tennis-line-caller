@@ -45,6 +45,21 @@ tab shows that take instead: press **Close** in the top bar to go back to the ca
 
 Recording needs about 25 GB of disk space per hour. It stops by itself, and keeps the take, before the disk is full.
 
+### At the court without a monitor
+
+On the GPU box the app starts by itself at power-on (`app/server/lineapp.service`), so don't also start it by hand.
+
+1. Connect the computer to the court router (network `tennis-line-caller`, addresses 192.168.0.x), by cable if
+   possible, and switch it on. No monitor, keyboard, login or internet is needed.
+2. Connect the MacBook to the same router and open `http://192.168.0.199:8100` (cable) or
+   `http://192.168.0.198:8100` (Wi-Fi). Calls are spoken by the MacBook.
+3. Before unplugging it, shut it down: `ssh kevin@192.168.0.199`, then `sudo poweroff`.
+
+If the page does not open, wait a minute after power-on and try the other address. Then, over ssh:
+`systemctl --user status lineapp` (is it running), `systemctl --user restart lineapp`, and
+`journalctl --user -u lineapp -n 50` (its log). After updating the code, restart it the same way. To use `main.py`,
+first stop the app with `systemctl --user stop lineapp`.
+
 First-time install, sounds, limits and troubleshooting: [`app/README.md`](app/README.md).
 
 ## Process a recorded take (command line)

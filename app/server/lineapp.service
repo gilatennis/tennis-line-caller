@@ -1,0 +1,21 @@
+# Runs the web app from power-on, without a login. Install (once):
+#   ln -s ~/projects/tennis-line-caller/app/server/lineapp.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now lineapp && loginctl enable-linger
+# Restart after an update: systemctl --user restart lineapp     Log: journalctl --user -u lineapp -f
+[Unit]
+Description=Tennis line caller web app
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/projects/tennis-line-caller/app/server
+ExecStart=%h/.pyenv/versions/tennis-analysis-env/bin/python -m lineapp
+# The login shell sets these for the GPU; a service does not read it.
+Environment=HSA_OVERRIDE_GFX_VERSION=10.3.0 ROCM_PATH=/opt/rocm PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=3
+# Only the app: a take's video that is being prepared goes on through a restart.
+KillMode=process
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
