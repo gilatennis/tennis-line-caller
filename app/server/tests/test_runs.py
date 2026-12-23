@@ -319,7 +319,7 @@ def make_live(make, link, **kw):
 def test_live_run_publishes_calls_and_closes_the_link(sf, loop, make):
     link = FakeLink([0, 1, 2], [])
     rm, client = make_live(make, link)
-    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    run_id = rm.start_live("singles", "near")
     rm.wait(5)
     assert link.opened and link.closed
     with sf() as s:
@@ -333,7 +333,7 @@ def test_live_run_publishes_calls_and_closes_the_link(sf, loop, make):
 def test_live_run_saves_its_log(sf, make, paths):
     link = FakeLink([0, 1, 2], [])
     rm, _ = make_live(make, link)
-    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    run_id = rm.start_live("singles", "near")
     rm.wait(5)
     folder = paths.live_runs / str(run_id)
     assert json.loads((folder / "run.json").read_text())["half"] == "near"
@@ -350,7 +350,7 @@ def test_live_run_stopped_mid_rally_logs_the_calls_made_after_stop(sf, make, pat
     link = FakeLink([0, 1, 2], [], hold=True)
     rm, _ = make_live(make, link)
     link.groups = link.groups[: 2 * 110]  # frames 0..109: the second bounce is still open (finish calls it)
-    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    run_id = rm.start_live("singles", "near")
     wait_until(lambda: rm.snapshot()["live"]["frames"] >= 110)
     with sf() as s:
         wait_until(lambda: len(store.list_calls(s, run_id)) == 1)
@@ -375,7 +375,7 @@ def test_run_log_failure_does_not_stop_live_calling(sf, make, monkeypatch):
     monkeypatch.setattr(runs.RunLog, "frame", boom)
     link = FakeLink([0, 1, 2], [])
     rm, _ = make_live(make, link)
-    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    run_id = rm.start_live("singles", "near")
     rm.wait(5)
     with sf() as s:
         assert store.get_run(s, run_id).status == "done"
@@ -391,7 +391,7 @@ def test_run_log_open_failure_does_not_stop_live_calling(sf, make, monkeypatch):
     monkeypatch.setattr(runs.RunLog, "open", boom)
     link = FakeLink([0, 1, 2], [])
     rm, _ = make_live(make, link)
-    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    run_id = rm.start_live("singles", "near")
     rm.wait(5)
     with sf() as s:
         assert store.get_run(s, run_id).status == "done"
@@ -401,7 +401,7 @@ def test_run_log_open_failure_does_not_stop_live_calling(sf, make, monkeypatch):
 def test_live_run_stops_on_request(sf, loop, make):
     link = FakeLink([0, 1, 2], [], hold=True)
     rm, _ = make_live(make, link)
-    rm.start_live(TAKE_ID, "singles", "near")
+    rm.start_live("singles", "near")
     wait_until(lambda: rm.snapshot()["live"]["frames"] > 0)
     rm.stop()
     assert rm.snapshot()["status"] == "stopped" and link.closed
@@ -410,7 +410,7 @@ def test_live_run_stops_on_request(sf, loop, make):
 def test_live_summary_names_cameras_whose_clock_is_off(make):
     link = FakeLink([0, 1, 2], [], hold=True)
     rm, _ = make_live(make, link)
-    rm.start_live(TAKE_ID, "singles", "near")
+    rm.start_live("singles", "near")
     assert rm.snapshot()["live"]["clock_off"] == []
     link.clock_off[1] = True
     assert rm.snapshot()["live"]["clock_off"] == [1]
@@ -421,7 +421,7 @@ def test_live_refuses_a_half_without_two_calibrated_cameras(make):
     link = FakeLink([3, 4, 5], [])
     rm, _ = make_live(make, link)
     with pytest.raises(ValueError, match="far half needs calibrating"):
-        rm.start_live(TAKE_ID, "singles", "far")
+        rm.start_live("singles", "far")
     assert not link.opened and rm.state == "idle"
 
 
@@ -430,7 +430,7 @@ def test_live_closes_the_link_when_the_start_fails(make, monkeypatch):
     rm, _ = make_live(make, link)
     monkeypatch.setattr(store, "create_run", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db down")))
     with pytest.raises(RuntimeError, match="db down"):
-        rm.start_live(TAKE_ID, "singles", "near")
+        rm.start_live("singles", "near")
     assert link.opened and link.closed
 
 
@@ -438,35 +438,36 @@ def test_live_closes_the_link_when_opening_it_fails(make):
     link = FakeLink([0, 1, 2], [], open_error=RuntimeError("controller failed"))
     rm, _ = make_live(make, link)
     with pytest.raises(RuntimeError, match="controller failed"):
-        rm.start_live(TAKE_ID, "singles", "near")
+        rm.start_live("singles", "near")
     assert link.closed and rm.state == "idle"
 
 
 def test_replay_and_live_share_one_slot(make):
     link = FakeLink([0, 1, 2], [], hold=True)
     rm, _ = make_live(make, link)
-    rm.start_live(TAKE_ID, "singles", "near")
+    rm.start_live("singles", "near")
     with pytest.raises(RunBusy):
         rm.start(TAKE_ID, "singles", "cache")
     rm.stop()
 
 
-def test_live_with_a_bad_take_file_never_opens_the_cameras(make, paths):
-    link = FakeLink([0, 1, 2], [])
-    rm, _ = make_live(make, link)
-    (paths.recordings / TAKE_ID / "take.json").write_text("{bad")
-    with pytest.raises(ValueError):
-        rm.start_live(TAKE_ID, "singles", "near")
-    assert not link.opened and rm.state == "idle"
+def test_live_uses_one_calibration_day_for_the_half(make, paths, sf):
+    """Camera 0 redone today: camera 1's older calibration must not be mixed in."""
+    from datetime import date
 
-
-def test_live_leaves_out_a_camera_moved_during_the_take(make, paths):
-    (paths.recordings / TAKE_ID / "take.json").write_text('{"camera_moves": {"0": 50}}')
-    link = FakeLink([1, 2], [])
+    today = paths.calibration / date.today().isoformat()
+    today.mkdir()
+    (today / "cam0.json").write_text((paths.calibration / "2026-01-01" / "cam0.json").read_text())
+    link = FakeLink([0, 1], [])
     rm, _ = make_live(make, link)
-    with pytest.raises(ValueError, match="1 of 3 cameras done; camera 0 was moved"):  # the fixture calibrates 0 and 1
-        rm.start_live(TAKE_ID, "singles", "near")
-    assert not link.opened
+    with pytest.raises(ValueError, match="1 of 3 cameras done"):
+        rm.start_live("singles", "near")
+    (today / "cam1.json").write_text((paths.calibration / "2026-01-01" / "cam1.json").read_text())
+    run_id = rm.start_live("doubles", "near")
+    rm.wait(5)
+    with sf() as s:
+        run = store.get_run(s, run_id)
+        assert (run.take, run.mode) == (f"{today.name}/live", "doubles")
 
 
 @pytest.mark.parametrize("cams, off, why", [([0], [], "Not answering: camera 1"), ([0, 1], [1], "Clock off: camera 1")])
@@ -475,7 +476,7 @@ def test_live_needs_two_ready_cameras(make, cams, off, why):
     link.clock_off = {c: c in off for c in cams}
     rm, _ = make_live(make, link)
     with pytest.raises(RuntimeError, match=why):
-        rm.start_live(TAKE_ID, "singles", "near")
+        rm.start_live("singles", "near")
     assert link.closed and rm.state == "idle"
 
 
@@ -487,7 +488,7 @@ def test_run_is_active_while_live_calling_starts(make):
     seen = []
     rm.set_live_parts(detector_factory=lambda: seen.append(run_active(rm)) or (lambda ims: [[] for _ in ims]))
     assert not run_active(rm)
-    rm.start_live(TAKE_ID, "singles", "near")
+    rm.start_live("singles", "near")
     assert seen == [True]
     rm.stop()
     assert not run_active(rm)
@@ -501,7 +502,7 @@ def test_a_failing_camera_shutdown_still_ends_the_run(sf, make):
         raise OSError("teardown failed")
 
     link.close = broken
-    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    run_id = rm.start_live("singles", "near")
     rm.stop()
     assert rm.state == "idle"
     with sf() as s:
@@ -525,10 +526,10 @@ def test_a_run_holds_the_idle_streams_until_it_ends(make):
     cams, link = Cameras(), FakeLink([0, 1, 2], [], hold=True)
     rm, _ = make_live(make, link, cameras=cams)
     link.open = lambda: cams.log.append("open")
-    rm.start_live(TAKE_ID, "singles", "near")
+    rm.start_live("singles", "near")
     assert cams.log == ["hold", "open"]
     with pytest.raises(RunBusy):
-        rm.start_live(TAKE_ID, "singles", "near")
+        rm.start_live("singles", "near")
     assert cams.log == ["hold", "open"]
     rm.stop()
     assert cams.log == ["hold", "open", "release"]
@@ -538,8 +539,8 @@ def test_a_failed_start_gives_the_cameras_back_once(make, monkeypatch):
     cams = Cameras()
     rm, _ = make_live(make, FakeLink([0, 1, 2], [], open_error=RuntimeError("no camera")), cameras=cams)
     with pytest.raises(RuntimeError):
-        rm.start_live(TAKE_ID, "singles", "near")
+        rm.start_live("singles", "near")
     assert cams.log == ["hold", "release"]
     with pytest.raises(ValueError):
-        rm.start_live(TAKE_ID, "singles", "far")  # not calibrated
+        rm.start_live("singles", "far")  # not calibrated
     assert cams.log == ["hold", "release"] * 2

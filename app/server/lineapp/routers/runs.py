@@ -92,22 +92,14 @@ def start_run(
 
 class StartLive(BaseModel):
     half: Literal["near", "far"]
+    mode: Literal["singles", "doubles"] = "singles"
 
 
 @router.post("/live", status_code=201)
-def start_live(
-    body: StartLive,
-    rm: RunManager = Depends(get_run_manager),
-    s: Session = Depends(get_session),
-    paths: Paths = Depends(get_paths),
-):
-    """Live calling on one half. Uses the chosen take's day calibration; blocks while the cameras start."""
-    take = store.get_setting(s, "take")
-    if not take:
-        raise HTTPException(422, "Choose a take from today first: live calling uses its calibration")
-    mode = settings.effective_mode(s, paths)
+def start_live(body: StartLive, rm: RunManager = Depends(get_run_manager)):
+    """Live calling on one half, with its newest calibration; blocks while the cameras start."""
     try:
-        return {"run_id": rm.start_live(take, mode, body.half)}
+        return {"run_id": rm.start_live(body.mode, body.half)}
     except PortsBusy as e:
         raise HTTPException(409, str(e))
     except ValueError as e:  # half not calibrated, bad mode

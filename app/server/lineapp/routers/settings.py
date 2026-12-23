@@ -40,6 +40,8 @@ def put_settings(
         if mode is None:
             mode = settings.take_mode(paths, body.take)  # None for an unreadable take.json: keep the stored mode
         store.set_setting(s, "take", body.take)
+    elif "take" in body.model_fields_set:  # an explicit null closes the take
+        store.delete_setting(s, "take")
     if mode is not None:
         store.set_setting(s, "mode", mode)
     return settings.publish(request, s, paths)

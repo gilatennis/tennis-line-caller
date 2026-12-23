@@ -28,12 +28,19 @@ def _calibration_file(paths: Paths, take: str, cam: int):
 
 
 @router.get("/cameras")
-def list_cameras(take: str | None = None, s: Session = Depends(get_session), paths: Paths = Depends(get_paths)):
-    take, d = _take_dir(paths, s, take)
+def list_cameras(take: str | None = None, paths: Paths = Depends(get_paths)):
+    """The rig's cameras with a take's videos and calibration, or, without a take, with the calibration live
+    calling would use (each half's newest: calib_day)."""
+    d = takes.resolve(paths, take) if take else None
+    rig = sorted(rig_mod.load_rig(paths.rig_file).cameras, key=lambda c: c.id)
+    if take:
+        days = {c.half: take.split("/")[0] for c in rig}
+    else:
+        days = {h: takes.live_calib_day(paths, [c.id for c in rig if c.half == h]) for h in {c.half for c in rig}}
     out = []
-    for c in sorted(rig_mod.load_rig(paths.rig_file).cameras, key=lambda c: c.id):
-        video = takes.video_of(d, c.id)
-        cal_file = _calibration_file(paths, take, c.id)
+    for c in rig:
+        video = takes.video_of(d, c.id) if d else None
+        cal_file = paths.calibration / days[c.half] / f"cam{c.id}.json"
         rms = None
         if cal_file.is_file():
             try:
@@ -49,6 +56,7 @@ def list_cameras(take: str | None = None, s: Session = Depends(get_session), pat
                 "fps": takes.video_fps(video) if video else None,
                 "calibrated": cal_file.is_file(),
                 "rms_px": rms,
+                "calib_day": days[c.half],
             }
         )
     return out

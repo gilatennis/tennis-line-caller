@@ -1,4 +1,6 @@
 import json
+import shutil
+from datetime import date
 from types import SimpleNamespace as NS
 
 import cv2
@@ -38,10 +40,15 @@ def test_camera_without_video_is_listed_offline(client):
     assert client.get("/api/cameras/2/frame", params={"take": TAKE_ID}).status_code == 404
 
 
-def test_take_defaults_to_setting(client):
-    assert client.get("/api/cameras").status_code == 422
-    client.put("/api/settings", json={"take": TAKE_ID})
-    assert len(client.get("/api/cameras").json()) == 6
+def test_without_a_take_lists_the_calibration_live_calling_uses(client, paths):
+    client.put("/api/settings", json={"take": TAKE_ID})  # an open take does not matter here
+    got = by_id(client.get("/api/cameras").json())
+    assert got[0]["has_video"] is False and got[0]["calibrated"] and got[0]["calib_day"] == "2026-01-01"
+    assert got[3]["half"] == "far" and not got[3]["calibrated"]
+    assert got[3]["calib_day"] == date.today().isoformat()
+    (paths.calibration / "2999-01-01").mkdir()
+    shutil.copy(paths.calibration / "2026-01-01" / "cam0.json", paths.calibration / "2999-01-01")
+    assert by_id(client.get("/api/cameras").json())[0]["calib_day"] == "2026-01-01"
     assert client.get("/api/cameras", params={"take": "2026-01-01/99-99-99"}).status_code == 404
 
 

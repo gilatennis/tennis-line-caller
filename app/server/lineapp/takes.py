@@ -1,5 +1,6 @@
 import re
 import shutil
+from datetime import date
 from pathlib import Path
 
 import cv2
@@ -42,6 +43,15 @@ def trash(paths: Paths, take_id: str) -> Path:
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(src, dst)  # a plain rename fails when recordings/ is on another disk
     return dst
+
+
+def live_calib_day(paths: Paths, cams) -> str:
+    """The day whose calibration live calling uses for these cameras (one half): the newest up to today with
+    any of them calibrated, so days are never mixed within a half; today when there is none."""
+    today = date.today().isoformat()
+    days = [d.name for d in paths.calibration.glob("????-??-??") if d.name <= today]
+    return next((d for d in sorted(days, reverse=True)
+                 if any((paths.calibration / d / f"cam{c}.json").is_file() for c in cams)), today)
 
 
 def calib_dir(paths: Paths, take_id: str) -> Path:

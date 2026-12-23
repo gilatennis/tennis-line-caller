@@ -291,11 +291,13 @@ def test_live_errors(client):
     assert client.post("/api/live", json={"half": "middle"}).status_code == 422
 
 
-def test_live_needs_a_chosen_take(client):
+def test_live_needs_no_take_and_takes_its_own_mode(client):
     live_client(client, _Link())
-    select(client, take=None)
-    r = client.post("/api/live", json={"half": "near"})
-    assert r.status_code == 422 and "take" in r.json()["detail"]
+    r = client.post("/api/live", json={"half": "near", "mode": "doubles"})
+    assert r.status_code == 201
+    state = client.get("/api/runs/current").json()["state"]
+    assert (state["take"], state["mode"]) == ("2026-01-01/live", "doubles")
+    client.post("/api/runs/current/stop")
 
 
 def test_a_live_run_has_no_stills(client):

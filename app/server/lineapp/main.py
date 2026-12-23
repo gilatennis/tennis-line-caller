@@ -39,6 +39,7 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
         )
         with app.state.session_factory() as s:
             store.mark_interrupted(s)
+            store.delete_setting(s, "take")  # the app opens on the cameras, not on the last take
         app.state.run_manager.bind_loop(asyncio.get_running_loop())
         try:
             yield

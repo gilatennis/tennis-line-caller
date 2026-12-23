@@ -217,21 +217,18 @@ class RunManager:
         self._link_factory = link_factory or self._link_factory
         self._detector_factory = detector_factory or self._detector_factory
 
-    def start_live(self, take: str, mode: str, half: str) -> int:
-        """Live calling on one half's cameras, with the chosen take's day calibration.
+    def start_live(self, mode: str, half: str) -> int:
+        """Live calling on one half's cameras, with that half's newest calibration (takes.live_calib_day).
 
-        A camera the take records as moved is left out: its calibration no longer holds. Raises ValueError
-        when fewer than 2 calibrated cameras remain or take.json is bad, RuntimeError when fewer than 2
+        Raises ValueError when fewer than 2 cameras are calibrated that day, RuntimeError when fewer than 2
         answer with a good clock, and whatever CameraLink.open raises (PortsBusy, RuntimeError)."""
         with self._starting():
-            take_dir = takes.resolve(self._paths, take)
-            calib = takes.calib_dir(self._paths, take)
             cams = [c.id for c in rig.load_rig(self._paths.rig_file).cameras if c.half == half]
-            take_mode, moves = match_settings.load_mode(take_dir), match_settings.load_camera_moves(take_dir)
-            calibrated = [c for c in cams if (calib / f"cam{c}.json").exists() and c not in moves]
+            take = f"{takes.live_calib_day(self._paths, cams)}/live"  # not a recorded take: names the day used
+            calib = takes.calib_dir(self._paths, take)
+            calibrated = [c for c in cams if (calib / f"cam{c}.json").exists()]
             if len(calibrated) < MIN_LIVE_CAMERAS:
-                moved = "".join(f"; camera {c} was moved during this take" for c in cams if c in moves)
-                raise ValueError(f"The {half} half needs calibrating: {len(calibrated)} of {len(cams)} cameras done{moved}")
+                raise ValueError(f"The {half} half needs calibrating: {len(calibrated)} of {len(cams)} cameras done")
             if self._detect is None:
                 self._detect = self._detector_factory()  # slow the first time: loads the model
             link = self._link_factory(calibrated)
@@ -263,7 +260,7 @@ class RunManager:
                 preview.close()
                 raise
             return self._launch(
-                take, "live", sess, preview, take_mode, {"half": half}, stats=stats, stop=stop,
+                take, "live", sess, preview, mode, {"half": half}, stats=stats, stop=stop,
                 run_log=run_log,
             )
 

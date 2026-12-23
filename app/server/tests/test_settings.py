@@ -74,3 +74,13 @@ def test_run_uses_settings_mode_default(client, paths):
     rid = client.post("/api/runs", json={"source": "cache"}).json()["run_id"]
     client.app.state.run_manager.wait(10)
     assert client.get(f"/api/runs/{rid}").json()["mode"] == "doubles"
+
+
+def test_null_closes_the_take_and_a_restart_too(client, paths):
+    client.put("/api/settings", json={"take": TAKE_ID})
+    client.put("/api/settings", json={"mode": "doubles"})
+    assert client.get("/api/settings").json()["take"] == TAKE_ID  # not mentioned: stays open
+    assert client.put("/api/settings", json={"take": None}).json()["take"] is None
+    client.put("/api/settings", json={"take": TAKE_ID})
+    with TestClient(create_app(paths)) as c:
+        assert c.get("/api/settings").json()["take"] is None
