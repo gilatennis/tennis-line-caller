@@ -26,6 +26,12 @@ function chipText(bad: CameraTile[]) {
 }
 
 function runText(run: RunState) {
+  if (run.source === 'live') {
+    if (run.state === 'running') return `Live: ${run.half ?? 'one'} half`
+    if (run.state === 'stopping') return 'Stopping live calling'
+    if (run.state === 'error') return 'Live calling failed'
+    return null
+  }
   if (run.state === 'running') return `Replaying${run.n_frames > 0 ? ` ${run.frame}/${run.n_frames}` : ''}`
   if (run.state === 'stopping') return 'Stopping replay'
   if (run.state === 'error') return 'Replay failed'

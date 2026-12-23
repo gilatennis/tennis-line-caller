@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accuracyLabel, IDLE_RUN, liveRun, needsCalibrating, positionName, runForTake } from './setup'
+import { accuracyLabel, IDLE_RUN, liveCalibration, liveRun, needsCalibrating, positionName, runForTake } from './setup'
 import type { CameraTile } from './types'
 
 const cam = (id: number, over: Partial<CameraTile> = {}): CameraTile => ({
@@ -40,5 +40,16 @@ describe('positionName', () => {
   it('turns rig positions into plain names', () => {
     expect(positionName('NET_NEAR_LEFT')).toBe('Net, near left')
     expect(positionName('BASELINE_FAR')).toBe('Far baseline')
+  })
+})
+
+describe('liveCalibration', () => {
+  const cam = { calibrated: true, rms_px: 0.8 } as CameraTile
+  const now = new Date(2026, 11, 23, 9)
+  it('is good only when from today and accurate', () => {
+    expect(liveCalibration(cam, '2026-12-23/08-00-00', now)).toEqual({ label: 'Calibrated today (0.8 px)', good: true })
+    expect(liveCalibration(cam, '2026-09-15/11-05-57', now)).toEqual({ label: 'Calibrated 15 September 2026 (0.8 px)', good: false })
+    expect(liveCalibration({ ...cam, rms_px: 2.3 }, '2026-12-23/08-00-00', now)).toEqual({ label: 'Calibrated today (2.3 px, redo)', good: false })
+    expect(liveCalibration({ ...cam, calibrated: false, rms_px: null }, '2026-12-23/08-00-00', now).label).toBe('Not calibrated')
   })
 })

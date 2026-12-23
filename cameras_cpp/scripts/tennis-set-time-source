@@ -17,7 +17,9 @@ for o in "${BASH_REMATCH[@]:1}"; do
   ((o <= 255)) || { echo "bad address: $ip" >&2; exit 2; }
 done
 
-line="server $ip port $NTP_PORT iburst"
+# Poll every 16 s (2^4). By default chrony backs off to minutes between polls, and
+# then one reading delayed by Wi-Fi can put the clock several ms off.
+line="server $ip port $NTP_PORT iburst minpoll 4 maxpoll 4"
 mkdir -p "$(dirname "$FILE")"
 if [[ -f "$FILE" && "$(cat "$FILE")" == "$line" ]]; then
   # Same server as before, but chrony has likely backed off (up to minutes

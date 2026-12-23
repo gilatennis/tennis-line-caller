@@ -3,7 +3,8 @@ import { render, screen, waitFor, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import CameraGrid, { createPreviewStore } from './CameraGrid'
 import * as api from '../api'
-import type { CameraTile } from '../types'
+import { IDLE_RUN } from '../setup'
+import type { CameraTile, RunState } from '../types'
 
 const POS = ['BASELINE_FAR', 'NET_FAR_LEFT', 'NET_FAR_RIGHT', 'NET_NEAR_LEFT', 'NET_NEAR_RIGHT', 'BASELINE_NEAR']
 const cams: CameraTile[] = POS.map((position, i) => ({
@@ -78,6 +79,34 @@ describe('CameraGrid', () => {
     act(() => store.publish(0, new Blob(['b'])))
     await waitFor(() => expect(within(tiles[0]).getByRole('img')).toHaveAttribute('src', 'blob:u1'))
     expect(revoke).toHaveBeenCalledWith('blob:u0')
+  })
+
+  it('says which cameras are live, left out, or not in the run', async () => {
+    const run: RunState = {
+      ...IDLE_RUN, state: 'running', source: 'live', half: 'near',
+      live: { frames: 1, cameras: [3, 5], searched_fps: 30, lag_s: 0.4, clock_off: [4] },
+    }
+    render(<CameraGrid {...props} running run={run} />)
+    const tiles = await screen.findAllByTestId('cam-tile')
+    expect(within(tiles[0]).getByText('Not in this run')).toBeInTheDocument()
+    expect(within(tiles[0]).getByText('Live calling is running on the near half only.')).toBeInTheDocument()
+    expect(within(tiles[0]).queryByText('waiting for preview')).toBeNull()
+    expect(within(tiles[3]).getByText('Live')).toBeInTheDocument()
+    expect(within(tiles[4]).getByText('Clock off: left out')).toBeInTheDocument()
+  })
+
+  it('shows the calibration day during live calling, not a line accuracy', async () => {
+    const run: RunState = { ...IDLE_RUN, state: 'running', source: 'live', half: 'far' }
+    render(<CameraGrid {...props} running run={run} />)
+    const old = await screen.findByText('Calibrated 1 December 2026 (0.4 px)')
+    expect(old).toHaveClass('redo')
+    expect(screen.queryByText(/Line accuracy/)).toBeNull()
+    expect(screen.queryByText('60 fps')).toBeNull()
+  })
+
+  it('labels the pictures as stills when nothing is running', async () => {
+    render(<CameraGrid {...props} />)
+    expect(await screen.findAllByText('Still from the take')).toHaveLength(5)
   })
 
   it('marks the full-width baseline tiles as wide', async () => {

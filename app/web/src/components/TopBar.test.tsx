@@ -59,6 +59,12 @@ describe('TopBar', () => {
     expect(api.cameras).toHaveBeenCalledTimes(2)
   })
 
+  it('names the half during live calling instead of calling it a replay', async () => {
+    render(<TopBar {...props} run={{ ...idle, state: 'running', status: 'running', source: 'live', half: 'near' }} />)
+    expect(screen.getByTestId('run-state')).toHaveTextContent('Live: near half')
+    await act(async () => {})
+  })
+
   it('shows replay progress while running', async () => {
     render(<TopBar {...props} run={{ ...idle, state: 'running', status: 'running', frame: 30, n_frames: 600 }} />)
     expect(screen.getByTestId('run-state')).toHaveTextContent('Replaying 30/600')

@@ -160,4 +160,15 @@ describe('Replay in live mode', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start live calling' }))
     expect(await screen.findByText(/Quit main.py first/)).toBeInTheDocument()
   })
+
+  it('says which calibration is used and warns when it is not from today', () => {
+    const { rerender } = render(<Replay {...G} live run={IDLE} calls={[]} fresh={null} calibrationTake="2026-01-02/10-00-00" />)
+    expect(screen.getByText(/calibration from 2 January 2026, not from today/)).toHaveClass('error')
+    const d = new Date()
+    const today = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+    rerender(<Replay {...G} live run={IDLE} calls={[]} fresh={null} calibrationTake={`${today}/10-00-00`} />)
+    expect(screen.getByTestId('live-calibration')).toHaveTextContent('Using today’s court calibration.')
+    rerender(<Replay {...G} live run={IDLE} calls={[]} fresh={null} calibrationTake={null} />)
+    expect(screen.getByText(/Choose a take in Takes first/)).toBeInTheDocument()
+  })
 })

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as api from '../api'
 import { gridSlots } from '../layout'
-import { camAccuracy, positionName } from '../setup'
-import type { CameraTile, DiscoveredCamera } from '../types'
+import { camAccuracy, liveCalibration, positionName } from '../setup'
+import type { CameraTile, DiscoveredCamera, RunState } from '../types'
 
 /** Newest preview Blob per camera; tiles subscribe individually so previews never re-render App. */
 export interface PreviewStore {
@@ -47,11 +47,23 @@ function frameSrc(cam: number, take: string | null) {
   return api.cameraFrameUrl(cam, take ?? undefined)
 }
 
-function Tile({ cam, slot, take, running, previews, onOpen }: {
+interface Status { kind: 'still' | 'live' | 'unused' | 'warn'; label: string }
+
+/** What a tile's picture is right now, so a still, a live view and an unused camera are told apart. */
+function tileStatus(cam: CameraTile, running: boolean, run?: RunState): Status {
+  if (!running) return { kind: 'still', label: 'Still from the take' }
+  if (run?.source !== 'live') return { kind: 'live', label: 'Replay' }
+  if (run.half && cam.half !== run.half) return { kind: 'unused', label: 'Not in this run' }
+  if (run.live?.clock_off.includes(cam.id)) return { kind: 'warn', label: 'Clock off: left out' }
+  return { kind: 'live', label: 'Live' }
+}
+
+function Tile({ cam, slot, take, running, run, previews, onOpen }: {
   cam: CameraTile | null
   slot: { row: number; col: number; colSpan: number }
   take: string | null
   running: boolean
+  run?: RunState
   previews: PreviewStore
   onOpen: (id: number) => void
 }) {
@@ -66,14 +78,23 @@ function Tile({ cam, slot, take, running, previews, onOpen }: {
       </div>
     )
   }
+  const status = tileStatus(cam, running, run)
+  const unused = status.kind === 'unused'
   const src = running ? live : frameSrc(cam.id, take)
-  const acc = camAccuracy(cam)
+  const liveCalling = running && run?.source === 'live'
+  const acc = liveCalling && take ? liveCalibration(cam, take) : camAccuracy(cam)
   return (
-    <button className={`cam-tile${wide}`} data-testid="cam-tile" data-position={cam.position} style={style} onClick={() => onOpen(cam.id)}>
-      <div className="cam-title"><span>{positionName(cam.position)}</span> <span className="cam-id">cam {cam.id}</span></div>
-      {src ? <img src={src} alt={`camera ${cam.id}`} /> : <div className="cam-body">waiting for preview</div>}
+    <button className={`cam-tile${wide}${unused ? ' offline' : ''}`} data-testid="cam-tile" data-position={cam.position} style={style} disabled={unused} onClick={() => onOpen(cam.id)}>
+      <div className="cam-title">
+        <span>{positionName(cam.position)} <span className="cam-id">cam {cam.id}</span></span>
+        <span className={`cam-status ${status.kind}`}>{status.label}</span>
+      </div>
+      {unused
+        ? <div className="cam-body">Live calling is running on the {run?.half} half only.</div>
+        : src ? <img src={src} alt={`camera ${cam.id}`} /> : <div className="cam-body">waiting for preview</div>}
       <div className="cam-meta">
-        <span>{cam.fps != null ? `${Math.round(cam.fps)} fps` : 'Frame rate unknown'}</span>
+        {/* the frame rate is the take's video, not the live stream */}
+        {!liveCalling && <span>{cam.fps != null ? `${Math.round(cam.fps)} fps` : 'Frame rate unknown'}</span>}
         <span className={acc.good ? '' : 'redo'}>{acc.label}</span>
       </div>
     </button>
@@ -96,12 +117,14 @@ function Large({ cam, take, running, previews, onClose }: {
 interface Props {
   take: string | null
   running: boolean
+  /** The current run: tells which half is live and which cameras are left out. */
+  run?: RunState
   previews: PreviewStore
   /** Bumped by App after a calibration fit, so the accuracy shown here is fetched again. */
   calibrated?: number
 }
 
-export default function CameraGrid({ take, running, previews, calibrated = 0 }: Props) {
+export default function CameraGrid({ take, running, run, previews, calibrated = 0 }: Props) {
   const [cams, setCams] = useState<CameraTile[]>([])
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<number | null>(null)
@@ -147,7 +170,7 @@ export default function CameraGrid({ take, running, previews, calibrated = 0 }: 
       {openCam && <Large cam={openCam} take={take} running={running} previews={previews} onClose={() => setOpen(null)} />}
       {cams.length > 0 && <div className="cam-grid">
         {slots.map((s) => (
-          <Tile key={s.row * 10 + s.col} cam={s.cam} slot={s} take={take} running={running} previews={previews} onOpen={setOpen} />
+          <Tile key={s.row * 10 + s.col} cam={s.cam} slot={s} take={take} running={running} run={run} previews={previews} onOpen={setOpen} />
         ))}
       </div>}
     </div>

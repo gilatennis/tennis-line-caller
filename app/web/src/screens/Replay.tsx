@@ -3,6 +3,7 @@ import * as api from '../api'
 import CallList from '../components/CallList'
 import CourtMap from '../components/CourtMap'
 import StillPanel from '../components/StillPanel'
+import { isFromToday, takeParts } from '../setup'
 import { speak } from '../speech'
 import type { Call, RunState, Source } from '../types'
 
@@ -19,9 +20,11 @@ interface Props {
   visible?: boolean
   /** Live calling tab: half choice and Start/Stop live calling instead of the replay buttons; no stills. */
   live?: boolean
+  /** Live calling tab: the chosen take, whose day's court calibration the calls use. */
+  calibrationTake?: string | null
 }
 
-export default function Replay({ run, calls, fresh, hasDetections, visible = true, live = false }: Props) {
+export default function Replay({ run, calls, fresh, hasDetections, visible = true, live = false, calibrationTake = null }: Props) {
   const [showRejected, setShowRejected] = useState(false)
   const [selected, setSelected] = useState<Call | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -87,6 +90,18 @@ export default function Replay({ run, calls, fresh, hasDetections, visible = tru
         {run.state === 'error' && run.error && <span className="error">{run.error}</span>}
         {error && <span className="error">{error}</span>}
       </div>
+      {live && (
+        <div className="live-calibration" data-testid="live-calibration">
+          {!calibrationTake
+            ? <span className="error">Choose a take in Takes first: live calling uses its court calibration.</span>
+            : isFromToday(calibrationTake)
+              ? 'Using today’s court calibration.'
+              : <span className="error">
+                  Using the court calibration from {takeParts(calibrationTake).day}, not from today. If the cameras have
+                  moved since, the calls will be wrong: record and calibrate a take today, then choose it in Takes.
+                </span>}
+        </div>
+      )}
       {live ? (
         <div className="live-progress" data-testid="live-status">
           {active && run.live

@@ -99,7 +99,7 @@ export default function App() {
         {/* Cameras and Takes stay mounted while hidden, so Find cameras results, the chosen call and the replay survive a tab switch */}
         <div hidden={tab !== 'cameras'}>
           <section className="panel cameras">
-            <CameraGrid take={take} running={running} previews={previews} calibrated={calibrated} />
+            <CameraGrid take={take} running={running} run={run} previews={previews} calibrated={calibrated} />
           </section>
         </div>
         <div hidden={tab !== 'takes'}>
@@ -110,7 +110,7 @@ export default function App() {
           />
         </div>
         <div hidden={tab !== 'live'}>
-          <Replay live run={liveRun(run)} calls={calls} fresh={fresh} hasDetections={false} visible={tab === 'live'} />
+          <Replay live run={liveRun(run)} calls={calls} fresh={fresh} hasDetections={false} visible={tab === 'live'} calibrationTake={take} />
         </div>
         {tab === 'calibrate' && <Calibrate take={take} running={running} calibrated={calibrated} onFit={() => setCalibrated((n) => n + 1)} />}
       </main>
