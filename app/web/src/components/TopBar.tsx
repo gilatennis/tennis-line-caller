@@ -1,22 +1,27 @@
 import { useEffect, useState } from 'react'
 import * as api from '../api'
-import { needsCalibrating, positionName } from '../setup'
+import { liveCalibration, positionName, takeParts, type View } from '../setup'
+import type { SoundMode } from '../speech'
 import type { CameraTile, RunState } from '../types'
 
-export type Tab = 'cameras' | 'live' | 'takes' | 'calibrate'
+export type Tab = 'cameras' | 'live' | 'takes'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'cameras', label: 'Cameras' },
   { id: 'live', label: 'Live calling' },
   { id: 'takes', label: 'Takes' },
-  { id: 'calibrate', label: 'Calibrate' },
 ]
 
 interface Props {
   tab: Tab
   onTab: (t: Tab) => void
   run: RunState
-  /** The chosen take; its cameras' calibration decides the setup chip. */
+  view: View
+  /** The open take. */
   take: string | null
+  onCloseTake: () => void
+  onCalibrate: () => void
+  sound: SoundMode
+  onSound: (m: SoundMode) => void
   /** Bumped by App after a calibration fit, so the chip is checked again. */
   calibrated?: number
 }
@@ -38,16 +43,17 @@ function runText(run: RunState) {
   return null
 }
 
-export default function TopBar({ tab, onTab, run, take, calibrated = 0 }: Props) {
+export default function TopBar({ tab, onTab, run, view, take, onCloseTake, onCalibrate, sound, onSound, calibrated = 0 }: Props) {
   const [bad, setBad] = useState<CameraTile[]>([])
 
-  // Checked again after each fit, so the chip clears once the camera is calibrated.
+  // Checked again after each fit, so the chip clears once the camera is calibrated. A take needs none of this.
+  const cameras = view !== 'take'
   useEffect(() => {
-    if (!take) { setBad([]); return }
+    if (!cameras) { setBad([]); return }
     let live = true
-    api.cameras(take).then((c) => { if (live) setBad(needsCalibrating(c)) }, () => { if (live) setBad([]) })
+    api.cameras().then((c) => { if (live) setBad(c.filter((x) => !liveCalibration(x).good)) }, () => { if (live) setBad([]) })
     return () => { live = false }
-  }, [take, calibrated])
+  }, [cameras, calibrated])
 
   const status = runText(run)
   return (
@@ -61,8 +67,21 @@ export default function TopBar({ tab, onTab, run, take, calibrated = 0 }: Props)
         ))}
       </nav>
       {bad.length > 0 && (
-        <button className="setup-chip" onClick={() => onTab('calibrate')}>{chipText(bad)}</button>
+        <button className="setup-chip" onClick={onCalibrate}>{chipText(bad)}</button>
       )}
+      {view === 'take' && take && (
+        <span className="open-take" data-testid="open-take">
+          Viewing take {takeParts(take).day}, {takeParts(take).time}
+          <button onClick={onCloseTake} disabled={run.state === 'running' || run.state === 'stopping'}>Close</button>
+        </span>
+      )}
+      <label className="sound">
+        Calls{' '}
+        <select aria-label="Call sound" value={sound} onChange={(e) => onSound(e.target.value as SoundMode)}>
+          <option value="speech">Speech</option>
+          <option value="clips">Clips</option>
+        </select>
+      </label>
       {status && <span className="run-state" data-testid="run-state">{status}</span>}
       {run.state === 'error' && run.error && <span className="error">{run.error}</span>}
     </header>

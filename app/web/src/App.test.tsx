@@ -42,13 +42,14 @@ beforeEach(() => {
   vi.spyOn(api, 'settings').mockResolvedValue({ take: TAKE, mode: 'singles', take_mode: 'singles' })
   vi.spyOn(api, 'cameras').mockResolvedValue([])
   vi.spyOn(api, 'runs').mockResolvedValue([])
+  vi.spyOn(api, 'watchCameras').mockResolvedValue([])
 })
 afterEach(() => { delete (window as unknown as Record<string, unknown>).speechSynthesis })
 
 describe('App speech', () => {
-  it('opens on the Takes tab', async () => {
+  it('opens on the Cameras tab', async () => {
     render(<App />)
-    expect(screen.getByRole('button', { name: 'Takes' })).toHaveClass('active')
+    expect(screen.getByRole('button', { name: 'Cameras' })).toHaveClass('active')
     await act(async () => {})
   })
 
@@ -115,6 +116,7 @@ describe('App speech', () => {
 describe('App settings', () => {
   it('a settings message from another tab updates the Takes screen', async () => {
     render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: 'Takes' }))
     const NEW = '2026-12-02/09-00-00'
     await screen.findAllByTestId('take-pick')
     vi.mocked(api.takes).mockResolvedValue([
@@ -145,6 +147,7 @@ describe('App settings', () => {
   it('deleting a take removes it from the list', async () => {
     const del = vi.spyOn(api, 'deleteTake').mockResolvedValue({ deleted: TAKE })
     render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: 'Takes' }))
     await screen.findAllByTestId('take-pick')
     vi.mocked(api.takes).mockResolvedValue([])
     await userEvent.click(screen.getByRole('button', { name: 'Delete take' }))
@@ -156,11 +159,13 @@ describe('App settings', () => {
   it('deleting the chosen take un-chooses it everywhere, without waiting for the server message', async () => {
     vi.spyOn(api, 'deleteTake').mockResolvedValue({ deleted: TAKE })
     render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: 'Takes' }))
     await screen.findAllByTestId('take-pick')
     await userEvent.click(screen.getByRole('button', { name: 'Delete take' }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
-    expect(await screen.findByText('Choose a take on the Takes screen to see its cameras.')).toBeInTheDocument()
+    await waitFor(() => expect(api.watchCameras).toHaveBeenCalled()) // back to the cameras themselves
+    expect(screen.queryByTestId('open-take')).toBeNull()
   })
 
   it('keeps the Cameras screen as it was across a tab switch', async () => {
@@ -185,5 +190,36 @@ describe('App settings', () => {
     expect(speak).not.toHaveBeenCalled()
     expect(localStorage.getItem('lineapp.sound')).toBe('clips')
     localStorage.clear()
+  })
+})
+
+describe('App views', () => {
+  const NONE = { take: null, mode: 'singles', take_mode: null }
+
+  it('asks for the camera streams only while they are shown and nothing else is going on', async () => {
+    vi.mocked(api.settings).mockResolvedValue(NONE)
+    render(<App />)
+    await waitFor(() => expect(api.watchCameras).toHaveBeenCalledTimes(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Live calling' }))
+    vi.mocked(api.watchCameras).mockClear()
+    await userEvent.click(screen.getByRole('button', { name: 'Takes' }))
+    expect(api.watchCameras).not.toHaveBeenCalled()
+    send({ type: 'run_state', ...RUN, source: 'live', half: 'near' })
+    await userEvent.click(screen.getByRole('button', { name: 'Cameras' }))
+    expect(api.watchCameras).not.toHaveBeenCalled() // the run shows its own cameras
+    send({ type: 'run_state', ...RUN, state: 'idle', source: 'live', half: 'near' })
+    await waitFor(() => expect(api.watchCameras).toHaveBeenCalled())
+  })
+
+  it('an open take asks for no streams; closing it does', async () => {
+    const put = vi.spyOn(api, 'putSettings').mockResolvedValue(NONE)
+    render(<App />)
+    await screen.findByTestId('open-take')
+    expect(api.watchCameras).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Live calling' }))
+    expect(screen.queryByRole('button', { name: /calibrate/i })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Close the take' }))
+    expect(put).toHaveBeenCalledWith({ take: null })
+    expect(await screen.findByRole('button', { name: '1. Calibrate cameras' })).toBeInTheDocument()
   })
 })

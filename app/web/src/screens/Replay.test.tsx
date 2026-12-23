@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Replay from './Replay'
 import * as api from '../api'
-import type { Call, RunState } from '../types'
+import type { Call, CameraTile, RunState } from '../types'
 
 const IDLE: RunState = {
   state: 'idle', run_id: null, take: null, mode: null, source: null,
@@ -136,7 +136,7 @@ describe('Replay in live mode', () => {
     expect(screen.queryByText(/saved ball positions/)).toBeNull()
     await userEvent.click(screen.getByLabelText('Far half'))
     await userEvent.click(screen.getByRole('button', { name: 'Start live calling' }))
-    expect(start).toHaveBeenCalledWith('far')
+    expect(start).toHaveBeenCalledWith('far', 'singles')
   })
 
   it('warns when a camera\'s Pi clock is off', () => {
@@ -161,14 +161,17 @@ describe('Replay in live mode', () => {
     expect(await screen.findByText(/Quit main.py first/)).toBeInTheDocument()
   })
 
-  it('says which calibration is used and warns when it is not from today', () => {
-    const { rerender } = render(<Replay {...G} live run={IDLE} calls={[]} fresh={null} calibrationTake="2026-01-02/10-00-00" />)
-    expect(screen.getByText(/calibration from 2 January 2026, not from today/)).toHaveClass('error')
+  it('says which calibration the chosen half uses', async () => {
     const d = new Date()
     const today = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
-    rerender(<Replay {...G} live run={IDLE} calls={[]} fresh={null} calibrationTake={`${today}/10-00-00`} />)
-    expect(screen.getByTestId('live-calibration')).toHaveTextContent('Using today’s court calibration.')
-    rerender(<Replay {...G} live run={IDLE} calls={[]} fresh={null} calibrationTake={null} />)
-    expect(screen.getByText(/Choose a take in Takes first/)).toBeInTheDocument()
+    const cam = (id: number, half: string, calib_day: string, calibrated = true): CameraTile =>
+      ({ id, half, calib_day, calibrated, position: 'X', has_video: false, fps: null, rms_px: calibrated ? 1 : null })
+    const cams = [cam(0, 'near', today), cam(1, 'near', today), cam(2, 'near', today, false), cam(3, 'far', '2026-01-02'), cam(4, 'far', '2026-01-02')]
+    const { rerender } = render(<Replay {...G} live run={IDLE} calls={[]} fresh={null} cams={cams} />)
+    expect(screen.getByTestId('live-calibration')).toHaveTextContent('Using today’s court calibration (2 of 3 cameras).')
+    await userEvent.click(screen.getByRole('radio', { name: 'Far half' }))
+    expect(screen.getByText(/calibration from 2 January 2026, not from today/)).toHaveClass('error')
+    rerender(<Replay {...G} live run={IDLE} calls={[]} fresh={null} cams={cams.slice(0, 4)} />)
+    expect(screen.getByText(/far half needs calibrating: 1 of 1 cameras done/)).toBeInTheDocument()
   })
 })

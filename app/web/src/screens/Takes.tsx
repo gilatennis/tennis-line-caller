@@ -1,6 +1,5 @@
 import TakeList from '../components/TakeList'
 import { runForTake, takeParts as parts } from '../setup'
-import type { SoundMode } from '../speech'
 import type { Call, RunState, Settings, Take } from '../types'
 import History from './History'
 import Replay from './Replay'
@@ -19,15 +18,13 @@ interface Props {
   calls: Call[]
   fresh: Call | null
   visible: boolean
-  sound: SoundMode
-  onSound: (m: SoundMode) => void
   onSelect: (take: string) => void
   onMode: (mode: 'singles' | 'doubles') => void
   onDelete: (take: string) => void
   error: string | null
 }
 
-export default function Takes({ takes, settings, run, running, calls, fresh, visible, sound, onSound, onSelect, onMode, onDelete, error }: Props) {
+export default function Takes({ takes, settings, run, running, calls, fresh, visible, onSelect, onMode, onDelete, error }: Props) {
   const take = takes.find((t) => t.id === settings?.take) ?? null
 
   return (
@@ -53,13 +50,6 @@ export default function Takes({ takes, settings, run, running, calls, fresh, vis
               {settings?.take_mode && settings.take_mode !== settings.mode && (
                 <span className="mismatch">Filmed as {settings.take_mode}</span>
               )}
-              <label className="sound">
-                Calls spoken as{' '}
-                <select aria-label="Call sound" value={sound} onChange={(e) => onSound(e.target.value as SoundMode)}>
-                  <option value="speech">Speech</option>
-                  <option value="clips">Clips</option>
-                </select>
-              </label>
             </div>
             <Replay run={runForTake(run, take.id)} calls={calls} fresh={fresh} hasDetections={take.has_detections} visible={visible} />
           </>

@@ -5,6 +5,15 @@ export const IDLE_RUN: RunState = {
   frame: 0, n_frames: 0, fps: null, error: null, status: null,
 }
 
+export type View = 'idle' | 'live' | 'take'
+
+/** What the app is doing, which decides what every screen shows: calling lines live, looking at a take (open, or
+ * being replayed), or neither. */
+export function viewMode(run: RunState, take: string | null): View {
+  if (run.state === 'running' || run.state === 'stopping') return run.source === 'live' ? 'live' : 'take'
+  return take ? 'take' : 'idle'
+}
+
 /** The run as the chosen take's screen sees it: a finished replay of another take shows as idle. */
 export function runForTake(run: RunState, take: string | null): RunState {
   return run.source !== 'live' && (run.take == null || run.take === take) ? run : IDLE_RUN
@@ -28,25 +37,19 @@ export function camAccuracy(c: CameraTile): { label: string; good: boolean } {
   return { label: accuracyLabel(c.rms_px), good: c.rms_px <= GOOD_PX }
 }
 
-/** Whether the take was recorded today (this computer's date). Its day is also its calibration's day. */
-export function isFromToday(takeId: string, now = new Date()): boolean {
+export function isToday(day: string, now = new Date()): boolean {
   const pad = (n: number) => String(n).padStart(2, '0')
-  return takeId.split('/')[0] === `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  return day === `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
-/** A camera's calibration during live calling: its day, because the pixel error only says how well the lines
+/** A camera's calibration for live calling: its day, because the pixel error only says how well the lines
  * were clicked then, not where the camera points now. Good only when it is from today and within GOOD_PX. */
-export function liveCalibration(c: CameraTile, takeId: string, now = new Date()): { label: string; good: boolean } {
+export function liveCalibration(c: CameraTile, now = new Date()): { label: string; good: boolean } {
   const acc = camAccuracy(c)
   if (!c.calibrated || c.rms_px == null) return acc
-  const today = isFromToday(takeId, now)
-  const day = today ? 'today' : takeParts(takeId).day
+  const today = isToday(c.calib_day, now)
+  const day = today ? 'today' : dayName(c.calib_day)
   return { label: `Calibrated ${day} (${c.rms_px.toFixed(1)} px${acc.good ? '' : ', redo'})`, good: today && acc.good }
-}
-
-/** Cameras with video in the take whose calibration is missing or worse than GOOD_PX. */
-export function needsCalibrating(cams: CameraTile[]): CameraTile[] {
-  return cams.filter((c) => c.has_video && !camAccuracy(c).good)
 }
 
 /** "NET_NEAR_LEFT" -> "Net, near left"; "BASELINE_FAR" -> "Far baseline". */
@@ -59,9 +62,14 @@ export function positionName(position: string): string {
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
+/** "2026-12-21" -> "21 December 2026" */
+export function dayName(date: string): string {
+  const [y, m, day] = date.split('-').map(Number)
+  return `${day} ${MONTHS[m - 1]} ${y}`
+}
+
 /** "2026-12-21/17-00-00" -> { day: "21 December 2026", time: "17:00:00" } */
 export function takeParts(id: string) {
   const [d, t] = id.split('/')
-  const [y, m, day] = d.split('-').map(Number)
-  return { day: `${day} ${MONTHS[m - 1]} ${y}`, time: t.split('-').join(':') }
+  return { day: dayName(d), time: t.split('-').join(':') }
 }

@@ -3,7 +3,7 @@ import { gridSlots } from './layout'
 import type { CameraTile } from './types'
 
 const cam = (id: number, position: string): CameraTile => ({
-  id, position, half: 'near', has_video: true, fps: 60, calibrated: true, rms_px: 1,
+  id, position, half: 'near', has_video: true, fps: 60, calibrated: true, rms_px: 1, calib_day: '2026-12-01',
 })
 
 describe('gridSlots', () => {

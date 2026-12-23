@@ -1,141 +1,116 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as api from '../api'
 import { gridSlots } from '../layout'
-import { camAccuracy, liveCalibration, positionName } from '../setup'
-import type { CameraTile, DiscoveredCamera, RunState } from '../types'
+import { usePreviewUrl, type PreviewStore } from '../previews'
+import { camAccuracy, liveCalibration, positionName, type View } from '../setup'
+import { streamText } from '../streams'
+import type { CameraTile, DiscoveredCamera, RunState, Streams } from '../types'
 
-/** Newest preview Blob per camera; tiles subscribe individually so previews never re-render App. */
-export interface PreviewStore {
-  publish: (cam: number, jpeg: Blob) => void
-  subscribe: (cam: number, fn: (jpeg: Blob) => void) => () => void
+interface Shown {
+  /** Where the picture comes from; none = the text is shown instead. */
+  picture: 'stream' | 'still' | 'none'
+  kind: 'still' | 'live' | 'unused' | 'warn'
+  label: string
+  text: string
 }
 
-export function createPreviewStore(): PreviewStore {
-  const subs = new Map<number, Set<(b: Blob) => void>>()
-  return {
-    publish: (cam, jpeg) => subs.get(cam)?.forEach((fn) => fn(jpeg)),
-    subscribe: (cam, fn) => {
-      if (!subs.has(cam)) subs.set(cam, new Set())
-      subs.get(cam)!.add(fn)
-      return () => { subs.get(cam)?.delete(fn) }
-    },
-  }
-}
-
-/** Object URL of the newest preview for `cam` (null until one arrives); revokes the previous one. */
-function usePreviewUrl(store: PreviewStore, cam: number, active: boolean): string | null {
-  const [url, setUrl] = useState<string | null>(null)
-  useEffect(() => {
-    if (!active) return
-    let current: string | null = null
-    const unsub = store.subscribe(cam, (blob) => {
-      const next = URL.createObjectURL(blob)
-      if (current) URL.revokeObjectURL(current)
-      current = next
-      setUrl(next)
-    })
-    return () => {
-      unsub()
-      if (current) URL.revokeObjectURL(current)
-      setUrl(null)
+/** What a tile shows. Idle and live calling show the cameras; only an open take shows its own pictures. */
+function shown(cam: CameraTile, { view, running, run, streams }: Pick<Props, 'view' | 'running' | 'run' | 'streams'>): Shown {
+  if (view === 'live') {
+    if (run.half && cam.half !== run.half) {
+      return { picture: 'none', kind: 'unused', label: 'Not in this run', text: `Live calling is running on the ${run.half} half only.` }
     }
-  }, [store, cam, active])
-  return active ? url : null
+    const off = run.live?.clock_off.includes(cam.id)
+    return { picture: 'stream', kind: off ? 'warn' : 'live', label: off ? 'Clock off: left out' : 'Live', text: 'Waiting for the camera…' }
+  }
+  if (view === 'take') {
+    if (!cam.has_video) return { picture: 'none', kind: 'unused', label: '', text: 'No video in this take' }
+    return running
+      ? { picture: 'stream', kind: 'live', label: 'Replay', text: 'Waiting for the replay…' }
+      : { picture: 'still', kind: 'still', label: 'Still from the take', text: '' }
+  }
+  const state = streams[cam.id]
+  if (state === 'streaming') return { picture: 'stream', kind: 'live', label: 'Streaming', text: 'Connecting…' }
+  return { picture: 'none', kind: 'unused', label: '', text: streamText(state) }
 }
 
-function frameSrc(cam: number, take: string | null) {
-  return api.cameraFrameUrl(cam, take ?? undefined)
+function usePicture(cam: CameraTile | null, s: Shown | null, take: string | null, previews: PreviewStore) {
+  const live = usePreviewUrl(previews, cam?.id ?? -1, s?.picture === 'stream')
+  return cam && s?.picture === 'still' ? api.cameraFrameUrl(cam.id, take ?? undefined) : live
 }
 
-interface Status { kind: 'still' | 'live' | 'unused' | 'warn'; label: string }
+type TileProps = Omit<Props, 'calibrated'>
 
-/** What a tile's picture is right now, so a still, a live view and an unused camera are told apart. */
-function tileStatus(cam: CameraTile, running: boolean, run?: RunState): Status {
-  if (!running) return { kind: 'still', label: 'Still from the take' }
-  if (run?.source !== 'live') return { kind: 'live', label: 'Replay' }
-  if (run.half && cam.half !== run.half) return { kind: 'unused', label: 'Not in this run' }
-  if (run.live?.clock_off.includes(cam.id)) return { kind: 'warn', label: 'Clock off: left out' }
-  return { kind: 'live', label: 'Live' }
-}
-
-function Tile({ cam, slot, take, running, run, previews, onOpen }: {
+function Tile({ cam, slot, onOpen, ...p }: TileProps & {
   cam: CameraTile | null
   slot: { row: number; col: number; colSpan: number }
-  take: string | null
-  running: boolean
-  run?: RunState
-  previews: PreviewStore
   onOpen: (id: number) => void
 }) {
-  const live = usePreviewUrl(previews, cam?.id ?? -1, running && !!cam?.has_video)
+  const s = cam && shown(cam, p)
+  const src = usePicture(cam, s, p.take, p.previews)
   const style = { gridRow: slot.row, gridColumn: `${slot.col} / span ${slot.colSpan}` }
   const wide = slot.colSpan > 1 ? ' wide' : '' // the baseline cameras span both columns
-  if (!cam || !cam.has_video) {
+  if (!cam || !s) {
     return (
-      <div className={`cam-tile offline${wide}`} data-testid="cam-tile" data-position={cam?.position ?? ''} style={style}>
-        <div className="cam-title">{cam ? `${positionName(cam.position)} (cam ${cam.id})` : 'No camera'}</div>
-        <div className="cam-body">Offline: no video in this take</div>
+      <div className={`cam-tile offline${wide}`} data-testid="cam-tile" data-position="" style={style}>
+        <div className="cam-title">No camera</div>
       </div>
     )
   }
-  const status = tileStatus(cam, running, run)
-  const unused = status.kind === 'unused'
-  const src = running ? live : frameSrc(cam.id, take)
-  const liveCalling = running && run?.source === 'live'
-  const acc = liveCalling && take ? liveCalibration(cam, take) : camAccuracy(cam)
+  const none = s.picture === 'none'
+  const acc = p.view === 'take' ? camAccuracy(cam) : liveCalibration(cam)
   return (
-    <button className={`cam-tile${wide}${unused ? ' offline' : ''}`} data-testid="cam-tile" data-position={cam.position} style={style} disabled={unused} onClick={() => onOpen(cam.id)}>
+    <button className={`cam-tile${wide}${none ? ' offline' : ''}`} data-testid="cam-tile" data-position={cam.position} style={style} disabled={none} onClick={() => onOpen(cam.id)}>
       <div className="cam-title">
         <span>{positionName(cam.position)} <span className="cam-id">cam {cam.id}</span></span>
-        <span className={`cam-status ${status.kind}`}>{status.label}</span>
+        {s.label && <span className={`cam-status ${s.kind}`}>{s.label}</span>}
       </div>
-      {unused
-        ? <div className="cam-body">Live calling is running on the {run?.half} half only.</div>
-        : src ? <img src={src} alt={`camera ${cam.id}`} /> : <div className="cam-body">waiting for preview</div>}
+      {src ? <img src={src} alt={`camera ${cam.id}`} /> : <div className="cam-body">{s.text}</div>}
       <div className="cam-meta">
-        {/* the frame rate is the take's video, not the live stream */}
-        {!liveCalling && <span>{cam.fps != null ? `${Math.round(cam.fps)} fps` : 'Frame rate unknown'}</span>}
+        {/* a frame rate is known for a take's video only */}
+        {p.view === 'take' && cam.has_video && <span>{cam.fps != null ? `${Math.round(cam.fps)} fps` : 'Frame rate unknown'}</span>}
         <span className={acc.good ? '' : 'redo'}>{acc.label}</span>
       </div>
     </button>
   )
 }
 
-function Large({ cam, take, running, previews, onClose }: {
-  cam: CameraTile; take: string | null; running: boolean; previews: PreviewStore; onClose: () => void
-}) {
-  const live = usePreviewUrl(previews, cam.id, running)
-  const src = running ? live : frameSrc(cam.id, take)
+function Large({ cam, onClose, ...p }: TileProps & { cam: CameraTile; onClose: () => void }) {
+  const s = shown(cam, p)
+  const src = usePicture(cam, s, p.take, p.previews)
   return (
     <div className="cam-large" data-testid="cam-large" onClick={onClose}>
       <div className="cam-title">{positionName(cam.position)} (cam {cam.id})</div>
-      {src ? <img src={src} alt={`camera ${cam.id} large`} /> : <div className="cam-body">waiting for preview</div>}
+      {src ? <img src={src} alt={`camera ${cam.id} large`} /> : <div className="cam-body">{s.text}</div>}
     </div>
   )
 }
 
 interface Props {
+  view: View
+  /** The open take; only used in the take view. */
   take: string | null
+  run: RunState
   running: boolean
-  /** The current run: tells which half is live and which cameras are left out. */
-  run?: RunState
+  /** The idle streams' states, by camera. */
+  streams: Streams
   previews: PreviewStore
   /** Bumped by App after a calibration fit, so the accuracy shown here is fetched again. */
   calibrated?: number
 }
 
-export default function CameraGrid({ take, running, run, previews, calibrated = 0 }: Props) {
+export default function CameraGrid({ calibrated = 0, ...p }: Props) {
   const [cams, setCams] = useState<CameraTile[]>([])
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<number | null>(null)
   const [found, setFound] = useState<DiscoveredCamera[] | null>(null)
   const [finding, setFinding] = useState(false)
+  const take = p.view === 'take' ? p.take ?? p.run.take : null
 
   useEffect(() => {
-    if (!take) { setCams([]); return }
     let cancelled = false
     setError(null)
-    api.cameras(take).then(
+    api.cameras(take ?? undefined).then(
       (c) => { if (!cancelled) setCams(c) },
       (e: Error) => { if (!cancelled) setError(e.message) },
     )
@@ -166,11 +141,10 @@ export default function CameraGrid({ take, running, run, previews, calibrated = 
           ))}
         </ul>
       )}
-      {!take && <p>Choose a take on the Takes screen to see its cameras.</p>}
-      {openCam && <Large cam={openCam} take={take} running={running} previews={previews} onClose={() => setOpen(null)} />}
+      {openCam && <Large {...p} take={take} cam={openCam} onClose={() => setOpen(null)} />}
       {cams.length > 0 && <div className="cam-grid">
         {slots.map((s) => (
-          <Tile key={s.row * 10 + s.col} cam={s.cam} slot={s} take={take} running={running} run={run} previews={previews} onOpen={setOpen} />
+          <Tile key={s.row * 10 + s.col} {...p} take={take} cam={s.cam} slot={s} onOpen={setOpen} />
         ))}
       </div>}
     </div>

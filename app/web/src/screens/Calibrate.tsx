@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../api'
-import type { CalibFit, CalibView, CameraTile } from '../types'
-import { accuracyLabel, camAccuracy, GOOD_PX, positionName } from '../setup'
+import { usePreviewUrl, type PreviewStore } from '../previews'
+import { accuracyLabel, GOOD_PX, liveCalibration, positionName } from '../setup'
+import { streamText } from '../streams'
+import type { CalibFit, CalibView, CameraTile, Streams } from '../types'
 
 const LOUPE_R = 20
 const LOUPE_PX = 240
@@ -40,9 +42,11 @@ function Diagram({ view, sel }: { view: CalibView; sel: Sel | null }) {
   return <canvas ref={ref} className="calib-diag" width={250} height={360} />
 }
 
-export default function Calibrate({ take, running, calibrated = 0, onFit }: {
-  take: string | null
+export default function Calibrate({ running, streams, previews, calibrated = 0, onFit }: {
   running: boolean
+  /** The idle camera streams: a picture can be taken of a streaming camera. */
+  streams: Streams
+  previews: PreviewStore
   /** Bumped by App after each fit, so the picker's accuracy is fetched again. */
   calibrated?: number
   /** Called after a fit is saved, so the other screens fetch the cameras' accuracy again. */
@@ -51,10 +55,9 @@ export default function Calibrate({ take, running, calibrated = 0, onFit }: {
   const [camList, setCamList] = useState<CameraTile[]>([])
   const [camSel, setCam] = useState<number | null>(null)
   const cam = camSel ?? -1
-  const gen = useRef(0) // bumped whenever camera/take changes; stale async results are dropped
+  const gen = useRef(0) // bumped whenever the camera changes; stale async results are dropped
   const [view, setView] = useState<CalibView | null>(null)
   const [sel, setSel] = useState<Sel | null>(null)
-  const [frameText, setFrameText] = useState('0')
   const [fit, setFit] = useState<CalibFit | null>(null)
   const [overlay, setOverlay] = useState<number | null>(null) // cache-bust counter; null = hidden
   const [err, setErr] = useState<string | null>(null)
@@ -66,7 +69,8 @@ export default function Calibrate({ take, running, calibrated = 0, onFit }: {
   const loupe = useRef<HTMLCanvasElement>(null)
   const [loupeOn, setLoupeOn] = useState(false)
   const off = running || busy
-  const t = take ?? undefined
+  const streaming = camSel !== null && streams[camSel] === 'streaming'
+  const preview = usePreviewUrl(previews, cam, streaming && !!view && !view.has_still)
 
   const fail = (e: unknown) => setErr(e instanceof Error ? e.message : String(e))
   const applyView = (v: CalibView) => {
@@ -76,29 +80,27 @@ export default function Calibrate({ take, running, calibrated = 0, onFit }: {
   }
 
   useEffect(() => {
-    if (!take) return
     let ignore = false
-    api.cameras(take).then((l) => {
+    api.cameras().then((l) => {
       if (ignore) return
       setCamList(l)
       setCam((c) => (c !== null && l.some((x) => x.id === c) ? c : (l[0]?.id ?? null)))
     }, (e) => { if (!ignore) setErr(e instanceof Error ? e.message : String(e)) })
     return () => { ignore = true }
-  }, [take, calibrated])
+  }, [calibrated])
 
   const load = useCallback(async () => {
-    if (!take || camSel === null) return
+    if (camSel === null) return
     const g = gen.current
     try {
-      const v = await api.calibration(camSel, take)
+      const v = await api.calibration(camSel)
       if (g !== gen.current) return
       setView(v)
-      setFrameText(String(v.frame))
-      setFit(v.cal)
+      setFit(v.has_overlay ? v.cal : null) // without one, the fit was made on an earlier picture
       setOverlay(v.has_overlay ? ++bust.current : null)
       setErr(null)
     } catch (e) { if (g === gen.current) fail(e) }
-  }, [camSel, take])
+  }, [camSel])
 
   useEffect(() => { gen.current++; setView(null); setSel(null); setFit(null); setOverlay(null); void load() }, [load])
 
@@ -126,12 +128,12 @@ export default function Calibrate({ take, running, calibrated = 0, onFit }: {
   }
 
   const onImgClick = (ev: React.MouseEvent) => {
-    if (off || !view) return
+    if (off || !view?.has_still) return
     if (!sel) { setErr('select a point or line name first'); return }
     const { u, v } = pos(ev)
     const s = sel
     void run(async (alive) => {
-      const nv = await api.calibClick(cam, { kind: s.kind, name: s.name, u, v, frame: view.frame }, t)
+      const nv = await api.calibClick(cam, { kind: s.kind, name: s.name, u, v, frame: view.frame })
       if (!alive()) return
       applyView(nv)
       if (s.kind === 'point') {
@@ -143,7 +145,7 @@ export default function Calibrate({ take, running, calibrated = 0, onFit }: {
 
   const del = (kind: string, name: string, index?: number) =>
     run(async (alive) => {
-      const nv = await api.calibDelete(cam, { kind, name, index: index ?? null }, t)
+      const nv = await api.calibDelete(cam, { kind, name, index: index ?? null })
       if (alive()) applyView(nv)
     })
 
@@ -192,30 +194,24 @@ export default function Calibrate({ take, running, calibrated = 0, onFit }: {
   const canUndo = !!view && !!sel &&
     (sel.kind === 'point' ? view.points.some((p) => p.name === sel.name) : view.lines.some((l) => l.line === sel.name))
 
-  const loadFrame = () => {
+  const takePicture = () => {
     if (!view) return
-    const f = Math.max(0, Math.floor(Number(frameText)))
-    if (!Number.isFinite(f)) return
-    if (view.points.length + view.lines.length && f !== view.frame &&
-        !window.confirm("Changing the frame discards this camera's clicks. Continue?")) return
+    if (view.points.length + view.lines.length &&
+        !window.confirm("A new picture discards this camera's clicks. Continue?")) return
     void run(async (alive) => {
-      const v = await api.calibSetFrame(cam, f, t)
-      if (!alive()) return
-      applyView(v)
-      setFrameText(String(v.frame))
+      const v = await api.calibStill(cam)
+      if (alive()) applyView(v)
     })
   }
 
   const doFit = () =>
     run(async (alive) => {
-      const c = await api.calibFit(cam, t)
+      const c = await api.calibFit(cam)
       onFit?.()
       if (!alive()) return
       setFit(c)
       setOverlay(++bust.current)
     })
-
-  if (!take) return <section className="panel">Select a take to calibrate.</section>
 
   const k = scale
   const mark = (o: { u: number; v: number }, label: string, col: string, key: string) => (
@@ -233,22 +229,18 @@ export default function Calibrate({ take, running, calibrated = 0, onFit }: {
           <select value={camSel ?? ''} disabled={off || camList.length === 0} onChange={(e) => setCam(Number(e.target.value))}>
             {camList.map((c) => (
               <option key={c.id} value={c.id}>
-                {positionName(c.position)}, {camAccuracy(c).label.toLowerCase()}
+                {positionName(c.position)}: {liveCalibration(c).label}
               </option>
             ))}
           </select>
         </label>
-        <label>Frame{' '}
-          <input type="number" min={0} value={frameText} disabled={off} style={{ width: '6rem' }}
-                 onChange={(e) => setFrameText(e.target.value)} />
-        </label>
-        <button disabled={off || !view} onClick={loadFrame}>Load</button>
-        <button disabled={off || !view} onClick={() => void doFit()}>Fit</button>
+        <button disabled={off || !view || !streaming} onClick={takePicture}>{view?.has_still ? 'Take new picture' : 'Take picture'}</button>
+        <button disabled={off || !view?.has_still} onClick={() => void doFit()}>Fit</button>
         <button disabled={off || !canUndo} onClick={undo}>Undo</button>
         <button disabled={off || !sel} onClick={skip}>Skip</button>
-        {running && <span className="error">locked during a run</span>}
+        {running && <span className="error">Locked while live calling runs</span>}
       </div>
-      <p className="cam-meta">Select a name, then click the image to place it. Points: re-click moves it; lines: click several times along the line. Right-click a marker to delete it.</p>
+      <p className="cam-meta">{view && !view.has_still ? 'Aim the camera so the court lines are visible, then take a picture. ' : ''}Select a name, then click the picture to place it. Points: re-click moves it; lines: click several times along the line. Right-click a marker to delete it.</p>
       {err && <p className="error" role="alert">{err}</p>}
       {fit && (
         <p className={fit.rms_px <= GOOD_PX ? 'ok' : 'error'}>{accuracyLabel(fit.rms_px)}. Lines should sit within {GOOD_PX} px. Flags: {fit.flags.join(', ') || 'none'}  (k1={fit.k1.toFixed(3)} k2={fit.k2.toFixed(3)})</p>
@@ -283,9 +275,14 @@ export default function Calibrate({ take, running, calibrated = 0, onFit }: {
             <Diagram view={view} sel={sel} />
           </div>
           <div>
+            {!view.has_still ? (
+              <div className="calib-imgbox">
+                {preview ? <img alt="live view" src={preview} /> : <p className="cam-body">{running ? 'No picture yet' : streamText(streams[cam])}</p>}
+              </div>
+            ) : (
             <div className="calib-imgbox" onClick={onImgClick} onContextMenu={onContext} onMouseMove={onMove}
                  onMouseLeave={() => setLoupeOn(false)}>
-              <img ref={img} alt="calibration frame" src={api.cameraFrameUrl(cam, take, view.frame)}
+              <img ref={img} alt="calibration frame" src={api.calibrationStillUrl(cam, view.frame)}
                    onLoad={(e) => {
                      const i = e.currentTarget
                      setNatural([i.naturalWidth, i.naturalHeight])
@@ -298,8 +295,9 @@ export default function Calibrate({ take, running, calibrated = 0, onFit }: {
                 </svg>
               )}
             </div>
+            )}
             {overlay !== null && (
-              <img className="calib-fit" alt="fit overlay" src={api.calibrationOverlayUrl(cam, take, overlay)} />
+              <img className="calib-fit" alt="fit overlay" src={api.calibrationOverlayUrl(cam, overlay)} />
             )}
           </div>
         </div>

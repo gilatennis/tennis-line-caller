@@ -9,7 +9,7 @@ const call = (o: Partial<Call>): Call => ({
   x: 2, z: 5, cams: [0], flags: [], rejected: '', delay_s: 0.4, ...o,
 })
 const cam = (id: number, position: string): CameraTile => ({
-  id, position, half: 'near', has_video: true, fps: 30, calibrated: true, rms_px: 1,
+  id, position, half: 'near', has_video: true, fps: 30, calibrated: true, rms_px: 1, calib_day: '2026-12-01',
 })
 
 beforeEach(() => { vi.restoreAllMocks() })

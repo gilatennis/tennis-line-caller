@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import CameraGrid, { createPreviewStore } from './CameraGrid'
+import CameraGrid from './CameraGrid'
+import { createPreviewStore } from '../previews'
 import * as api from '../api'
 import { IDLE_RUN } from '../setup'
 import type { CameraTile, RunState } from '../types'
@@ -9,7 +10,7 @@ import type { CameraTile, RunState } from '../types'
 const POS = ['BASELINE_FAR', 'NET_FAR_LEFT', 'NET_FAR_RIGHT', 'NET_NEAR_LEFT', 'NET_NEAR_RIGHT', 'BASELINE_NEAR']
 const cams: CameraTile[] = POS.map((position, i) => ({
   id: i, position, half: i < 3 ? 'far' : 'near', has_video: i !== 2, fps: i !== 2 ? 60 : null,
-  calibrated: i === 0, rms_px: i === 0 ? 0.42 : null,
+  calibrated: i === 0, rms_px: i === 0 ? 0.42 : null, calib_day: '2026-12-01',
 }))
 const TAKE = '2026-12-01/10-00-00'
 
@@ -18,7 +19,8 @@ beforeEach(() => {
   vi.spyOn(api, 'cameras').mockResolvedValue(cams)
 })
 
-const props = { take: TAKE, running: false, previews: createPreviewStore() }
+const props = { view: 'take' as const, take: TAKE, run: IDLE_RUN, running: false, streams: {}, previews: createPreviewStore() }
+const idle = { ...props, view: 'idle' as const, take: null }
 
 describe('CameraGrid', () => {
   it('renders six tiles in court layout', async () => {
@@ -40,7 +42,7 @@ describe('CameraGrid', () => {
     const tiles = await screen.findAllByTestId('cam-tile')
     expect(tiles[2]).toHaveClass('offline')
     expect(within(tiles[2]).queryByRole('img')).toBeNull()
-    expect(within(tiles[2]).getByText(/offline/i)).toBeInTheDocument()
+    expect(within(tiles[2]).getByText('No video in this take')).toBeInTheDocument()
     expect(tiles[0]).not.toHaveClass('offline')
   })
 
@@ -72,7 +74,7 @@ describe('CameraGrid', () => {
     const revoke = vi.fn()
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke })
     const store = createPreviewStore()
-    render(<CameraGrid take={TAKE} running previews={store} />)
+    render(<CameraGrid {...props} running previews={store} />)
     const tiles = await screen.findAllByTestId('cam-tile')
     act(() => store.publish(0, new Blob(['a'])))
     await waitFor(() => expect(within(tiles[0]).getByRole('img')).toHaveAttribute('src', 'blob:u0'))
@@ -86,7 +88,7 @@ describe('CameraGrid', () => {
       ...IDLE_RUN, state: 'running', source: 'live', half: 'near',
       live: { frames: 1, cameras: [3, 5], searched_fps: 30, lag_s: 0.4, clock_off: [4] },
     }
-    render(<CameraGrid {...props} running run={run} />)
+    render(<CameraGrid {...idle} view="live" running run={run} />)
     const tiles = await screen.findAllByTestId('cam-tile')
     expect(within(tiles[0]).getByText('Not in this run')).toBeInTheDocument()
     expect(within(tiles[0]).getByText('Live calling is running on the near half only.')).toBeInTheDocument()
@@ -97,7 +99,7 @@ describe('CameraGrid', () => {
 
   it('shows the calibration day during live calling, not a line accuracy', async () => {
     const run: RunState = { ...IDLE_RUN, state: 'running', source: 'live', half: 'far' }
-    render(<CameraGrid {...props} running run={run} />)
+    render(<CameraGrid {...idle} view="live" running run={run} />)
     const old = await screen.findByText('Calibrated 1 December 2026 (0.4 px)')
     expect(old).toHaveClass('redo')
     expect(screen.queryByText(/Line accuracy/)).toBeNull()
@@ -116,9 +118,31 @@ describe('CameraGrid', () => {
     expect(wide).toEqual(['BASELINE_FAR', 'BASELINE_NEAR'])
   })
 
-  it('asks to choose a take when none is chosen', () => {
-    render(<CameraGrid {...props} take={null} />)
-    expect(screen.getByText('Choose a take on the Takes screen to see its cameras.')).toBeInTheDocument()
+  it('shows the streams, not a take, while nothing is running', async () => {
+    Object.assign(URL, { createObjectURL: () => 'blob:s', revokeObjectURL: vi.fn() })
+    const store = createPreviewStore()
+    render(<CameraGrid {...idle} previews={store} streams={{ 0: 'streaming', 1: 'missing', 2: 'busy' }} />)
+    const tiles = await screen.findAllByTestId('cam-tile')
+    expect(api.cameras).toHaveBeenCalledWith(undefined)
+    act(() => store.publish(0, new Blob(['a'])))
+    expect(within(tiles[0]).getByText('Streaming')).toBeInTheDocument()
+    expect(await within(tiles[0]).findByRole('img')).toHaveAttribute('src', 'blob:s')
+    expect(within(tiles[1]).getByText('Camera not detected')).toBeInTheDocument()
+    expect(within(tiles[2]).getByText('In use by the recording program')).toBeInTheDocument()
+    expect(within(tiles[3]).getByText('Connecting…')).toBeInTheDocument()
+    expect(screen.queryByText('Still from the take')).toBeNull()
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+  })
+
+  it('drops the picture of a camera that goes away', async () => {
+    Object.assign(URL, { createObjectURL: () => 'blob:s', revokeObjectURL: vi.fn() })
+    const store = createPreviewStore()
+    const { rerender } = render(<CameraGrid {...idle} previews={store} streams={{ 0: 'streaming' }} />)
+    await screen.findAllByTestId('cam-tile')
+    act(() => store.publish(0, new Blob(['a'])))
+    rerender(<CameraGrid {...idle} previews={store} streams={{ 0: 'missing' }} />)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.getByText('Camera not detected')).toBeInTheDocument()
   })
 
   it('reloads the tiles when the take changes', async () => {

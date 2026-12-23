@@ -1,5 +1,5 @@
 import type {
-  CalibFit, CalibView, CameraTile, CurrentRun, DiscoveredCamera, RunDetail, RunRow, RunState, Settings, Source, Take,
+  CalibFit, CalibView, CameraTile, CurrentRun, DiscoveredCamera, RunDetail, RunRow, RunState, Settings, Source, StreamState, Take,
 } from './types'
 
 function detailText(detail: unknown): string {
@@ -57,16 +57,17 @@ const q = (params: Record<string, string | number | undefined>) => {
 export const cameraFrameUrl = (cam: number, take?: string, n = 0, overlay = false) =>
   `/api/cameras/${cam}/frame${q({ take, n, overlay: overlay ? 1 : 0 })}`
 export const callStillUrl = (runId: number, event: number) => `/api/runs/${runId}/calls/${event}/still`
-export const calibrationOverlayUrl = (cam: number, take?: string, bust?: number) =>
-  `/api/calibration/${cam}/overlay${q({ take, t: bust })}`
+export const calibrationOverlayUrl = (cam: number, bust?: number) => `/api/calibration/${cam}/overlay${q({ t: bust })}`
+export const calibrationStillUrl = (cam: number, bust?: number) => `/api/calibration/${cam}/still${q({ t: bust })}`
 
 export const takes = () => request<Take[]>('GET', '/api/takes')
 export const deleteTake = (id: string) => request<{ deleted: string }>('DELETE', `/api/takes/${id}`)
 export const settings = () => request<Settings>('GET', '/api/settings')
-export const putSettings = (body: { take?: string; mode?: string }) => request<Settings>('PUT', '/api/settings', body)
+export const putSettings = (body: { take?: string | null; mode?: string }) => request<Settings>('PUT', '/api/settings', body)
 
 export const startRun = (source: Source) => request<{ run_id: number }>('POST', '/api/runs', { source })
-export const startLive = (half: 'near' | 'far') => request<{ run_id: number }>('POST', '/api/live', { half })
+export const startLive = (half: 'near' | 'far', mode: 'singles' | 'doubles') =>
+  request<{ run_id: number }>('POST', '/api/live', { half, mode })
 export const stopRun = () => request<RunState>('POST', '/api/runs/current/stop')
 export const currentRun = () => request<CurrentRun>('GET', '/api/runs/current')
 export const runs = () => request<RunRow[]>('GET', '/api/runs')
@@ -75,13 +76,13 @@ export const run = (id: number) => request<RunDetail>('GET', `/api/runs/${id}`)
 export const cameras = (take?: string) => request<CameraTile[]>('GET', `/api/cameras${q({ take })}`)
 export const discover = () => request<DiscoveredCamera[]>('POST', '/api/cameras/discover')
 
-export const calibration = (cam: number, take?: string) =>
-  request<CalibView>('GET', `/api/calibration/${cam}${q({ take })}`)
-export const calibClick = (cam: number, body: { kind: string; name: string; u: number; v: number; frame: number }, take?: string) =>
-  request<CalibView>('POST', `/api/calibration/${cam}/click${q({ take })}`, body)
-export const calibDelete = (cam: number, body: { kind: string; name: string; index?: number | null }, take?: string) =>
-  request<CalibView>('POST', `/api/calibration/${cam}/delete${q({ take })}`, body)
-export const calibSetFrame = (cam: number, frame: number, take?: string) =>
-  request<CalibView>('POST', `/api/calibration/${cam}/frame${q({ take })}`, { frame })
-export const calibFit = (cam: number, take?: string) =>
-  request<CalibFit>('POST', `/api/calibration/${cam}/fit${q({ take })}`)
+/** Keeps the idle camera streams going; ask again every few seconds. */
+export const watchCameras = () => request<{ id: number; state: StreamState }[]>('POST', '/api/cameras/watch')
+
+export const calibration = (cam: number) => request<CalibView>('GET', `/api/calibration/${cam}`)
+export const calibStill = (cam: number) => request<CalibView>('POST', `/api/calibration/${cam}/still`)
+export const calibClick = (cam: number, body: { kind: string; name: string; u: number; v: number; frame: number }) =>
+  request<CalibView>('POST', `/api/calibration/${cam}/click`, body)
+export const calibDelete = (cam: number, body: { kind: string; name: string; index?: number | null }) =>
+  request<CalibView>('POST', `/api/calibration/${cam}/delete`, body)
+export const calibFit = (cam: number) => request<CalibFit>('POST', `/api/calibration/${cam}/fit`)

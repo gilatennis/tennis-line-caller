@@ -62,7 +62,13 @@ export interface CameraTile {
   fps: number | null
   calibrated: boolean
   rms_px: number | null
+  /** The day of the calibration: the take's, or, without a take, the one live calling uses. */
+  calib_day: string
 }
+
+/** The idle camera streams, by camera id. */
+export type StreamState = 'streaming' | 'starting' | 'missing' | 'busy'
+export type Streams = Record<number, StreamState>
 
 export interface Settings {
   take: string | null
@@ -115,6 +121,8 @@ export interface CalibView {
   lines: { line: string; u: number; v: number }[]
   cal: CalibFit | null
   has_overlay: boolean
+  /** A picture of the camera was taken today, to click on. */
+  has_still: boolean
   key_points: string[]
   key_pts_xz: Record<string, [number, number]>
   line_geom: Record<string, [[number, number], [number, number]]>

@@ -42,7 +42,8 @@ h3 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
 .topbar nav button.active { background: var(--ground); color: var(--ink); font-weight: 600; }
 .topbar :focus-visible { outline-color: #fff; }
 .setup-chip { background: var(--warn); border-color: var(--warn); color: var(--out-text); border-radius: 999px; font-weight: 600; font-size: .9rem; }
-.run-state { margin-left: auto; font-weight: 600; }
+.run-state { font-weight: 600; }
+.open-take { display: inline-flex; gap: .5rem; align-items: center; font-weight: 600; }
 .topbar .error { color: #FFD2C2; }
 
 .panel { padding: 1.25rem; }
@@ -92,11 +93,13 @@ button.cam-tile:disabled { opacity: 1; cursor: default; }
 .modes button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .modes button.active { background: var(--court); border-color: var(--court); color: #fff; }
 .mismatch { color: var(--out-text); }
-.sound { margin-left: auto; color: var(--muted); }
+.sound { margin-left: auto; }
 
 /* Replay */
 .live-controls, .live-progress { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .75rem; }
 .half-choice { border: 0; margin: 0; padding: 0; display: flex; gap: .75rem; }
+.live-steps { padding: 1.25rem 1.25rem 0; display: flex; gap: .5rem; }
+.live-steps button.active { background: var(--court); border-color: var(--court); color: #fff; }
 .live-calibration { margin-bottom: .75rem; }
 .live-progress progress { width: 320px; accent-color: var(--court); }
 .live-progress span { color: var(--muted); font-variant-numeric: tabular-nums; }
