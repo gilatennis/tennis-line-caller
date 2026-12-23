@@ -1,7 +1,8 @@
 """Click-to-calibrate session state, shared by tools/calibrate_court.py and the operator app.
 
 Clicks live per calibration directory (clicks_cam<N>.json), so every take of one date shares
-them. Operations that read video take the take directory from the session, or an explicit
+them. The operator app clicks on a picture from the live camera (still_cam<N>.png); the command line on a
+frame of a take's video. Operations that read video take the take directory from the session, or an explicit
 take_dir override (the app keeps one session per calib dir and passes the requested take).
 """
 
@@ -55,10 +56,22 @@ def read_frame(take, cam, n):
     return img, n
 
 
+def still_path(calib, cam):
+    return Path(calib) / f"still_cam{cam}.png"
+
+
 def fit_camera(take, calib, cam):
-    """Fit from saved clicks; writes cam<N>.json + overlay_cam<N>.png. Raises ValueError."""
+    """Fit from saved clicks, made on the live picture if there is one, else on the take's video; writes cam<N>.json + overlay_cam<N>.png. Raises ValueError."""
     frame, pts, lines = load_clicks(calib / f"clicks_cam{cam}.json")
-    img, _ = read_frame(take, cam, frame)
+    still = still_path(calib, cam)
+    if still.exists():
+        img = cv2.imread(str(still))
+        if img is None:
+            raise ValueError(f"cannot read the picture of camera {cam}; take a new one")
+    elif take is None:
+        raise ValueError(f"camera {cam} has no picture yet")
+    else:
+        img, _ = read_frame(take, cam, frame)
     cal = fit_calibration(cam, (img.shape[1], img.shape[0]), pts, lines)
     save_calibration(cal, calib / f"cam{cam}.json")
     cv2.imwrite(str(calib / f"overlay_cam{cam}.png"), draw_court_overlay(img, cal))
@@ -67,7 +80,7 @@ def fit_camera(take, calib, cam):
 
 class CalibSession:
     def __init__(self, take_dir, calib_dir, cameras, fit_fn=None):
-        self.take_dir = Path(take_dir)
+        self.take_dir = None if take_dir is None else Path(take_dir)
         self.calib = Path(calib_dir)
         self.cameras = list(cameras)
         self.fit_fn = fit_fn or fit_camera
@@ -94,6 +107,7 @@ class CalibSession:
         if cj.exists():
             c = load_calibration(cj)
             d["cal"] = {"rms_px": c.rms_px, "flags": c.flags, "k1": c.k1, "k2": c.k2}
+        d["has_still"] = still_path(self.calib, cam).exists()
         d["has_overlay"] = (self.calib / f"overlay_cam{cam}.png").exists()
         # Court geometry too: callers replace their whole view with the reply to each edit.
         d["key_points"] = sorted(court.KEY_POINTS)
@@ -146,8 +160,24 @@ class CalibSession:
         with self.lock:
             st = self._state(cam)
             f = int(frame)
-            if f != st[0]:
+            still = still_path(self.calib, cam)
+            if f != st[0] or still.exists():  # from here on the clicks are on the take's video
                 st[:] = [f, [], []]
+                still.unlink(missing_ok=True)
+            self._persist(cam)
+            return self._view(cam)
+
+    def set_still(self, cam, img):
+        """Calibrate on this picture from now on. The clicks go: the camera may have moved since they were made."""
+        self.check_cam(cam)
+        with self.lock:
+            tmp = still_path(self.calib, cam).with_suffix(".tmp.png")
+            if not cv2.imwrite(str(tmp), img):
+                raise ValueError(f"could not save the picture of camera {cam}")
+            st = self._state(cam)
+            st[:] = [st[0] + 1, [], []]  # a new number: a click made on the old picture is refused
+            tmp.replace(still_path(self.calib, cam))
+            (self.calib / f"overlay_cam{cam}.png").unlink(missing_ok=True)  # drawn on the old picture
             self._persist(cam)
             return self._view(cam)
 

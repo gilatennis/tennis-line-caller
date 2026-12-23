@@ -80,6 +80,37 @@ class CalibSessionTest(unittest.TestCase):
         s.fit(0)
         self.assertEqual(seen, [other, self.take])
 
+    def test_a_new_still_drops_the_clicks_and_refuses_clicks_on_the_old_one(self):
+        s = self.session()
+        a = s.set_still(0, np.zeros((720, 1280, 3), np.uint8))
+        self.assertTrue(a["has_still"])
+        s.click(0, "point", "baseline_far/doubles_left", 1, 1, a["frame"])
+        (self.calib / "overlay_cam0.png").write_bytes(b"old")
+        b = s.set_still(0, np.full((720, 1280, 3), 9, np.uint8))
+        self.assertEqual((b["points"], b["has_overlay"]), ([], False))
+        with self.assertRaisesRegex(ValueError, "frame mismatch"):
+            s.click(0, "point", "baseline_far/doubles_left", 1, 1, a["frame"])
+
+    def test_fit_uses_the_still_without_a_take(self):
+        from linecaller.core.calib_session import CalibSession
+
+        s = CalibSession(None, self.calib, range(6))
+        with self.assertRaisesRegex(ValueError, "camera 0 has no picture yet"):
+            s.fit(0)
+        f = s.set_still(0, np.zeros((720, 1280, 3), np.uint8))["frame"]
+        for name, (x, z) in court.KEY_POINTS.items():
+            u, v = 50 * x + 640, 50 * z + 360
+            if 0 < u < 1280 and 0 < v < 720:
+                s.click(0, "point", name, u, v, f)
+        s.fit(0)
+        self.assertTrue(s.view(0)["has_overlay"])
+
+    def test_choosing_a_video_frame_removes_the_still(self):
+        s = self.session()
+        s.set_still(0, np.zeros((720, 1280, 3), np.uint8))
+        v = s.set_frame(0, 1)
+        self.assertEqual((v["has_still"], v["points"]), (False, []))
+
 
 if __name__ == "__main__":
     unittest.main()
