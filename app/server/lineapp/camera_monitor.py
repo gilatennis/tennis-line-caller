@@ -1,7 +1,7 @@
 """Camera streams while nothing is running: a picture of every camera that answers.
 
 The streams are wanted only while a browser keeps calling watch(): streaming heats the Pis and uses Wi-Fi, so
-they stop by themselves soon after the last page is closed. A run needs the same ports, so it calls hold() first
+they stop by themselves soon after the last page is closed, unless a take is being recorded from them. A run needs the same ports, so it calls hold() first
 and release() at its end.
 """
 
@@ -9,7 +9,7 @@ import logging
 import threading
 import time
 
-from .camera_link import busy_ports
+from .camera_link import busy_ports, clock_ok
 from .previews import encode_preview
 
 log = logging.getLogger(__name__)
@@ -52,6 +52,10 @@ class CameraMonitor:
         self._open = False  # the thread has, or is getting, ports and streams
         self._thread = None
         self._states: dict[int, str] = {}
+        self._clock_off: dict[int, bool] = {}
+        self._raw = None  # where to record the streams, while a take is being recorded
+        self._writing = {}  # camera -> its receiver, while it writes to _raw (changed on the monitor's thread)
+        self._stats = {}
         self._images: dict[int, tuple[float, object]] = {}  # camera -> (arrival, newest image)
 
     # --- any thread ---
@@ -65,7 +69,33 @@ class CameraMonitor:
                     self._thread = threading.Thread(target=self._loop, name="camera-monitor", daemon=True)
                     self._thread.start()
                 self._cond.notify_all()
-            return [{"id": c, "state": s} for c, s in sorted(self._states.items())]
+            return self.states()
+
+    def states(self) -> list[dict]:
+        with self._cond:
+            return [{"id": c, "state": s, "clock_off": self._clock_off.get(c, False)}
+                    for c, s in sorted(self._states.items())]
+
+    @property
+    def recording(self) -> bool:
+        with self._cond:
+            return self._raw is not None
+
+    def record(self, raw) -> None:
+        """Save every camera's stream in this folder, also of cameras found later, until finish_record().
+
+        If the streams fail, recording ends (recording turns False): new receivers would overwrite the files."""
+        with self._cond:
+            self._raw, self._stats = raw, {}
+            self._cond.notify_all()
+
+    def finish_record(self) -> dict:
+        """Close the files; returns {camera: RawStats}."""
+        with self._cond:
+            self._raw = None
+            self._cond.notify_all()
+            self._cond.wait_for(lambda: not self._writing)
+            return self._stats
 
     def latest(self, cam: int):
         """The camera's newest picture, or None when it is not streaming now."""
@@ -96,7 +126,8 @@ class CameraMonitor:
     # --- the monitor's thread ---
 
     def _wanted(self) -> bool:
-        return not self._closed and self._holds == 0 and time.monotonic() < self._wanted_until
+        return not self._closed and self._holds == 0 and (
+            self._raw is not None or time.monotonic() < self._wanted_until)
 
     def _loop(self) -> None:
         while True:
@@ -128,6 +159,7 @@ class CameraMonitor:
         try:
             while self._wanted():
                 now = time.monotonic()
+                self._write(playing)
                 if now >= next_scan:
                     self._scan(disc, ctl, make_receiver, playing)
                     next_scan = time.monotonic() + self._rescan_s
@@ -146,23 +178,54 @@ class CameraMonitor:
                             self._publish(cam, jpeg)
                 time.sleep(0.002)
         finally:
+            def end_recording():
+                with self._cond:
+                    self._raw = None
+                self._write({})
+
             def stop():
                 # a port still busy without us: the recording program started meanwhile and has the stream now
                 mine = [c for c, _ in playing.values() if not self._busy([c.stream_port])]
                 if mine:
                     ctl.stop_streaming(mine)
 
-            for what, step in [*(("receiver", rx.stop_all) for _, rx in playing.values()),
+            for what, step in [("recording", end_recording), *(("receiver", rx.stop_all) for _, rx in playing.values()),
                                ("stop", stop), ("close", ctl.close)]:
                 try:
                     step()
                 except Exception:
                     log.exception("closing the camera streams: %s failed", what)
 
+    def _write(self, playing) -> None:
+        """Start writing the streams that are not written yet, or close every file once recording has ended."""
+        with self._cond:
+            raw = self._raw
+        if raw is not None:
+            for cam, (c, rx) in playing.items():
+                if cam not in self._writing:
+                    name = f"camera_{cam}_{c.position}"
+                    rx.receivers[cam].start_recording(raw / f"{name}.h264", raw / f"{name}.capture_ns.csv")
+                    self._writing[cam] = rx
+        elif self._writing:
+            stats = {}
+            for cam, rx in self._writing.items():
+                try:
+                    stats[cam] = rx.receivers[cam].stop_recording()
+                except Exception:
+                    log.exception("closing camera %s's recording failed", cam)
+            with self._cond:
+                self._stats = stats
+                self._writing = {}
+                self._cond.notify_all()
+
     def _scan(self, disc, ctl, make_receiver, playing) -> None:
         """Look for cameras: start the new ones, send 'play' again to the silent ones, and note who is missing."""
         disc.discover()
         available = {c.id: c for c in disc.available_cameras}
+        for c in disc.all_cameras:
+            ok = clock_ok(getattr(c, "health", None))
+            if ok is not None:  # a lost reply says nothing about the clock
+                self._clock_off[c.id] = not ok
         for c in disc.all_cameras:
             if not self._wanted():
                 return

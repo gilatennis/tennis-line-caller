@@ -159,7 +159,7 @@ class AlignAfterStopTest(unittest.TestCase):
         program.config.stream_fps = None
         with tempfile.TemporaryDirectory() as take:
             program.recorder.stop_recording.return_value = take
-            with mock.patch.object(main_mod.subprocess, "Popen") as popen, redirect_stdout(io.StringIO()):
+            with mock.patch("linecaller.live.prepare.subprocess.Popen") as popen, redirect_stdout(io.StringIO()):
                 main_mod.ProcessingProgram._stop_recording(program)
         args, kwargs = popen.call_args
         self.assertIn("linecaller.tools.align_take", args[0])

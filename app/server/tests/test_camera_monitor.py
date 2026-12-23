@@ -15,13 +15,29 @@ def wait_until(ok, timeout=3.0):
         time.sleep(0.005)
 
 
+class Writer:
+    """One receiver's recording side."""
+
+    def __init__(self, rig, cam):
+        self.rig, self.cam = rig, cam
+
+    def start_recording(self, h264, sidecar):
+        assert h264 not in self.rig.files, "would overwrite a recording"
+        self.rig.files.append(h264)
+        h264.write_bytes(b"video")
+
+    def stop_recording(self):
+        return NS(frames=self.cam + 1)
+
+
 class Rig:
     """Fake cameras: `up` answer discovery, `playing` got 'play' last, `ports` are held by our receivers."""
 
     def __init__(self, ids=(0, 1)):
-        self.cams = [NS(id=i, stream_port=5000 + i) for i in ids]
+        self.cams = [NS(id=i, stream_port=5000 + i, position=f"P{i}") for i in ids]
         self.up, self.playing, self.ports, self.others = set(ids), set(), set(), set()
         self.plays, self.published = [], []
+        self.files, self.broken = [], False  # files opened for recording
 
     def discovery(self, rig_file):
         rig = self
@@ -56,6 +72,7 @@ class Rig:
         class R:
             def add_cameras(self, cams):
                 self.cams = cams
+                self.receivers = {c.id: Writer(rig, c.id) for c in cams}
 
             def start_all(self):
                 rig.ports |= {c.stream_port for c in self.cams}
@@ -64,6 +81,8 @@ class Rig:
                 rig.ports -= {c.stream_port for c in self.cams}
 
             def update_frames(self):
+                if rig.broken:
+                    raise RuntimeError("broken")
                 return [NS(camera_id=c.id, data=IMG) for c in self.cams if c.id in rig.playing & rig.up]
 
         return R()
@@ -160,3 +179,38 @@ def test_ports_held_by_the_recording_program(rig, make):
     assert not rig.plays  # 'play' would take the streams away from it
     rig.others = set()
     wait_until(lambda: states(m) == {0: "streaming", 1: "streaming"})
+
+
+def test_records_every_stream_without_a_watcher_until_finished(rig, make, tmp_path):
+    rig.up = {0}
+    m = make(watch_s=0.2)
+    wait_until(lambda: states(m).get(0) == "streaming")
+    m.record(tmp_path)
+    assert m.recording
+    time.sleep(0.4)  # nobody watches any more
+    rig.up = {0, 1}  # found while recording
+    wait_until(lambda: len(rig.files) == 2)
+    assert [f.name for f in rig.files] == ["camera_0_P0.h264", "camera_1_P1.h264"]
+    assert {c: s.frames for c, s in m.finish_record().items()} == {0: 1, 1: 2}
+    assert not m.recording
+    wait_until(lambda: not rig.ports)
+
+
+def test_a_failure_ends_the_recording_and_never_overwrites_it(rig, make, tmp_path):
+    m = make()
+    wait_until(lambda: states(m) == {0: "streaming", 1: "streaming"})
+    m.record(tmp_path)
+    wait_until(lambda: len(rig.files) == 2)
+    rig.broken = True
+    wait_until(lambda: not m.recording)
+    rig.broken = False
+    m.watch()
+    time.sleep(1.2)  # the streams come back
+    assert len(rig.files) == 2
+    assert set(m.finish_record()) == {0, 1}
+
+
+def test_reports_a_clock_that_is_off(rig, make):
+    rig.cams[1].health = NS(status={"clock_synced": True, "clock_offset_us": 9000})
+    m = make()
+    wait_until(lambda: [c["clock_off"] for c in m.watch()] == [False, True])

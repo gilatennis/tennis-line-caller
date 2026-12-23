@@ -109,8 +109,8 @@ def call_message(row) -> dict:
 
 
 def run_active(rm: "RunManager") -> bool:
-    """True while a run is starting, running or stopping (settings and calibration are locked)."""
-    return rm.starting or rm.snapshot()["state"] in ("running", "stopping")
+    """True while a run is starting, running or stopping, or a take is being recorded (settings and calibration are locked)."""
+    return rm.starting or rm.recording or rm.snapshot()["state"] in ("running", "stopping")
 
 
 def _check_ready(link, wanted, half) -> None:
@@ -264,14 +264,24 @@ class RunManager:
                 run_log=run_log,
             )
 
+    @property
+    def recording(self) -> bool:
+        """A take is being recorded: the cameras are taken, and nothing else may start."""
+        return getattr(self._cameras, "recording", False)
+
+    def _check_idle(self) -> None:
+        with self._lock:
+            if self._state in ("running", "stopping"):
+                raise RunBusy(f"a run is {self._state}")
+        if self.recording:
+            raise RunBusy("a take is being recorded")
+
     @contextmanager
     def _starting(self):
         if not self._start_lock.acquire(blocking=False):
             raise RunBusy("a run is starting")
         try:
-            with self._lock:
-                if self._state not in ("idle", "error"):
-                    raise RunBusy(f"a run is {self._state}")
+            self._check_idle()
             if self._thread is not None:
                 self._thread.join()  # the previous worker has set its final state; let it exit
             self.starting = True
@@ -344,13 +354,11 @@ class RunManager:
 
     @contextmanager
     def idle(self):
-        """Run the body with no replay running and none able to start (e.g. while a take is deleted).
+        """Run the body with no run or recording active and none able to start (e.g. while a take is deleted).
 
         Raises RunBusy if a run is running or stopping; a start() during the body raises RunBusy."""
         with self._start_lock:
-            with self._lock:
-                if self._state in ("running", "stopping"):
-                    raise RunBusy(f"a run is {self._state}")
+            self._check_idle()
             yield
 
     def stop(self, timeout: float = 5.0) -> None:

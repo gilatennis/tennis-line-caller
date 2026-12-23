@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 
 from linecaller.core import match_settings
+from linecaller.live.prepare import video_state
 
 from .config import Paths
 
@@ -109,7 +110,8 @@ def list_takes(paths: Paths) -> list[dict]:
                 entry["mode"] = match_settings.load_mode(t)
             except ValueError as e:
                 entry["error"] = str(e)
-            vids = _videos(t)
+            entry["video"] = video_state(t)
+            vids = _videos(t) if entry["video"] == "ready" else {}  # half-written files can't be read
             entry["cameras"] = sorted(vids)
             entry["has_detections"] = (t / "analysis" / "detections.csv").is_file()
             entry["duration_s"] = _duration(vids[min(vids)]) if vids else None

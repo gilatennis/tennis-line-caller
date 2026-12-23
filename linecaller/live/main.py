@@ -7,7 +7,6 @@ Thin orchestrator coordinating discovery, streaming, display, and recording.
 
 import argparse
 import signal
-import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -23,6 +22,7 @@ from linecaller.live.camera_discovery import CameraDiscovery, CameraInfo
 from linecaller.live.command_handler import Command, handle_display_key, print_help
 from linecaller.live.display_manager import PygameDisplayManager
 from linecaller.live.ntp_server import SntpServer
+from linecaller.live.prepare import lock_take, prepare
 from linecaller.live.recorder import RecordingManager
 from linecaller.live.stream_pipeline import StreamPipeline
 from linecaller.live.stream_receiver import MultiStreamReceiver
@@ -239,14 +239,9 @@ class ProcessingProgram:
             self.pipeline.set_recording_state(False)
         if path:
             fps = self.config.stream_fps or 60.0
-            # Own session: a Ctrl-C in this terminal must not kill the alignment.
-            with open(Path(path) / "align.log", "w") as log:
-                subprocess.Popen(
-                    [sys.executable, "-m", "linecaller.tools.align_take", path, "--fps", str(fps)],
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
+            log = lock_take(path)
+            if log is not None:
+                prepare(path, log, fps)
             print(f"  Aligning {path} in the background (writes camera_*.mp4 there, log: align.log)")
 
     def _execute_cmd(self, cmd: Command) -> None:

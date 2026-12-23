@@ -16,10 +16,12 @@ from .deps import (  # noqa: F401  (re-exported providers)
     get_camera_monitor,
     get_discovery,
     get_paths,
+    get_recorder,
     get_run_manager,
     get_session,
 )
-from .routers import calibration, cameras, health, runs, settings, takes, ws
+from .recorder import Recorder
+from .routers import calibration, cameras, health, recording, runs, settings, takes, ws
 from .runs import RunBusy, RunManager
 from .takes import TakeNotFound
 
@@ -37,6 +39,9 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
         app.state.run_manager = RunManager(
             paths, app.state.session_factory, app.state.broadcaster, speed, gate=gate, cameras=app.state.camera_monitor
         )
+        app.state.recorder = Recorder(
+            paths, app.state.camera_monitor, app.state.run_manager, app.state.broadcaster.publish_threadsafe
+        )
         with app.state.session_factory() as s:
             store.mark_interrupted(s)
             store.delete_setting(s, "take")  # the app opens on the cameras, not on the last take
@@ -45,6 +50,7 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
             yield
         finally:
             try:
+                await run_in_threadpool(app.state.recorder.close)
                 await run_in_threadpool(app.state.run_manager.stop)
                 await run_in_threadpool(app.state.camera_monitor.close)
             finally:
@@ -72,6 +78,7 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
     app.include_router(settings.router, prefix="/api")
     app.include_router(cameras.router, prefix="/api")
     app.include_router(calibration.router, prefix="/api")
+    app.include_router(recording.router, prefix="/api")
     app.include_router(ws.router)
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
