@@ -67,7 +67,8 @@ export default function Record({ view, recording: rec, onRecording, run, running
             {on
               ? <button className="danger" disabled={busy} onClick={() => send(api.stopRecording)}>{busy ? 'Stopping…' : 'Stop recording'}</button>
               : <button disabled={busy || none} onClick={() => send(() => api.startRecording(mode))}>Record</button>}
-            <fieldset className="half-choice" disabled={on || busy}>
+            <fieldset className="half-choice" disabled={on || busy} aria-label="Match type">
+              <span>Match type (can be changed later in Takes):</span>
               {(['singles', 'doubles'] as const).map((m) => (
                 <label key={m}>
                   <input type="radio" name="record-court" checked={(on ? rec.mode : mode) === m} onChange={() => setMode(m)} /> {m === 'singles' ? 'Singles' : 'Doubles'}

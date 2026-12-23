@@ -27,6 +27,7 @@ describe('Record', () => {
     const stop = vi.spyOn(api, 'stopRecording').mockResolvedValue({ ...NOT_RECORDING, saved: ON.take })
     const onRecording = vi.fn()
     const { rerender } = render(<Record {...props} onRecording={onRecording} />)
+    expect(screen.getByRole('group', { name: 'Match type' })).toHaveTextContent('can be changed later in Takes')
     await userEvent.click(screen.getByRole('radio', { name: 'Doubles' }))
     await userEvent.click(screen.getByRole('button', { name: 'Record' }))
     expect(start).toHaveBeenCalledWith('doubles')
