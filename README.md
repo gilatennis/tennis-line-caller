@@ -28,7 +28,7 @@ tab shows that take instead: press **Close** in the top bar to go back to the ca
 
 ### Live calling at the court
 
-1. Mount and aim the cameras, and connect this computer to their router (cable if possible).
+1. Mount and aim the cameras, and connect this computer to their router with a network cable.
 2. Start the web app (above) and check all pictures in **Cameras**.
 3. **Live calling → 1. Calibrate cameras:** for each camera press **Take picture**, click the court lines and
    press **Fit**. Do not move the cameras afterwards; if one moves, take a new picture and calibrate it again.
@@ -49,13 +49,17 @@ Recording needs about 25 GB of disk space per hour. It stops by itself, and keep
 
 On the GPU box the app starts by itself at power-on (`app/server/lineapp.service`), so don't also start it by hand.
 
-1. Connect the computer to the court router (network `tennis-line-caller`, addresses 192.168.0.x), by cable if
-   possible, and switch it on. No monitor, keyboard, login or internet is needed.
-2. Connect the MacBook to the same router and open `http://192.168.0.199:8100` (cable) or
-   `http://192.168.0.198:8100` (Wi-Fi). Calls are spoken by the MacBook.
+1. Connect the computer to the court router (network `tennis-line-caller`, addresses 192.168.0.x) **with a network
+   cable** and switch it on. No monitor, keyboard, login or internet is needed.
+2. Connect the MacBook to the same router (Wi-Fi is fine) and open `http://192.168.0.199:8100`. Calls are spoken by
+   the MacBook.
 3. Before unplugging it, shut it down: `ssh kevin@192.168.0.199`, then `sudo poweroff`.
 
-If the page does not open, wait a minute after power-on and try the other address. Then, over ssh:
+**Use the cable, not this computer's Wi-Fi.** Its Wi-Fi card is 2.4 GHz only, a band most of the cameras use too, and
+the six cameras together send about 30 Mbit/s, so frames could be lost. `http://192.168.0.198:8100` (Wi-Fi) is only a
+backup for reaching the page.
+
+If the page does not open, wait a minute after power-on and check the cable. Then, over ssh:
 `systemctl --user status lineapp` (is it running), `systemctl --user restart lineapp`, and
 `journalctl --user -u lineapp -n 50` (its log). After updating the code, restart it the same way. To use `main.py`,
 first stop the app with `systemctl --user stop lineapp`.
