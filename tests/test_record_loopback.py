@@ -149,3 +149,21 @@ def test_loopback_record_and_align(tmp_path, sei_alone):
     with av.open(str(take / "camera_0_TEST.mp4")) as c:
         assert c.streams.video[0].average_rate == FPS
     assert Path(take / "camera_0_TEST.capture_ns.csv").exists()
+
+
+def test_receiver_shows_frames_again_after_the_camera_restarts():
+    """A restarted camera program sends a new RTP stream (new SSRC and sequence) to the same port."""
+    aus = _make_aus()
+    port = _free_udp_port()
+    receiver = CameraStreamReceiver(CameraInfo(0, "TEST", "127.0.0.1", "localhost", port, 0))
+    receiver.start()
+    try:
+        time.sleep(0.3)
+        _send(aus[:90], port, sei_alone=True)
+        time.sleep(1.0)
+        before = receiver._frame_count
+        _send(aus[90:], port, sei_alone=True)
+        time.sleep(0.8)
+        assert before >= 30 and receiver._frame_count - before >= 30, (before, receiver._frame_count)
+    finally:
+        receiver.stop()

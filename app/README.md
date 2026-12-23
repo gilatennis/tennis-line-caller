@@ -52,10 +52,15 @@ Tested with fake Pis, not yet with the real ones (`docs/roadmap.md`).
    slow: it loads the detector.
 4. Press **Stop live calling** to end the run and stop the cameras.
 
-- One half at a time, with at least 2 of its 3 cameras calibrated.
-- The page names a camera whose Pi clock is more than 2 s off; its frames are left out.
+- One half at a time. At least 2 of its 3 cameras must be calibrated, answer, and have a good clock;
+  otherwise the start fails and says which camera is the problem.
+- A camera listed in the chosen take's `camera_moves` is left out: calibrate on a later take and choose that.
+- A start waits up to 20 s for the Pi clocks to settle. A camera whose clock is more than 5 ms off (by the
+  Pi's own report) or 2 s off (by its frames) is named on the page and its frames are left out until it settles.
+- A camera that goes silent for 5 s gets `play` again, so one that restarts comes back by itself.
 - Each run is saved in `app/server/live-runs/<run_id>/` (git-ignored): `run.json`, `detections.csv`,
-  `frames.csv`, `calls.csv`.
+  `frames.csv`, `calls.csv`. If the folder exists (a new database restarts the numbers), it
+  becomes `<run_id>-2`. Live runs have no pictures in the run history.
 - `LINEAPP_RIG_FILE=<file>` uses another camera list than `cameras.json` (path from the repo root). The
   fake live test uses it: `docs/line-calling.md` section 7.
 

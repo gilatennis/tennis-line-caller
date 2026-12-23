@@ -167,8 +167,8 @@ take's trusted calls. One run per take and half.
    ```bash
    $PY -m linecaller.tools.fake_pis <date>/<time> --half near
    ```
-4. In the web app, Live calling tab: pick the take and the same half, press Start; watch calls
-   arrive.
+4. In the web app, choose the take in Takes, then the same half in Live calling, and press Start;
+   watch calls arrive. A camera in the take's `camera_moves` is left out (camera 0 on 11-18-43).
 5. When the fakes reach the end of the file (`fake_pis` exits), press Stop. The run is saved
    in `app/server/live-runs/<run_id>/`.
 6. Check the run:

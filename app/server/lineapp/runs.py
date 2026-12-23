@@ -28,6 +28,7 @@ from .routers.health import engine_version
 log = logging.getLogger(__name__)
 
 PROGRESS_INTERVAL_S = 0.25
+MIN_LIVE_CAMERAS = 2  # a rally needs two cameras to see the ball (clean_rallies.rally_thresholds)
 
 
 IDLE_INFO = {"take": None, "mode": None, "source": None, "n_frames": 0, "fps": None, "half": None}
@@ -108,8 +109,19 @@ def call_message(row) -> dict:
 
 
 def run_active(rm: "RunManager") -> bool:
-    """True while a run is running or stopping (settings and calibration are locked)."""
-    return rm.snapshot()["state"] in ("running", "stopping")
+    """True while a run is starting, running or stopping (settings and calibration are locked)."""
+    return rm.starting or rm.snapshot()["state"] in ("running", "stopping")
+
+
+def _check_ready(link, wanted, half) -> None:
+    """RuntimeError unless enough of the wanted cameras answered with a good clock."""
+    silent = [c for c in wanted if c not in link.cameras]
+    off = [c for c in link.cameras if link.clock_off.get(c)]
+    ready = len(link.cameras) - len(off)
+    if ready < MIN_LIVE_CAMERAS:
+        why = [f"{label}: camera {', '.join(map(str, cams))}." for label, cams in
+               (("Not answering", silent), ("Clock off", off)) if cams]
+        raise RuntimeError(f"The {half} half has {ready} camera(s) ready, live calling needs {MIN_LIVE_CAMERAS}. " + " ".join(why))
 
 
 class RunManager:
@@ -126,6 +138,7 @@ class RunManager:
         self._speed, self._gate = speed, gate
         self._lock = threading.Lock()
         self._start_lock = threading.Lock()
+        self.starting = False  # a start holds the lock: the state is still idle, but settings must not change
         self._state = "idle"
         self._run_id: int | None = None
         self._error: str | None = None
@@ -205,20 +218,24 @@ class RunManager:
     def start_live(self, take: str, mode: str, half: str) -> int:
         """Live calling on one half's cameras, with the chosen take's day calibration.
 
-        Raises ValueError when fewer than 2 of the half's cameras are calibrated, and whatever
-        CameraLink.open raises (PortsBusy, RuntimeError) when the cameras can't be reached."""
+        A camera the take records as moved is left out: its calibration no longer holds. Raises ValueError
+        when fewer than 2 calibrated cameras remain or take.json is bad, RuntimeError when fewer than 2
+        answer with a good clock, and whatever CameraLink.open raises (PortsBusy, RuntimeError)."""
         with self._starting():
             take_dir = takes.resolve(self._paths, take)
             calib = takes.calib_dir(self._paths, take)
             cams = [c.id for c in rig.load_rig(self._paths.rig_file).cameras if c.half == half]
-            calibrated = [c for c in cams if (calib / f"cam{c}.json").exists()]
-            if len(calibrated) < 2:
-                raise ValueError(f"The {half} half needs calibrating: {len(calibrated)} of {len(cams)} cameras done")
+            take_mode, moves = match_settings.load_mode(take_dir), match_settings.load_camera_moves(take_dir)
+            calibrated = [c for c in cams if (calib / f"cam{c}.json").exists() and c not in moves]
+            if len(calibrated) < MIN_LIVE_CAMERAS:
+                moved = "".join(f"; camera {c} was moved during this take" for c in cams if c in moves)
+                raise ValueError(f"The {half} half needs calibrating: {len(calibrated)} of {len(cams)} cameras done{moved}")
             if self._detect is None:
                 self._detect = self._detector_factory()  # slow the first time: loads the model
             link = self._link_factory(calibrated)
             try:
                 link.open()
+                _check_ready(link, calibrated, half)
             except BaseException:  # failed part way: the time server or receivers may be running
                 link.close()
                 raise
@@ -232,19 +249,19 @@ class RunManager:
                         "half": half,
                         "mode": mode,
                         "fps": LIVE_FPS,
-                        "cameras": calibrated,
+                        "cameras": link.cameras,
                         "calib_dir": str(calib),
                     }
                 )
                 frames = live_frames(
                     link.batches(stop), link.cameras, self._detect, stats=stats, record=_safe_record(run_log)
                 )
-                sess = LiveSession(calib, calibrated, frames, mode=mode)
+                sess = LiveSession(calib, link.cameras, frames, mode=mode)
             except BaseException:
                 preview.close()
                 raise
             return self._launch(
-                take, "live", sess, preview, match_settings.load_mode(take_dir), {"half": half}, stats=stats, stop=stop,
+                take, "live", sess, preview, take_mode, {"half": half}, stats=stats, stop=stop,
                 run_log=run_log,
             )
 
@@ -258,8 +275,10 @@ class RunManager:
                     raise RunBusy(f"a run is {self._state}")
             if self._thread is not None:
                 self._thread.join()  # the previous worker has set its final state; let it exit
+            self.starting = True
             yield
         finally:
+            self.starting = False
             self._start_lock.release()
 
     def _launch(self, take, source, sess, preview, take_mode, extra, stats=None, stop=None, run_log=None) -> int:
@@ -356,7 +375,10 @@ class RunManager:
             status, err = "error", str(e) or type(e).__name__
         finally:
             _close_log(run_log)
-            preview.close()
+            try:
+                preview.close()  # a live run closes its cameras here; the run must end even if that fails
+            except Exception:
+                log.exception("run %s: could not close its pictures or cameras", run_id)
             try:
                 with self._sf() as s:
                     store.finish_run(s, run_id, status, err)

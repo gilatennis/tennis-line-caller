@@ -3,7 +3,7 @@
   python -m linecaller.tools.check_fake_live <date>/<time> <run_id> [--reference trusted|converted]
 
 Reads app/server/live-runs/<run_id>/ (run.json, frames.csv, detections.csv, calls.csv, written by
-RunLog) and <take>/fake60/run.json (T0 of the fake Pis). Live frame f is take frame f + offset, the
+RunLog) and <take>/fake60/run_<half>_<T0>.json (T0 of the fake Pis). Live frame f is take frame f + offset, the
 offset found from the frames' capture times. Prints:
 
   (a) engine: the run's own saved detections, replayed frame by frame, give exactly its calls;
@@ -36,6 +36,7 @@ from linecaller.paths import RECORDINGS, REPO_ROOT
 from linecaller.speed.batch_detector import LIVE_SETTING
 from linecaller.tools import compare_calls, run_eval
 
+MAX_START_GAP_NS = 60 * 10**9  # live starts within seconds of the fakes; further apart is another run
 LIVE_RUNS = REPO_ROOT / "app" / "server" / "live-runs"
 SAME = ["t", "half", "call", "rejected"]
 
@@ -65,6 +66,21 @@ def read_frames(path):
 
 def _cams(s):
     return {int(c) for c in s.split()} if isinstance(s, str) else set()
+
+
+def start_time(take_dir, half, frames):
+    """T0 of the fake Pis' run these frames came from: that half's saved start nearest the first frame.
+
+    fake_pis saves one fake60/run_<half>_<T0>.json per run (one run.json, overwritten, before 2026-12-23)."""
+    known = [int(c) for c in frames["capture_ns"] if c is not None and not pd.isna(c)]
+    if not known:
+        raise ValueError("no frame of the run has a capture time")
+    runs = [json.loads(p.read_text()) for p in sorted((Path(take_dir) / "fake60").glob("run*.json"))]
+    t0s = [int(r["t0_ns"]) for r in runs if r["half"] == half]
+    best = min(t0s, key=lambda t0: abs(known[0] - t0), default=None)
+    if best is None or abs(known[0] - best) > MAX_START_GAP_NS:
+        raise ValueError(f"no start time of the fake Pis' {half} run was saved with this live run's: it can't be checked")
+    return best
 
 
 def take_offset(frames, t0_ns):
@@ -256,7 +272,7 @@ def check_dirs(take_dir, calib_dir, run_dir, labels, reference="trusted", detect
     engine_calls = replay_calls(_saved_frames(frames, saved), calib_dir, cams, mode)
     differ = _differ(engine_calls, live)
 
-    t0 = json.loads((take_dir / "fake60/run.json").read_text())["t0_ns"]
+    t0 = start_time(take_dir, meta["half"], frames)
     offset, spread = take_offset(frames, t0)
     trusted = schema.read_detections(take_dir / "analysis/detections.csv")
     trusted = trusted[trusted.kind == "det"]

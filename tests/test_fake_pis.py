@@ -1,5 +1,6 @@
 """Fake Pis: loopback cameras that answer discovery and stream a converted take."""
 
+import json
 import shutil
 import socket
 import time
@@ -159,3 +160,13 @@ def test_receiver_socket_buffer_holds_a_keyframe_burst():
     rx.pipeline.iterate_elements().foreach(lambda e: found.append(e) if e.get_factory().get_name() == "udpsrc" else None)
     (src,) = found
     assert src.get_property("buffer-size") == UDP_BUFFER_BYTES >= 4 * 1024 * 1024
+
+
+def test_each_run_keeps_its_own_start_time(tmp_path):
+    from linecaller.tools.fake_pis import write_run
+
+    (tmp_path / "fake60").mkdir()
+    write_run(tmp_path, 100, "near", [0, 1, 2])
+    write_run(tmp_path, 200, "far", [3, 4, 5])
+    runs = [json.loads(p.read_text()) for p in sorted((tmp_path / "fake60").glob("run*.json"))]
+    assert sorted((r["half"], r["t0_ns"]) for r in runs) == [("far", 200), ("near", 100)]

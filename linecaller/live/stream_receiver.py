@@ -482,9 +482,12 @@ class MultiStreamReceiver:
             receiver.start()
 
     def stop_all(self) -> None:
-        """Stop all stream receivers."""
-        for receiver in self.receivers.values():
-            receiver.stop()
+        """Stop all stream receivers; one that fails does not keep the others running."""
+        for camera_id, receiver in self.receivers.items():
+            try:
+                receiver.stop()
+            except Exception as e:
+                print(f"Camera {camera_id}: could not stop its receiver: {e!r}")
         self.receivers.clear()
         self._frame_objs.clear()
 

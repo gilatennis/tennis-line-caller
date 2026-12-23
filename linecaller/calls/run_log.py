@@ -21,8 +21,18 @@ class RunLog:
         self._folder = None
 
     def open(self, folder):
-        self._folder = Path(folder)
-        self._folder.mkdir(parents=True, exist_ok=True)
+        """Start the log in a new folder: `folder`, or folder-2, -3, ... if earlier runs have those names
+        (run ids restart at 1 with a new database)."""
+        base = Path(folder)
+        path, n = base, 1
+        while True:
+            try:
+                path.mkdir(parents=True)
+                break
+            except FileExistsError:
+                n += 1
+                path = base.with_name(f"{base.name}-{n}")
+        self._folder = path
         (self._folder / "run.json").write_text(json.dumps(self.meta, indent=2))
         self._det = self._writer("detections.csv", schema.names(schema.DETECTIONS))
         self._frames = self._writer("frames.csv", ["frame", "capture_ns", "searched", "cams"])

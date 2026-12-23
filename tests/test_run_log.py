@@ -30,6 +30,16 @@ def one_call():
 
 
 class TestRunLog(unittest.TestCase):
+    def test_never_writes_over_an_earlier_run(self):
+        # run ids restart at 1 with a new database, the folder does not
+        with tempfile.TemporaryDirectory() as d:
+            for take in ("a", "b", "c"):
+                log = RunLog({"take": take})
+                log.open(Path(d) / "7")
+                log.close()
+            takes = {p.name: json.loads((p / "run.json").read_text())["take"] for p in Path(d).iterdir()}
+            self.assertEqual(takes, {"7": "a", "7-2": "b", "7-3": "c"})
+
     def test_writes_frames_detections_and_calls(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "7"

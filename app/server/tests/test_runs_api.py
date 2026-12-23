@@ -296,3 +296,21 @@ def test_live_needs_a_chosen_take(client):
     select(client, take=None)
     r = client.post("/api/live", json={"half": "near"})
     assert r.status_code == 422 and "take" in r.json()["detail"]
+
+
+def test_a_live_run_has_no_stills(client):
+    """Its times count from the live start, so the chosen take's video shows another moment."""
+    from lineapp import store
+
+    select(client)
+    r = client.post("/api/runs", json={"source": "cache"})
+    assert r.status_code == 201
+    run_id = r.json()["run_id"]
+    client.app.state.run_manager.wait(30)
+    event = client.get(f"/api/runs/{run_id}").json()["calls"][0]["event"]
+    assert client.get(f"/api/runs/{run_id}/calls/{event}/still").status_code == 200
+    with client.app.state.run_manager._sf() as s:
+        store.get_run(s, run_id).source = "live"
+        s.commit()
+    r = client.get(f"/api/runs/{run_id}/calls/{event}/still")
+    assert r.status_code == 404 and "live" in r.json()["detail"]

@@ -58,8 +58,9 @@ slot reports `None`. A slot is finalized 400 ms after it starts (the jitter buff
 latency), so late packets still count.
 
 **Clock guard** (`ClockGuard` in `app/server/lineapp/camera_link.py`, live calling only):
-frames more than 2 s from this machine's clock never reach the grid, and the app names the
-camera. Without it, one Pi with an old clock would make the grid build a huge run of empty slots.
+a camera whose Pi reports its clock unsynced or more than 5 ms off, and any frame more than
+2 s from this machine's clock, stay out of the grid, and the app names the camera. The Pis are
+asked every 5 s. The 5 ms limit has not been tried on the real Pis yet. Without it, one Pi with an old clock would make the grid build a huge run of empty slots.
 
 **Recording** does not use these strategies: it saves the raw streams, and
 `linecaller/tools/align_take.py` places the frames on a 1/60 s grid afterwards.
@@ -86,7 +87,7 @@ recorded sessions.
 | First frames before SPS/PPS/SEI | Live: arrival time |
 | Frame drops on one camera | That camera's slot is `None`; the others are unaffected |
 | Variable network latency per camera | Timestamps come from the sensor, not arrival; the 400 ms wait absorbs jitter |
-| Pi clock skew | Pis follow the central SNTP server; the clock guard catches gross errors (> 2 s). Smaller errors are not detected |
+| Pi clock skew | Pis follow the central SNTP server; the clock guard leaves out a camera whose Pi reports more than 5 ms. An error chrony does not see is not detected |
 
 ## Not covered here
 

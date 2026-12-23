@@ -112,7 +112,7 @@ def start_live(
         raise HTTPException(409, str(e))
     except ValueError as e:  # half not calibrated, bad mode
         raise HTTPException(422, str(e))
-    except RuntimeError as e:  # no camera answered
+    except RuntimeError as e:  # too few cameras answered with a good clock
         raise HTTPException(503, str(e))
 
 
@@ -156,6 +156,8 @@ def call_still(run_id: int, event: int, s: Session = Depends(get_session), paths
     call = next((c for c in store.list_calls(s, run_id) if c.event == event), None)
     if call is None:
         raise HTTPException(404, "call not found")
+    if run.source == "live":  # call.t counts from the live start; the take's video is another moment
+        raise HTTPException(404, "a live run has no pictures")
     d = takes.resolve(paths, run.take)
     cal_dir = takes.calib_dir(paths, run.take)
     cams = [int(c) for c in call.cams.split()]

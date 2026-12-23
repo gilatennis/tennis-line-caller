@@ -449,3 +449,60 @@ def test_replay_and_live_share_one_slot(make):
     with pytest.raises(RunBusy):
         rm.start(TAKE_ID, "singles", "cache")
     rm.stop()
+
+
+def test_live_with_a_bad_take_file_never_opens_the_cameras(make, paths):
+    link = FakeLink([0, 1, 2], [])
+    rm, _ = make_live(make, link)
+    (paths.recordings / TAKE_ID / "take.json").write_text("{bad")
+    with pytest.raises(ValueError):
+        rm.start_live(TAKE_ID, "singles", "near")
+    assert not link.opened and rm.state == "idle"
+
+
+def test_live_leaves_out_a_camera_moved_during_the_take(make, paths):
+    (paths.recordings / TAKE_ID / "take.json").write_text('{"camera_moves": {"0": 50}}')
+    link = FakeLink([1, 2], [])
+    rm, _ = make_live(make, link)
+    with pytest.raises(ValueError, match="1 of 3 cameras done; camera 0 was moved"):  # the fixture calibrates 0 and 1
+        rm.start_live(TAKE_ID, "singles", "near")
+    assert not link.opened
+
+
+@pytest.mark.parametrize("cams, off, why", [([0], [], "Not answering: camera 1"), ([0, 1], [1], "Clock off: camera 1")])
+def test_live_needs_two_ready_cameras(make, cams, off, why):
+    link = FakeLink(cams, [])
+    link.clock_off = {c: c in off for c in cams}
+    rm, _ = make_live(make, link)
+    with pytest.raises(RuntimeError, match=why):
+        rm.start_live(TAKE_ID, "singles", "near")
+    assert link.closed and rm.state == "idle"
+
+
+def test_run_is_active_while_live_calling_starts(make):
+    from lineapp.runs import run_active
+
+    link = FakeLink([0, 1], [], hold=True)
+    rm, _ = make_live(make, link)
+    seen = []
+    rm.set_live_parts(detector_factory=lambda: seen.append(run_active(rm)) or (lambda ims: [[] for _ in ims]))
+    assert not run_active(rm)
+    rm.start_live(TAKE_ID, "singles", "near")
+    assert seen == [True]
+    rm.stop()
+    assert not run_active(rm)
+
+
+def test_a_failing_camera_shutdown_still_ends_the_run(sf, make):
+    link = FakeLink([0, 1], [], hold=True)
+    rm, _ = make_live(make, link)
+
+    def broken():
+        raise OSError("teardown failed")
+
+    link.close = broken
+    run_id = rm.start_live(TAKE_ID, "singles", "near")
+    rm.stop()
+    assert rm.state == "idle"
+    with sf() as s:
+        assert store.get_run(s, run_id).status == "stopped"

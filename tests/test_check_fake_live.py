@@ -277,3 +277,22 @@ def test_check_with_converted_reference_reads_its_cache(tmp_path):
     r = check_dirs(take_dir, calib_dir, run_dir, labels=[], reference="converted", detect=no_detect)
     assert not r["reference"]["pass"]
     assert r["cost"]["lost"] == check_dirs(take_dir, calib_dir, run_dir, labels=[])["cost"]["lost"]  # (c) keeps trusted
+
+
+def test_check_finds_the_start_time_of_its_own_half_and_run(tmp_path):
+    take_dir, calib_dir, run_dir = make_run(tmp_path)
+    fake = take_dir / "fake60"
+    (fake / "run.json").unlink()
+    minute = 60 * 10**9
+    for name, half, t0 in (("run_near_1", "near", T0 - 20 * minute), ("run_near_2", "near", T0),
+                           ("run_near_3", "near", T0 + 20 * minute), ("run_far_1", "far", T0)):
+        (fake / f"{name}.json").write_text(json.dumps({"t0_ns": t0, "half": half, "cameras": [0, 1]}))
+    r = check_dirs(take_dir, calib_dir, run_dir, [])
+    assert r["reference"]["pass"] and r["reference"]["offset"] == OFFSET
+
+
+def test_check_says_when_the_fakes_start_time_is_gone(tmp_path):
+    take_dir, calib_dir, run_dir = make_run(tmp_path)
+    (take_dir / "fake60/run.json").write_text(json.dumps({"t0_ns": T0 + 900 * 10**9, "half": "near", "cameras": [0, 1]}))
+    with pytest.raises(ValueError, match="start time"):
+        check_dirs(take_dir, calib_dir, run_dir, [])

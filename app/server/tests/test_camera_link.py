@@ -1,5 +1,6 @@
 import socket
 import threading
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -7,9 +8,13 @@ import pytest
 from lineapp.camera_link import CameraLink, ClockGuard, PortsBusy, busy_ports
 
 
+def health(synced=True, offset_us=0.0):
+    return SimpleNamespace(status={"clock_synced": synced, "clock_offset_us": offset_us})
+
+
 def cam(i, port, available=True):
     return SimpleNamespace(id=i, position=f"P{i}", ip=f"10.0.0.{i}", hostname=f"pi{i}", stream_port=port,
-                           control_port=6000, available=available, health=None)
+                           control_port=6000, available=available, health=health())
 
 
 class FakeDiscovery:
@@ -60,6 +65,9 @@ class FakeSync:
     def __init__(self, batches):
         self.batches = list(batches)
 
+    def on_frame(self, frame):
+        pass
+
     def get_synchronized_frames(self):
         return self.batches.pop(0) if self.batches else []
 
@@ -82,7 +90,7 @@ def free_port():
     return port
 
 
-def make_link(cams, batches=(), ids=(0, 1, 2)):
+def make_link(cams, batches=(), ids=(0, 1, 2), **kw):
     parts = SimpleNamespace(disc=FakeDiscovery(cams), ctl=FakeController(), rx=FakeReceiver(), ntp=FakeNtp())
     link = CameraLink(
         list(ids),
@@ -91,6 +99,7 @@ def make_link(cams, batches=(), ids=(0, 1, 2)):
         receiver=parts.rx,
         sync_factory=lambda rx: FakeSync(batches),
         ntp=parts.ntp,
+        **kw,
     )
     return link, parts
 
@@ -201,3 +210,86 @@ def test_clock_guard_keeps_a_far_off_pi_clock_out_of_the_grid():
 def test_clock_guard_passes_other_calls_to_the_synchronizer():
     guard = ClockGuard(FakeSync([[{"g": 1}]]), {})
     assert guard.get_synchronized_frames() == [{"g": 1}]
+
+
+def wait_for(cond, timeout=3.0):
+    end = time.monotonic() + timeout
+    while not cond():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.005)
+
+
+def test_open_waits_for_the_pi_clocks_to_settle():
+    c1 = cam(1, free_port())
+    c1.health = health(offset_us=900_000)
+    link, p = make_link([cam(0, free_port()), c1], clock_wait_s=5.0, poll_s=0.01)
+    passes = []
+    first = p.disc.discover
+
+    def discover():
+        passes.append(1)
+        if len(passes) == 3:
+            c1.health = health(offset_us=200)
+        return first()
+
+    p.disc.discover = discover
+    link.open()
+    link.close()
+    assert len(passes) >= 3 and link.clock_off == {0: False, 1: False, 2: False}
+
+
+@pytest.mark.parametrize("h", [health(offset_us=50_000), health(offset_us=-50_000), health(synced=False),
+                               health(synced=None), SimpleNamespace(status=None), None])
+def test_a_camera_whose_clock_does_not_settle_is_left_out_of_the_grid(h):
+    c1 = cam(1, free_port())
+    c1.health = h
+    link, p = make_link([cam(0, free_port()), c1], clock_wait_s=0.05, poll_s=0.01)
+    link.open()
+    seen = Collect()
+    link._sync._sync = seen
+    now = time.time_ns()
+    link._sync.on_frame(Frame(0, now))
+    link._sync.on_frame(Frame(1, now))
+    link.close()
+    assert [f.camera_id for f in seen.frames] == [0]
+    assert link.clock_off == {0: False, 1: True, 2: False}
+
+
+def test_the_watch_follows_the_clocks_during_the_run():
+    c1 = cam(1, free_port())
+    link, _ = make_link([cam(0, free_port()), c1], watch_s=0.01)
+    link.open()
+    c1.health = health(offset_us=50_000)
+    wait_for(lambda: link.clock_off[1])
+    c1.health = None  # one lost reply says nothing about the clock
+    time.sleep(0.05)
+    assert link.clock_off[1]
+    c1.health = health()
+    wait_for(lambda: not link.clock_off[1])
+    link.close()
+
+
+def test_the_watch_plays_a_silent_camera_again_and_never_after_close():
+    link, p = make_link([cam(0, free_port()), cam(1, free_port())], watch_s=0.01, silent_s=0.1)
+    link.open()
+    end = time.monotonic() + 0.3
+    while time.monotonic() < end:  # camera 0 keeps sending, camera 1 went quiet
+        link._sync.on_frame(Frame(0, time.time_ns()))
+        time.sleep(0.005)
+    link.close()
+    assert ("play", [1]) in p.ctl.sent and ("play", [0]) not in p.ctl.sent
+    sent = list(p.ctl.sent)
+    time.sleep(0.15)
+    assert p.ctl.sent == sent
+
+
+def test_close_finishes_every_step_when_one_fails():
+    link, p = make_link([cam(0, free_port())])
+    link.open()
+
+    def broken(cams):
+        raise OSError("network down")
+
+    p.ctl.stop_streaming = broken
+    link.close()
+    assert p.rx.stopped and p.ntp.stopped and ("close", []) in p.ctl.sent

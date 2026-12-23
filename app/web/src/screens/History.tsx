@@ -82,7 +82,8 @@ export default function History({ refreshKey }: Props) {
               <CourtMap calls={detail.calls} showRejected={showRejected} onSelect={setSelected} selected={selected} />
               <div className="live-side">
                 <CallList calls={detail.calls} showRejected={showRejected} onSelect={setSelected} selected={selected} />
-                {selected && <StillPanel call={selected} />}
+                {/* a live run's times do not match the chosen take's video */}
+                {selected && detail.source !== 'live' && <StillPanel call={selected} />}
               </div>
             </div>
           )}

@@ -12,7 +12,8 @@ capture_ns = T0 + k * 10**9 // 60, like synced Pis.
 Writes cameras.fake.json (repo root) for the app (LINEAPP_RIG_FILE / --config):
 every camera points at its loopback address and is renamed "fake-<hostname>",
 so real Pis that answer the broadcast never match. Once T0 is fixed (the first
-"play"), writes <take>/fake60/run.json = {"t0_ns", "half", "cameras"}.
+"play"), writes <take>/fake60/run_<half>_<T0>.json = {"t0_ns", "half", "cameras"},
+one per run, so check_fake_live can still check earlier runs.
 Exits when every fake has finished its file, or on Ctrl-C. Each fake plays its
 file once; a later "play" is ignored.
 Linux only as is: 127.0.0.x aliases need no setup there.
@@ -64,6 +65,13 @@ class StartClock:
         """T0 if fixed already, else None (does not fix it)."""
         with self._lock:
             return self._t0
+
+
+def write_run(take: Path, t0_ns: int, half: str, cameras: list) -> Path:
+    """Save one run's start time beside the converted files; never replaces another run's."""
+    path = Path(take) / "fake60" / f"run_{half}_{t0_ns}.json"
+    path.write_text(json.dumps({"t0_ns": t0_ns, "half": half, "cameras": cameras}, indent=2) + "\n")
+    return path
 
 
 class FakePi:
@@ -201,9 +209,7 @@ def main(argv=None):
             time.sleep(0.1)
             t0 = clock.fixed
             if t0 is not None and not run_written:
-                run = {"t0_ns": t0, "half": args.half, "cameras": [p.cam["id"] for p in pis]}
-                (take / "fake60" / "run.json").write_text(json.dumps(run, indent=2) + "\n")
-                print(f"T0 = {t0}; wrote {take / 'fake60' / 'run.json'}")
+                print(f"T0 = {t0}; wrote {write_run(take, t0, args.half, [p.cam['id'] for p in pis])}")
                 run_written = True
             if t0 is not None and time.monotonic() >= next_progress:
                 next_progress += 1.0

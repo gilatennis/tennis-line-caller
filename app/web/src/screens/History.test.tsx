@@ -47,6 +47,15 @@ describe('History', () => {
     expect(screen.getByAltText(/still of call/i)).toHaveAttribute('src', expect.stringContaining('/api/runs/1/calls/'))
   })
 
+  it('shows no picture for a live run: its times do not match the take video', async () => {
+    vi.spyOn(api, 'runs').mockResolvedValue([row(1, { source: 'live' })])
+    vi.spyOn(api, 'run').mockResolvedValue({ ...row(1, { source: 'live' }), calls: [mk(1, 1)] })
+    render(<History refreshKey={null} />)
+    await userEvent.click(await screen.findByTestId('run-row'))
+    await userEvent.click(await screen.findByTestId('call-row'))
+    expect(screen.queryByAltText(/still of call/i)).toBeNull()
+  })
+
   it('marks a run whose mode differs from the take', async () => {
     vi.spyOn(api, 'runs').mockResolvedValue([row(1), row(2, { mode: 'doubles' })])
     render(<History refreshKey={null} />)

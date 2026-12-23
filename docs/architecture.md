@@ -30,8 +30,8 @@ camera link → grid sync → every 2nd slot (30 fps) → detector → engine �
 ```
 
 1. **Camera link** (`app/server/lineapp/camera_link.py`): starts the time server, finds the Pis, sends
-   `play`, and runs one GStreamer receiver per camera (software `avdec_h264`). Its clock guard leaves out
-   a camera whose Pi clock is more than 2 s off.
+   `play`, and runs one GStreamer receiver per camera (software `avdec_h264`). While running it follows the
+   Pi clocks, leaves out a camera whose clock is off, and sends `play` again to one that went silent.
 2. **Grid sync** (`linecaller/live/synchronizer.py`): one frame per camera for the same 1/60 s slot
    (`docs/frame-accurate-sync.md`).
 3. **Live source** (`linecaller/calls/live_source.py`): keeps every 2nd slot, the 30 fps the engine was

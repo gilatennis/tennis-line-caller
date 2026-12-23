@@ -32,7 +32,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Replay mode (causal calls, as if live) | ✅ `replay_take.py`: matches offline on 803/803 events, ~1.1 s delay | Detector 0.33× real time; delay above the 1 s target |
 | Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
 | Operator app (Part 2) | ✅ `app/`: FastAPI + React page over Tailscale, four tabs: **Cameras**, **Live calling**, **Takes** (choose a take, replay it, past runs), **Calibrate**. Calls are announced by browser speech or by local sound clips. Replay gives the same calls as `replay_take.py` (342/342 on 11-05-57) | Recording is not in the app yet; no serve rule, no match/practice (Part 3) |
-| Live calling in the app (one half) | 🟡 branch `feat/live-calling` (validated end to end with the **fake live test** on all 4 halves of 09-15, 2026-12-22; results below): Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the real Pis.** Detector (fp16 + GPU graph, one call per half) runs 29 sets/s against 30 needed, so ~3% of frames are skipped. A camera whose Pi clock is > 2 s off is left out and named on the Live calling tab (2026-12-22). Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
+| Live calling in the app (one half) | 🟡 branch `feat/live-calling` (validated end to end with the **fake live test** on all 4 halves of 09-15, 2026-12-22; results below): Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the real Pis.** Detector (fp16 + GPU graph, one call per half) runs 29 sets/s against 30 needed, so ~3% of frames are skipped. A camera whose Pi clock is off (> 5 ms by its own report, or > 2 s by its frames) is left out and named on the Live calling tab. Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
 
 
 **Now: web app redesign** (agreed 2026-12-21; mockup canvas
@@ -68,6 +68,12 @@ rewritten (0.007 ms); (2) live used the slowest detector setting (fp32, one imag
 (3) keyframe bursts overflowed the default UDP socket buffer; now 4 MB per camera socket;
 (4) 3-of-3 rally confirmation let one weak camera hold calls up to 18 s or drop whole rallies;
 now 2 of 3 (+32 labelled bounces called over the 4 halves, no false calls, max delay 3 s).
+
+Runs 7 and 9 (the near halves) can no longer be rechecked: the fakes' start time was one file per take
+and the far-half runs overwrote it. Since 2026-12-23 each run keeps its own.
+
+Final review (2026-12-23): 10 findings, all fixed. A 2-minute rerun on 11-05-57 near made the same 17 calls
+as run 7. Not yet tried on real Pis: the 5 ms clock limit and the repeated `play`.
 
 Still open from the test: ~1,000–1,350 camera images missing per 12-minute run (down from ~2,100
 before the buffer fix; mostly the first ~0.4 s of each stream, rest not chased); the last ~3% of
