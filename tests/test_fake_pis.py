@@ -137,15 +137,25 @@ def test_play_streams_every_frame_once_with_its_capture_time(tiny_h264, tmp_path
         receiver.stop()
 
 
-def test_stop_ends_the_stream_early(tiny_h264):
-    pi = FakePi(_cam0(_free_udp_port()), tiny_h264, StartClock(), "127.0.0.10",
+def test_stop_ends_the_stream_and_play_starts_it_again(tiny_h264):
+    clock = StartClock()
+    pi = FakePi(_cam0(_free_udp_port()), tiny_h264, clock, "127.0.0.10",
                 control_port=_free_udp_port("127.0.0.10"))
     try:
         pi.handle(b"play\n", ("127.0.0.1", 0))
         time.sleep(0.3)
         pi.handle(b"stop", ("127.0.0.1", 0))
-        assert pi.finished.wait(1.0)
+        pi._streamer.join(1.0)
         assert 0 < pi.sent < 60
+        assert pi.status()["state"] == "idle" and not pi.finished.is_set()
+        assert clock.fixed is None
+        now = time.time_ns()
+        pi.handle(b"play", ("127.0.0.1", 0))  # as after the app's Cameras page: the whole file, from now
+        assert pi.status()["state"] == "streaming"
+        assert pi.finished.wait(3.0)
+        assert pi.sent == 60 and clock.t0() > now
+        pi.handle(b"play", ("127.0.0.1", 0))
+        assert pi.status()["state"] == "idle"  # the file is over
     finally:
         pi.close()
 

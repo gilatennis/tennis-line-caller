@@ -22,6 +22,13 @@ KEEP_FREE = 2e9  # never fill the disk further than this
 MIN_START_MIN = 1.0
 
 
+def free_bytes(folder) -> int:
+    """Free space on the disk this folder is on, or will be on once it exists."""
+    while not folder.exists():
+        folder = folder.parent
+    return shutil.disk_usage(folder).free
+
+
 class NotRecording(Exception):
     pass
 
@@ -31,7 +38,7 @@ class Recorder:
         """publish(message) goes to every open page. free() -> free bytes on the recordings' disk."""
         self._paths, self._monitor, self._runs, self._publish = paths, monitor, runs, publish
         self._prepare, self._tick_s = prepare, tick_s
-        self._free = free or (lambda: shutil.disk_usage(paths.root).free)
+        self._free = free or (lambda: free_bytes(paths.recordings))
         self._lock = threading.RLock()
         self._dir = self._log = self._done = None
         self._take = self._mode = self._error = self._saved = None

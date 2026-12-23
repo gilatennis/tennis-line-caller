@@ -8,6 +8,7 @@ take_dir override (the app keeps one session per calib dir and passes the reques
 
 import json
 import threading
+import time
 from pathlib import Path
 
 import cv2
@@ -168,16 +169,20 @@ class CalibSession:
             return self._view(cam)
 
     def set_still(self, cam, img):
-        """Calibrate on this picture from now on. The clicks go: the camera may have moved since they were made."""
+        """Calibrate on this picture from now on. The clicks and the fit go: the camera may have moved since they
+        were made, and live calling must not use them."""
         self.check_cam(cam)
         with self.lock:
             tmp = still_path(self.calib, cam).with_suffix(".tmp.png")
             if not cv2.imwrite(str(tmp), img):
                 raise ValueError(f"could not save the picture of camera {cam}")
             st = self._state(cam)
-            st[:] = [st[0] + 1, [], []]  # a new number: a click made on the old picture is refused
+            # a number no other picture has, also not another day's: a click made on an old picture is refused,
+            # and a page never shows an old picture from its cache
+            st[:] = [max(st[0] + 1, time.time_ns() // 10**6), [], []]
             tmp.replace(still_path(self.calib, cam))
-            (self.calib / f"overlay_cam{cam}.png").unlink(missing_ok=True)  # drawn on the old picture
+            for old in (f"overlay_cam{cam}.png", f"cam{cam}.json"):
+                (self.calib / old).unlink(missing_ok=True)
             self._persist(cam)
             return self._view(cam)
 

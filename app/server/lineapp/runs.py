@@ -217,14 +217,15 @@ class RunManager:
         self._link_factory = link_factory or self._link_factory
         self._detector_factory = detector_factory or self._detector_factory
 
-    def start_live(self, mode: str, half: str) -> int:
-        """Live calling on one half's cameras, with that half's newest calibration (takes.live_calib_day).
+    def start_live(self, mode: str, half: str, calib_day: str | None = None) -> int:
+        """Live calling on one half's cameras, with that half's newest calibration (takes.live_calib_day)
+        or the given day's (the fake live test streams an old take).
 
         Raises ValueError when fewer than 2 cameras are calibrated that day, RuntimeError when fewer than 2
         answer with a good clock, and whatever CameraLink.open raises (PortsBusy, RuntimeError)."""
         with self._starting():
             cams = [c.id for c in rig.load_rig(self._paths.rig_file).cameras if c.half == half]
-            take = f"{takes.live_calib_day(self._paths, cams)}/live"  # not a recorded take: names the day used
+            take = f"{calib_day or takes.live_calib_day(self._paths, cams)}/live"  # not a recorded take: names the day used
             calib = takes.calib_dir(self._paths, take)
             calibrated = [c for c in cams if (calib / f"cam{c}.json").exists()]
             if len(calibrated) < MIN_LIVE_CAMERAS:

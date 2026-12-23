@@ -69,7 +69,7 @@ async function api(path,body){try{const r=await fetch(path,{method:'POST',body:J
 function err(m){$('msg').className='err';$('msg').textContent=m}
 function clearFit(){S.cal=null;showFit(null);$('fitimg').style.display='none'}
 function sc(){return img.naturalWidth/img.width}
-async function load(){S=await (await fetch('/state?cam='+cam)).json();$('frame').value=S.frame;
+async function load(){S=await (await fetch('/state?cam='+cam)).json();$('frame').value=S.has_still?0:S.frame;
  img.src='/frame?cam='+cam+'&n='+S.frame;
  const fi=$('fitimg');if(S.has_overlay){fi.src='/overlay?cam='+cam+'&t='+Date.now();fi.style.display='block'}else fi.style.display='none';
  showFit(S.cal);list();}
@@ -115,7 +115,7 @@ function diagram(){const c=$('diag'),g=c.getContext('2d');g.clearRect(0,0,c.widt
  if(sel&&sel.kind==='point'){const [x,z]=S.key_pts_xz[sel.name];g.fillStyle='#f33';g.strokeStyle='#ff0';g.lineWidth=2;
   g.beginPath();g.arc(X(x),Z(z),7,0,7);g.fill();g.stroke()}}
 $('go').onclick=async()=>{const f=+$('frame').value;
- if(S.points.length+S.lines.length&&f!==S.frame&&!confirm('Changing the frame discards this camera\'s clicks. Continue?'))return;
+ if(S.points.length+S.lines.length&&(S.has_still||f!==S.frame)&&!confirm('Changing the picture discards this camera\'s clicks. Continue?'))return;
  const r=await api('/setframe',{cam,frame:f});if(r.error){err(r.error);return}await load()};
 $('cam').onchange=async()=>{cam=+$('cam').value;sel=null;await load()};
 $('fit').onclick=async()=>{$('msg').className='';$('msg').textContent='fitting...';const r=await api('/fit',{cam});
@@ -153,6 +153,9 @@ def make_handler(take, calib):
                 elif u.path == "/state":
                     self.js(sess.view(int(q.get("cam", 0))))
                 elif u.path == "/frame":
+                    still = calib_session.still_path(calib, int(q["cam"]))
+                    if still.exists():  # the clicks are on this picture from the app, until Load picks a video frame
+                        return self.send(still.read_bytes(), "image/png")
                     img, _ = read_frame(take, int(q["cam"]), int(q.get("n", 0)))
                     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])
                     self.send(buf.tobytes(), "image/jpeg")

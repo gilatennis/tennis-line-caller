@@ -93,7 +93,8 @@ describe('Calibrate', () => {
     vi.spyOn(api, 'calibration').mockResolvedValue(view({ points: [{ name: 'P_A', u: 1, v: 1 }] }))
     const still = vi.spyOn(api, 'calibStill').mockResolvedValue(view({ frame: 6 }))
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    render(<Calibrate {...props} />)
+    const onFit = vi.fn()
+    render(<Calibrate {...props} onFit={onFit} />)
     await screen.findByAltText('calibration frame')
     await userEvent.click(screen.getByRole('button', { name: 'Take new picture' }))
     expect(confirm).toHaveBeenCalled()
@@ -101,6 +102,7 @@ describe('Calibrate', () => {
     confirm.mockReturnValue(true)
     await userEvent.click(screen.getByRole('button', { name: 'Take new picture' }))
     await waitFor(() => expect(still).toHaveBeenCalledWith(0))
+    await waitFor(() => expect(onFit).toHaveBeenCalled()) // the old fit is gone: the other screens must show it
     await waitFor(() => expect(screen.getByAltText('calibration frame')).toHaveAttribute('src', expect.stringContaining('t=6')))
   })
 

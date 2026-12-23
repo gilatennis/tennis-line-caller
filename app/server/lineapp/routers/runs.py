@@ -5,7 +5,7 @@ import cv2
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from linecaller.core import calibration
@@ -93,13 +93,14 @@ def start_run(
 class StartLive(BaseModel):
     half: Literal["near", "far"]
     mode: Literal["singles", "doubles"] = "singles"
+    calib_day: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")  # default: the half's newest
 
 
 @router.post("/live", status_code=201)
 def start_live(body: StartLive, rm: RunManager = Depends(get_run_manager)):
     """Live calling on one half, with its newest calibration; blocks while the cameras start."""
     try:
-        return {"run_id": rm.start_live(body.mode, body.half)}
+        return {"run_id": rm.start_live(body.mode, body.half, body.calib_day)}
     except PortsBusy as e:
         raise HTTPException(409, str(e))
     except ValueError as e:  # half not calibrated, bad mode

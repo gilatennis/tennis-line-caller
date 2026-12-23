@@ -1,3 +1,4 @@
+import shutil
 import json
 import threading
 from datetime import datetime, timedelta
@@ -289,6 +290,17 @@ def test_live_errors(client):
     r = client.post("/api/live", json={"half": "near"})
     assert r.status_code == 503 and "No camera" in r.json()["detail"]
     assert client.post("/api/live", json={"half": "middle"}).status_code == 422
+
+
+def test_live_can_use_a_given_calibration_day(client, paths):
+    new = paths.calibration / "2026-02-02"
+    shutil.copytree(paths.calibration / "2026-01-01", new)
+    live_client(client, _Link())
+    for day, used in ((None, "2026-02-02"), ("2026-01-01", "2026-01-01")):
+        assert client.post("/api/live", json={"half": "near", "calib_day": day}).status_code == 201
+        assert client.get("/api/runs/current").json()["state"]["take"] == f"{used}/live"
+        client.post("/api/runs/current/stop")
+    assert client.post("/api/live", json={"half": "near", "calib_day": "../x"}).status_code == 422
 
 
 def test_live_needs_no_take_and_takes_its_own_mode(client):

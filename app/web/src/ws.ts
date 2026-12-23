@@ -52,6 +52,11 @@ export function connect(
         )
       }
       refill()
+      // a restarted server has closed the take this page may still show
+      api.settings().then(
+        (s) => { if (!stopped && sock === ws) onMessage({ type: 'settings', ...s }) },
+        () => {},
+      )
       api.recording().then(
         (r) => { if (!stopped && sock === ws) onMessage({ type: 'recording', ...r }) },
         () => {}, // while recording, the next message comes within a second

@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -90,6 +91,17 @@ class CalibSessionTest(unittest.TestCase):
         self.assertEqual((b["points"], b["has_overlay"]), ([], False))
         with self.assertRaisesRegex(ValueError, "frame mismatch"):
             s.click(0, "point", "baseline_far/doubles_left", 1, 1, a["frame"])
+
+    def test_pictures_of_two_days_never_share_a_number(self):
+        from linecaller.core.calib_session import CalibSession
+
+        img = np.zeros((720, 1280, 3), np.uint8)
+        frames = []
+        for day in ("d1", "d2"):
+            (self.calib / day).mkdir(parents=True)
+            frames.append(CalibSession(None, self.calib / day, [0]).set_still(0, img)["frame"])
+            time.sleep(0.002)
+        self.assertNotEqual(*frames)
 
     def test_fit_uses_the_still_without_a_take(self):
         from linecaller.core.calib_session import CalibSession

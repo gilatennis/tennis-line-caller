@@ -14,8 +14,9 @@ every camera points at its loopback address and is renamed "fake-<hostname>",
 so real Pis that answer the broadcast never match. Once T0 is fixed (the first
 "play"), writes <take>/fake60/run_<half>_<T0>.json = {"t0_ns", "half", "cameras"},
 one per run, so check_fake_live can still check earlier runs.
-Exits when every fake has finished its file, or on Ctrl-C. Each fake plays its
-file once; a later "play" is ignored.
+Like a real camera, a fake that got "stop" plays again on the next "play", from the
+start of its file and with a new T0 (the app's Cameras page plays the cameras too).
+Exits when every fake has reached the end of its file, or on Ctrl-C.
 Linux only as is: 127.0.0.x aliases need no setup there.
 """
 
@@ -47,11 +48,25 @@ def fake_rig(rig: dict) -> dict:
 
 
 class StartClock:
-    """Shared stream start time T0 (realtime ns), fixed by the first t0() call."""
+    """Shared stream start time T0 (realtime ns), fixed by the first t0() call until every fake was stopped."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._t0 = None
+        self._playing = 0
+
+    def join(self) -> int:
+        """A fake starts playing: the T0 it shares with the others."""
+        with self._lock:
+            self._playing += 1
+        return self.t0()
+
+    def leave(self, stopped: bool) -> None:
+        """A fake ended; after a 'stop' of the last one, the next play gets a new T0."""
+        with self._lock:
+            self._playing -= 1
+            if stopped and self._playing == 0:
+                self._t0 = None
 
     def t0(self) -> int:
         with self._lock:
@@ -95,7 +110,7 @@ class FakePi:
         self._listener.start()
 
     def status(self) -> dict:
-        streaming = self._streamer is not None and not self.finished.is_set()
+        streaming = self._streamer is not None and not self.finished.is_set() and not self._stop_stream.is_set()
         return {
             "type": "status",
             "proto": 2,
@@ -120,8 +135,14 @@ class FakePi:
             self.sock.sendto(self.status_bytes(), addr)
         elif msg == "play":
             with self._lock:
+                if self.finished.is_set():
+                    return  # the file is over
                 if self._streamer is not None:
-                    return  # streaming already, or this fake's one run is over
+                    if not self._stop_stream.is_set():
+                        return  # streaming already
+                    self._streamer.join()
+                    self._stop_stream.clear()
+                self.sent = 0
                 self._dest = (addr[0], int(self.cam["stream_port"]))
                 self._streamer = threading.Thread(target=self._stream, daemon=True)
                 self._streamer.start()
@@ -142,9 +163,9 @@ class FakePi:
                 print(f"{self.cam['hostname']}: {e}")
 
     def _stream(self) -> None:
-        sender = None
+        sender, ended = None, False
+        t0 = self.clock.join()
         try:
-            t0 = self.clock.t0()
             sender = RtpH264Sender(self._dest[0], self._dest[1], FPS)
             with av.open(str(self.h264), format="h264") as c:
                 k = 0
@@ -160,10 +181,14 @@ class FakePi:
                     sender.send(bytes(packet), t0 + offset, k)
                     k += 1
                     self.sent = k
+                else:
+                    ended = True
         finally:
             if sender is not None:
                 sender.close()
-            self.finished.set()
+            self.clock.leave(stopped=not ended)
+            if ended:
+                self.finished.set()
 
     def close(self) -> None:
         self._stop_stream.set()
@@ -203,14 +228,14 @@ def main(argv=None):
             raise SystemExit("no fake cameras to run")
         print("waiting for play ...")
 
-        run_written = False
+        written = None  # the T0 whose run file is written: one per play
         next_progress = time.monotonic() + 1.0
         while not all(p.finished.is_set() for p in pis):
             time.sleep(0.1)
             t0 = clock.fixed
-            if t0 is not None and not run_written:
+            if t0 is not None and t0 != written:
                 print(f"T0 = {t0}; wrote {write_run(take, t0, args.half, [p.cam['id'] for p in pis])}")
-                run_written = True
+                written = t0
             if t0 is not None and time.monotonic() >= next_progress:
                 next_progress += 1.0
                 print("  ".join(f"cam{p.cam['id']}: {p.sent} sent" for p in pis), flush=True)

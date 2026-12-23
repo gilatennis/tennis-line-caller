@@ -58,6 +58,22 @@ describe('ws', () => {
   })
 })
 
+describe('ws settings', () => {
+  it('fetches the settings again on every connect: a restarted server has closed the take', async () => {
+    vi.stubGlobal('WebSocket', FakeWS)
+    vi.spyOn(api, 'currentRun').mockRejectedValue(new Error('x'))
+    vi.spyOn(api, 'recording').mockRejectedValue(new Error('x'))
+    vi.spyOn(api, 'settings').mockResolvedValue({ take: null, mode: 'singles', take_mode: null })
+    const msgs: WsMessage[] = []
+    const stop = connect((m) => msgs.push(m), () => {})
+    FakeWS.last.onopen!()
+    await vi.waitFor(() => expect(msgs).toContainEqual({ type: 'settings', take: null, mode: 'singles', take_mode: null }))
+    stop()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+})
+
 describe('mergeCalls', () => {
   it('drops duplicates by run and event', () => {
     const a = call(1, 0), b = call(1, 1), a2 = call(1, 0, { call: 'OUT' }), c = call(2, 0)

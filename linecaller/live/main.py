@@ -67,6 +67,7 @@ class ProcessingProgram:
         self.controller: Optional[CameraController] = None
         self.pipeline: Optional[StreamPipeline] = None
         self.recorder = RecordingManager()
+        self._take_log = None  # align.log, locked while recording: the app shows the take as busy
         self.ntp_server: Optional[SntpServer] = None
         self.status_server = None
 
@@ -229,7 +230,7 @@ class ProcessingProgram:
         if self.recorder.is_recording:
             self._stop_recording()
         elif self.pipeline:
-            self.recorder.start_recording(self.cameras, self.pipeline.receiver)
+            self._take_log = lock_take(self.recorder.start_recording(self.cameras, self.pipeline.receiver))
             self.pipeline.set_recording_state(True)
 
     def _stop_recording(self) -> None:
@@ -239,9 +240,11 @@ class ProcessingProgram:
             self.pipeline.set_recording_state(False)
         if path:
             fps = self.config.stream_fps or 60.0
-            log = lock_take(path)
-            if log is not None:
-                prepare(path, log, fps)
+            log, self._take_log = self._take_log or lock_take(path), None
+            if log is None:
+                print(f"  {path} is being aligned already")
+                return
+            prepare(path, log, fps)
             print(f"  Aligning {path} in the background (writes camera_*.mp4 there, log: align.log)")
 
     def _execute_cmd(self, cmd: Command) -> None:

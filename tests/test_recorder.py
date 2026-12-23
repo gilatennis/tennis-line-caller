@@ -154,11 +154,17 @@ class AlignAfterStopTest(unittest.TestCase):
     def test_align_runs_in_its_own_session(self):
         # Ctrl-C in the terminal right after a take must not kill the alignment.
         from linecaller.live import main as main_mod
+        from linecaller.live.prepare import video_state
 
         program = mock.Mock()
         program.config.stream_fps = None
         with tempfile.TemporaryDirectory() as take:
+            program.recorder.is_recording = False
+            program.config.simulate = False
+            program.recorder.start_recording.return_value = take
             program.recorder.stop_recording.return_value = take
+            main_mod.ProcessingProgram._toggle_recording(program)
+            self.assertEqual(video_state(take), "preparing")  # the app must not offer to prepare it now
             with mock.patch("linecaller.live.prepare.subprocess.Popen") as popen, redirect_stdout(io.StringIO()):
                 main_mod.ProcessingProgram._stop_recording(program)
         args, kwargs = popen.call_args

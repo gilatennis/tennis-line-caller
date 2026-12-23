@@ -31,7 +31,7 @@ import pandas as pd
 
 from linecaller.calls.call_lines import _rows
 from linecaller.calls.live_source import LIVE_FPS, LiveSession
-from linecaller.core import eval_labels, schema
+from linecaller.core import eval_labels, match_settings, schema
 from linecaller.paths import RECORDINGS, REPO_ROOT
 from linecaller.speed.batch_detector import LIVE_SETTING
 from linecaller.tools import compare_calls, run_eval
@@ -311,6 +311,9 @@ def check(take, run_dir, reference="trusted"):
     run_dir = Path(run_dir)
     meta = json.loads((run_dir / "run.json").read_text())
     session, time_ = take.split("/")
+    day, mode = Path(meta["calib_dir"]).name, match_settings.load_mode(RECORDINGS / take)
+    if (day, meta["mode"]) != (session, mode):  # its calls can't be right, though (a) and (b) could still pass
+        raise ValueError(f"the run used the calibration of {day} and {meta['mode']}; {take} needs {session} and {mode}")
     labels = [
         lab
         for lab in eval_labels.load_labels(eval_labels.DEFAULT_PATH)

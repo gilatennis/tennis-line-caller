@@ -1,3 +1,4 @@
+import shutil
 from datetime import date
 from types import SimpleNamespace as NS
 
@@ -27,7 +28,8 @@ def cal(client):
 
 
 def click(client, **kw):
-    body = dict(kind="point", name=PT, u=100.0, v=200.0, frame=1)
+    body = dict(kind="point", name=PT, u=100.0, v=200.0)
+    body["frame"] = client.get("/api/calibration/0").json()["frame"]
     body.update(kw)
     return client.post("/api/calibration/0/click", json=body)
 
@@ -68,10 +70,10 @@ def test_picture_needs_a_streaming_camera(client):
 
 
 def test_a_new_picture_drops_the_old_clicks(cal):
-    click(cal)
+    old = click(cal).json()["frame"]
     r = cal.post("/api/calibration/0/still").json()
-    assert r["points"] == [] and r["frame"] == 2
-    assert click(cal, frame=1).status_code == 422
+    assert r["points"] == [] and r["frame"] != old
+    assert click(cal, frame=old).status_code == 422
     got = cal.get("/api/calibration/0/still")
     assert got.headers["content-type"] == "image/png"
     assert cv2.imdecode(np.frombuffer(got.content, np.uint8), cv2.IMREAD_COLOR).shape == (720, 1280, 3)
@@ -116,3 +118,14 @@ def test_locked_during_run_409(paths):
             assert c.post("/api/calibration/0/fit").status_code == 409
         finally:
             c.post("/api/runs/current/stop")
+
+
+def test_a_new_picture_makes_the_camera_uncalibrated(cal, paths):
+    """It is taken because the camera moved: until the next fit, live calling must not use the old one."""
+    day = paths.calibration / date.today().isoformat()
+    for c in (0, 1):
+        shutil.copy(paths.calibration / "2026-01-01" / f"cam{c}.json", day)
+    cams = lambda: {c["id"]: (c["calibrated"], c["calib_day"]) for c in cal.get("/api/cameras").json()}  # noqa: E731
+    assert cams()[0] == (True, day.name)
+    assert cal.post("/api/calibration/0/still").json()["cal"] is None
+    assert cams()[0] == (False, day.name) and cams()[1] == (True, day.name)

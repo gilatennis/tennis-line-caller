@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 import pytest
 from fastapi.testclient import TestClient
 from lineapp.main import create_app
-from lineapp.recorder import KEEP_FREE, Recorder
+from lineapp.recorder import KEEP_FREE, Recorder, free_bytes
 
 from linecaller.live.prepare import lock_take, video_state
 
@@ -148,3 +148,12 @@ def test_unfinished_and_preparing_takes(app, paths, monkeypatch):
     (d / "recording_summary.json").write_text("{}")
     assert video() == "ready"
     assert app.c.post("/api/takes/2026-01-02/09-00-00/prepare").status_code == 409
+
+
+def test_free_space_is_of_the_recordings_disk(tmp_path, monkeypatch):
+    (tmp_path / "disk").mkdir()
+    asked = []
+    monkeypatch.setattr("lineapp.recorder.shutil.disk_usage", lambda p: asked.append(p) or NS(free=1))
+    free_bytes(tmp_path / "disk")
+    free_bytes(tmp_path / "disk" / "recordings" / "new")
+    assert asked == [tmp_path / "disk"] * 2

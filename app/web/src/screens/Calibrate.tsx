@@ -18,7 +18,7 @@ export default function Calibrate({ running, streams, previews, calibrated = 0, 
   previews: PreviewStore
   /** Bumped by App after each fit, so the picker's accuracy is fetched again. */
   calibrated?: number
-  /** Called after a fit is saved, so the other screens fetch the cameras' accuracy again. */
+  /** Called after a fit is saved or dropped, so the other screens fetch the cameras' accuracy again. */
   onFit?: () => void
 }) {
   const [camList, setCamList] = useState<CameraTile[]>([])
@@ -166,9 +166,10 @@ export default function Calibrate({ running, streams, previews, calibrated = 0, 
   const takePicture = () => {
     if (!view) return
     if (view.points.length + view.lines.length &&
-        !window.confirm("A new picture discards this camera's clicks. Continue?")) return
+        !window.confirm("A new picture discards this camera's clicks and calibration. Continue?")) return
     void run(async (alive) => {
       const v = await api.calibStill(cam)
+      onFit?.() // its old fit is gone
       if (alive()) applyView(v)
     })
   }

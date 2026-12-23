@@ -167,8 +167,13 @@ take's trusted calls. One run per take and half.
    ```bash
    $PY -m linecaller.tools.fake_pis <date>/<time> --half near
    ```
-4. In the web app, choose the take in Takes, then the same half in Live calling, and press Start;
-   watch calls arrive. A camera in the take's `camera_moves` is left out (camera 0 on 11-18-43).
+4. Start the run with the take's own calibration day and mode (the page would use the newest calibration):
+   ```bash
+   curl -X POST localhost:8100/api/live -H 'Content-Type: application/json' \
+     -d '{"half": "near", "mode": "singles", "calib_day": "<date>"}'
+   ```
+   Watch the calls arrive in Live calling. The Cameras page plays the fakes too; they start again from the
+   beginning for the run, but exit if a page has played them to the end (then repeat step 3).
 5. When the fakes reach the end of the file (`fake_pis` exits), press Stop. The run is saved
    in `app/server/live-runs/<run_id>/`.
 6. Check the run:
@@ -187,8 +192,7 @@ take's trusted calls. One run per take and half.
    `fake60/detections_gst_<setting>_phase<p>_cams<ids>.csv`, keyed by the detector setting).
 
 Results of the 2026-12-22 runs on all 4 halves of 09-15: `roadmap.md` ("Fake live test").
-Those runs were scripted: the same steps as above, with the take set through `PUT /api/settings`,
-the run started with `POST /api/live` and stopped with `POST /api/runs/current/stop`.
+Those runs were scripted: started with `POST /api/live` and stopped with `POST /api/runs/current/stop`.
 
 To relabel calls a run makes that the trusted pipeline never showed you:
 `$PY -m linecaller.tools.review_calls <date>/<time> --calls <calls.csv>` (labels still go to the
