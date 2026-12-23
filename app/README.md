@@ -13,21 +13,22 @@ Calls are shown and announced in the browser. Design:
 - `server/` — FastAPI (`lineapp`), SQLite for settings and runs
 - `web/` — React + Vite single page; the built `web/dist` is served by FastAPI
 
-## Install
+## Run
 
-    pip install -r app/server/requirements.txt     # in the processing environment
-    cd app/web && npm ci
+    cd app/server
+    ~/.pyenv/versions/tennis-analysis-env/bin/python -m lineapp
 
-## Build and run
-
-    cd app/web && npm run build
-    cd app/server && python -m lineapp             # 0.0.0.0:8100
+Open <http://localhost:8100>. Steps for a live session at the court: [`README.md`](../README.md).
 
 Options: `--host`, `--port`, `--db <file>`, `--speed <x>` (replay speed, default 1; `0` = as
 fast as possible), `--debug` (logs the time each call is emitted).
 
-The server has no authentication and listens on all interfaces (home network + Tailscale), so
-only run it on trusted networks.
+The server has no authentication and listens on all interfaces, so only run it on trusted networks.
+
+## Install (first time, or after changing the web page)
+
+    ~/.pyenv/versions/tennis-analysis-env/bin/python -m pip install -r app/server/requirements.txt
+    cd app/web && npm ci && npm run build
 
 ## Call sounds
 
@@ -43,7 +44,7 @@ pick one, choose Singles or Doubles, and press a replay button.
 
 ## Live calling
 
-Tested with fake Pis, not yet with the real ones (`docs/roadmap.md`).
+Streaming tested with the real cameras; calls not yet tested on a real court (`docs/roadmap.md`).
 
 1. Quit `linecaller.live.main`: only one program can receive the camera streams.
 2. In Takes, choose a take from the same day. Live calling uses that day's court calibration

@@ -32,7 +32,7 @@ line-calling pipeline: `docs/line-calling.md`.
 | Replay mode (causal calls, as if live) | ✅ `replay_take.py`: matches offline on 803/803 events, ~1.1 s delay | Detector 0.33× real time; delay above the 1 s target |
 | Evaluation harness / ground truth | ✅ | 634 labels over 3 takes (`eval/bounces.json`), review page over Tailscale, scorer + `eval/report.md`. Needs ≥ 50 close calls |
 | Operator app (Part 2) | ✅ `app/`: FastAPI + React page over Tailscale, four tabs: **Cameras**, **Live calling**, **Takes** (choose a take, replay it, past runs), **Calibrate**. Calls are announced by browser speech or by local sound clips. Replay gives the same calls as `replay_take.py` (342/342 on 11-05-57) | Recording is not in the app yet; no serve rule, no match/practice (Part 3) |
-| Live calling in the app (one half) | 🟡 branch `feat/live-calling` (validated end to end with the **fake live test** on all 4 halves of 09-15, 2026-12-22; results below): Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the real Pis.** Detector (fp16 + GPU graph, one call per half) runs 29 sets/s against 30 needed, so ~3% of frames are skipped. A camera whose Pi clock is off (> 5 ms by its own report, or > 2 s by its frames) is left out and named on the Live calling tab. Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
+| Live calling in the app (one half) | 🟡 merged to master 2026-12-23, PR #2 (validated end to end with the **fake live test** on all 4 halves of 09-15, 2026-12-22; results below): Live calling tab, `POST /api/live`, near or far half on that half's calibrated cameras (camera link: time server, play, receivers, grid sync); ending a run stops the cameras | **Not yet run on the real Pis.** Detector (fp16 + GPU graph, one call per half) runs 29 sets/s against 30 needed, so ~3% of frames are skipped. A camera whose Pi clock is off (> 5 ms by its own report, or > 2 s by its frames) is left out and named on the Live calling tab. Unsure calls are not shown: the engine has no confidence yet. Never runs together with recording |
 
 
 **Now: web app redesign** (agreed 2026-12-21; mockup canvas
@@ -43,7 +43,7 @@ https://claude.ai/artifact/KBMdvnSybGbnMxS7sV14ch). Four phases:
 | 0 | Speed test: detector on one half's 3 cameras at 60 fps (gate for live calling) | ✅ measured on the fake live test 2026-12-22: 29 sets/s, 96–98% of frames searched |
 | 1 | New screens on today's APIs: Cameras, Takes, Calibrate tabs, Last call panel | ✅ merged 2026-12-21 |
 | 2 | Record from the browser (replaces `main.py` recording) | Not started |
-| 3 | Live calling on one half (near or far) | 🟡 built on `feat/live-calling`, passes the fake live test on all 4 halves; not merged, never run on the real Pis |
+| 3 | Live calling on one half (near or far) | 🟡 merged 2026-12-23 (PR #2), passes the fake live test on all 4 halves; never run on the real Pis |
 
 Decisions: live calling covers one half only (compute is limited); live calling and recording never
 run together; unsure calls are left out until the engine has a confidence; a half (3 cameras)
@@ -80,11 +80,19 @@ before the buffer fix; mostly the first ~0.4 s of each stream, rest not chased);
 frames skipped cost 4–15 calls per half (small further speed-up would close it); the (c) share of
 frames searched also counts frames after the fakes stop (minor reporting bug).
 
-**Next session (pick up here):** 1. final whole-branch review of `feat/live-calling` (SDD ledger
-`.superpowers/sdd/2026-12-22-fake-live-test/progress.md` lists the deferred minor findings), then
-merge; 2. Phase 0 on the real Pis: live calling one half at the court (or the Pis streaming at home)
-and compare with the fake runs; 3. optional: run `fake_pis` on the Mac to add a real LAN hop;
-4. Phase 2, record from the browser.
+**Next session (pick up here):** start from `master`; the live calling branch is reviewed and merged.
+1. **First live calling run on the real Pis**, one half, at the court or with the Pis streaming at home.
+   Steps: `line-calling.md` §8 (record and calibrate a short take that day first). Check:
+   - no good camera is left out by the 5 ms clock limit (`MAX_CLOCK_OFFSET_US` in
+     `app/server/lineapp/camera_link.py`; the value is a choice, not measured);
+   - a camera that restarts mid-run rejoins (`play` is sent again after 5 s of silence);
+   - frames searched and delay over Wi-Fi, against the fake runs above (96–98%, about 1.2 s median).
+   Then correct §8 where it was wrong: it was written from the code.
+2. Optional: run `fake_pis` on the Mac to add a real LAN hop.
+3. Redesign Phase 2: record from the browser.
+
+Small findings deferred during development are only on the GPU machine, in the git-ignored
+`.superpowers/sdd/2026-12-22-fake-live-test/progress.md`; not rechecked since.
 
 **After that:** operator app Part 3 — the serve rule and Match/Practice modes
 (`docs/superpowers/specs/2026-12-09-operator-app-design.md` §6 and §6b; no plan yet, check it on
@@ -172,7 +180,7 @@ live recording check (below), measure sync with the flash test, and calibrate th
      `recording_summary.json`: every `camera_*.mp4` opens, `achieved_fps` ≥ 57, `gap_pct` < 10%,
      `missing_capture_ns` = 0.
 - **Known gaps:** Pi clocks are not checked before recording (live calling leaves out a camera whose
-  clock is > 2 s off); a camera that never sends a keyframe is missing from `recording_summary.json`;
+  clock is > 5 ms off by its own report); a camera that never sends a keyframe is missing from `recording_summary.json`;
   `pending_` is not cleared on play; the record queue is unbounded; no tool yet for the flash test.
 - **Measure sync accuracy:** film one shared flash (LED, phone screen, clap board) with all
   6 cameras and compare `capture_ns` of the first frame showing it. Target ≤ 2 ms between Pis.
@@ -180,7 +188,7 @@ live recording check (below), measure sync with the flash test, and calibrate th
   between sessions; target values: 1500 µs exposure, gain 1 (`docs/camera-settings.md`).
 
 **Live capture in the operator app, then retire `main.py`** (added 2026-12-10)
-- Live calling is in the app (`feat/live-calling`). Recording still needs the old program
+- Live calling is in the app. Recording still needs the old program
   (`linecaller/live/main.py`): add a **Record** button (redesign Phase 2).
 - Then delete what the app already replaces: `main.py`, `display_manager.py` (pygame window),
   `command_handler.py` and `app_state.py` (keyboard commands), `simulation.py` (replay mode

@@ -3,7 +3,7 @@
 Electronic line calling for tennis. Six global-shutter Pi cameras stream H.264 over RTP to
 a central computer, which records synchronized video, detects the ball (YOLO26s), finds
 bounces and calls IN or OUT. Line calling runs on recorded takes, and live on one court half
-from the operator app (tested with simulated cameras, not yet with the real Pis). Status and plan: [`docs/roadmap.md`](docs/roadmap.md).
+from the operator app (streaming works with the real cameras; calls are not yet tested on a real court). Status and plan: [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Hardware
 
@@ -13,35 +13,48 @@ from the operator app (tested with simulated cameras, not yet with the real Pis)
 - Central computer: AMD RX 6700 XT (ROCm 6.3), Python 3.11
   (`~/.pyenv/versions/tennis-analysis-env`).
 
-## Quick start
+## Run the web app
+
+```bash
+cd app/server
+~/.pyenv/versions/tennis-analysis-env/bin/python -m lineapp
+```
+
+Open <http://localhost:8100>. Press `Ctrl-C` in the terminal to stop the app. No internet is needed.
+
+**Cameras are found automatically.** Turn them on, on the same network as this computer. To check them,
+press **Find cameras** in the Cameras tab. After power-on a camera can show `available … [problem]`
+because its clock is not set yet; starting live calling sets it.
+
+### Live calling at the court
+
+1. Mount and aim the cameras, and connect this computer to their router (cable if possible).
+2. Record a short take: run this from the repo folder, press `c` to start and `c` again to stop, then quit
+   the program. The web app cannot record yet.
+   ```bash
+   ~/.pyenv/versions/tennis-analysis-env/bin/python -m linecaller.live.main
+   ```
+3. Start the web app (above) and choose that take in **Takes**.
+4. Click the court lines for each camera in **Calibrate**. Do not move the cameras after recording the take.
+5. In **Live calling**, pick the near or far half and press **Start live calling**. The first start takes
+   about 10 seconds.
+
+First-time install, sounds, limits and troubleshooting: [`app/README.md`](app/README.md).
+
+## Process a recorded take (command line)
 
 ```bash
 PY=~/.pyenv/versions/tennis-analysis-env/bin/python
-$PY -m pip install -e ".[live]"   # once: the linecaller package, its live extras and short commands (process-take, ...)
+$PY -m pip install -e ".[live]"   # once: the linecaller package and its live extras
 
-# 1. Record: discover the Pis, stream, press `c` to start/stop recording
-$PY -m linecaller.live.main
-#    → recordings/<date>/<time>/raw/, then aligned camera_<id>_<position>.mp4 in the background after stop
-
-# 2. Calibrate the court once per session (click court points per camera)
-$PY -m linecaller.tools.calibrate_court <date>/<time>
-
-# 3. Detect, find bounces, call IN/OUT, render a demo video
-$PY -m linecaller.tools.process_take <date>/<time>
-
-# 4. Check the calls by eye and label them (http://localhost:8092)
-$PY -m linecaller.tools.review_calls <date>/<time>
-
-# 5. Score against your labels
-$PY -m linecaller.tools.run_eval --session <date> --out eval/report.md
+$PY -m linecaller.tools.calibrate_court <date>/<time>   # click court points, once per session
+$PY -m linecaller.tools.process_take <date>/<time>      # detect, find bounces, call IN/OUT, render a video
+$PY -m linecaller.tools.review_calls <date>/<time>      # check and label the calls (http://localhost:8092)
+$PY -m linecaller.tools.run_eval --session <date> --out eval/report.md   # score against your labels
 ```
 
-**Operator app** (live calling, replay, calibration in the browser): build and start it as in
-[`app/README.md`](app/README.md), then open `http://<this machine>:8100`. Quit `linecaller.live.main`
-before live calling: only one program can receive the camera streams.
-
-Details for steps 2–5: [`docs/line-calling.md`](docs/line-calling.md). Replay a recording
-through the live program: `$PY -m linecaller.live.main --simulate --session-date <date>
+Recordings are saved in `recordings/<date>/<time>/`. Details: [`docs/line-calling.md`](docs/line-calling.md).
+Replay a recording through the live program: `$PY -m linecaller.live.main --simulate --session-date <date>
 --session-time <time> --track`.
 
 ## Repository
