@@ -94,6 +94,7 @@ button.cam-tile:disabled { opacity: 1; cursor: default; }
 .modes button.active { background: var(--court); border-color: var(--court); color: #fff; }
 .mismatch { color: var(--out-text); }
 .sound { margin-left: auto; }
+.sound select, .open-take button { color: var(--ink); }
 
 /* Replay */
 .live-controls, .live-progress { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .75rem; }

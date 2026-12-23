@@ -196,17 +196,12 @@ take in `eval/bounces.json`; images are cached next to the calls file).
 
 ## 8. Live calling with the real cameras
 
-**Not yet run on the real Pis**; section 7 is the only test so far. Calls one court half live from the
+Streaming works with the real Pis (2026-12-23, in a room); calls are **not yet tested on a real court**. Calls one court half live from the
 operator app.
 
-1. Have a court calibration for today: record a short take, then calibrate it (section 1). The cameras
-   must not move afterwards: live calling does not handle a moved camera.
-2. Quit `main.py`, then start the app without `LINEAPP_RIG_FILE`:
-   ```bash
-   cd app/server && $PY -m lineapp
-   ```
-3. In the web app, choose today's take in Takes, then open Live calling, pick the half and press Start.
-4. Press Stop to end the run. It is saved in `app/server/live-runs/<run_id>/`.
+Steps: `README.md`, "Live calling at the court". The app calibrates on a picture from the live cameras, so no take
+has to be recorded first; the cameras must not move afterwards. Start the app without `LINEAPP_RIG_FILE`. Each run is
+saved in `app/server/live-runs/<run_id>/`.
 
 At least 2 of the half's 3 cameras must be calibrated. Limits and what the page shows:
 `app/README.md`, "Live calling".

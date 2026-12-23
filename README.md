@@ -22,22 +22,25 @@ cd app/server
 
 Open <http://localhost:8100>. Press `Ctrl-C` in the terminal to stop the app. No internet is needed.
 
-**Cameras are found automatically.** Turn them on, on the same network as this computer. To check them,
-press **Find cameras** in the Cameras tab. After power-on a camera can show `available … [problem]`
-because its clock is not set yet; starting live calling sets it.
+**Cameras are found automatically.** Turn them on, on the same network as this computer. The Cameras tab shows
+a live picture of every camera it finds; the others say "Camera not detected". While a take is open the
+tab shows that take instead: press **Close** in the top bar to go back to the cameras.
 
 ### Live calling at the court
 
 1. Mount and aim the cameras, and connect this computer to their router (cable if possible).
-2. Record a short take: run this from the repo folder, press `c` to start and `c` again to stop, then quit
-   the program. The web app cannot record yet.
-   ```bash
-   ~/.pyenv/versions/tennis-analysis-env/bin/python -m linecaller.live.main
-   ```
-3. Start the web app (above) and choose that take in **Takes**.
-4. Click the court lines for each camera in **Calibrate**. Do not move the cameras after recording the take.
-5. In **Live calling**, pick the near or far half and press **Start live calling**. The first start takes
-   about 10 seconds.
+2. Start the web app (above) and check all pictures in **Cameras**.
+3. **Live calling → 1. Calibrate cameras:** for each camera press **Take picture**, click the court lines and
+   press **Fit**. Do not move the cameras afterwards; if one moves, take a new picture and calibrate it again.
+4. **2. Call lines:** pick the near or far half, singles or doubles, and press **Start live calling**. The first
+   start takes about 10 seconds.
+
+To record a take (not needed for live calling), quit the web app and run this from the repo folder; press `c` to
+start and stop:
+
+```bash
+~/.pyenv/versions/tennis-analysis-env/bin/python -m linecaller.live.main
+```
 
 First-time install, sounds, limits and troubleshooting: [`app/README.md`](app/README.md).
 

@@ -1,11 +1,13 @@
 # Operator app
 
-Web app for the line-calling system, with four tabs:
+Web app for the line-calling system, with three tabs:
 
-- **Cameras:** find the Pis and see each camera's view, from the chosen take or the run in progress.
-- **Live calling:** call one court half live from the cameras.
-- **Takes:** choose or delete a recorded take, set singles or doubles, replay it with its calls, and see past runs.
-- **Calibrate:** click the court lines per camera.
+- **Cameras:** live pictures of the cameras found, or, while a take is open, that take's pictures.
+- **Live calling:** 1. calibrate the cameras on a live picture, 2. call one court half live.
+- **Takes:** open or delete a recorded take, set singles or doubles, replay it with its calls, and see past runs.
+
+What the screens show follows what the app is doing: calling lines live, an open take (until **Close**), or neither.
+The camera streams run only while a page shows them, and stop about 15 seconds after.
 
 Calls are shown and announced in the browser. Design:
 `docs/superpowers/specs/2026-12-09-operator-app-design.md` (older than the current tabs).
@@ -47,15 +49,16 @@ pick one, choose Singles or Doubles, and press a replay button.
 Streaming tested with the real cameras; calls not yet tested on a real court (`docs/roadmap.md`).
 
 1. Quit `linecaller.live.main`: only one program can receive the camera streams.
-2. In Takes, choose a take from the same day. Live calling uses that day's court calibration
-   (`calibration/<date>/`) and the chosen singles/doubles.
-3. In Live calling, pick the near or far half and press **Start live calling**. The first start is
-   slow: it loads the detector.
+2. In Live calling, step 1, calibrate each camera: **Take picture**, click the court lines, **Fit**. It is saved in
+   `calibration/<today>/`; a new picture discards the camera's clicks. Old takes are calibrated from the command
+   line (`docs/line-calling.md` section 1).
+3. In step 2, pick the half and singles or doubles, and press **Start live calling**. The first start is slow: it
+   loads the detector.
 4. Press **Stop live calling** to end the run and stop the cameras.
 
+- Each half uses its newest calibration day; the page warns when that is not today.
 - One half at a time. At least 2 of its 3 cameras must be calibrated, answer, and have a good clock;
   otherwise the start fails and says which camera is the problem.
-- A camera listed in the chosen take's `camera_moves` is left out: calibrate on a later take and choose that.
 - A start waits up to 20 s for the Pi clocks to settle. A camera whose clock is more than 5 ms off (by the
   Pi's own report) or 2 s off (by its frames) is named on the page and its frames are left out until it settles.
 - A camera that goes silent for 5 s gets `play` again, so one that restarts comes back by itself.
