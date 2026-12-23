@@ -225,10 +225,10 @@ live recording check (below), measure sync with the flash test, and calibrate th
   Label Studio needs restoring (`upload_to_labelstudio.py` was deleted).
 
 **Phase 6 — Real-time** (after the replay mode and speed benchmark in "Next")
-- Async detector worker (`async-detector-refactor.md`); tick is 16.7 ms at 60 fps.
-- Replace single-ball-cam scheduling (`cpu-pre-filter-plan.md`) with ball-centred ROI crops
-  batched across cameras: triangulation needs ≥ 2 cameras detecting at the same instant. Keep
-  the CPU pre-filter for (re)acquisition. Live path uses `TimestampGridSynchronizer`.
+- Goal: both halves, all six cameras, at once. One half on full frames searches about 97% of its frames.
+- Ideas still wanted: ball-centred ROI crops batched across cameras (triangulation needs ≥ 2 cameras
+  detecting at the same instant), and preparing the next images while the GPU works. The older 90 fps
+  plans (async detector, CPU pre-filter) are in `docs/history/`.
 - Benchmark result (`speed-benchmark.md`): crops alone miss too many moving balls (62–78%
   kept; pass mark 98%). A reduced-size full-frame search loses far balls (960 px: 72%) and is
   ruled out; searching each camera twice as often (one side, 3 cameras) only lifts crops from

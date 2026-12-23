@@ -39,8 +39,7 @@ Current model details: `models/ball_detection/README.md`.
 ## Status
 
 Planned (roadmap Phase 5). Scope is driven by eval failures: label 3–4k frames
-from the pool below, chosen where the line-calling pipeline fails. The CPU
-pre-filter could auto-annotate once built.
+from the pool below, chosen where the line-calling pipeline fails.
 
 ## Appendix: the v3 frame pool (extracted)
 

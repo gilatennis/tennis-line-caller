@@ -64,15 +64,14 @@ through the live program: `$PY -m linecaller.live.main --simulate --session-date
   [`docs/line-calling.md`](docs/line-calling.md) (run, review, label, score).
 - **System:** [`architecture.md`](docs/architecture.md),
   [`frame-accurate-sync.md`](docs/frame-accurate-sync.md) (how frames from six cameras are
-  matched), [`architecture-review-2026-12-08.md`](docs/architecture-review-2026-12-08.md).
+  matched).
 - **Setup:** [`pi-setup.md`](docs/pi-setup.md) (Pi, deploy, discovery),
   [`pi-wifi-setup.md`](docs/pi-wifi-setup.md), [`camera-positions.md`](docs/camera-positions.md),
   [`camera-settings.md`](docs/camera-settings.md) (sensor, exposure, gain).
-- **Plans not started:** [`ball-detection-retraining-v3.md`](docs/ball-detection-retraining-v3.md),
-  [`async-detector-refactor.md`](docs/async-detector-refactor.md),
-  [`cpu-pre-filter-plan.md`](docs/cpu-pre-filter-plan.md).
+- **Plans not started:** [`ball-detection-retraining-v3.md`](docs/ball-detection-retraining-v3.md).
 - **Findings:** [`preprocessing-findings.md`](docs/preprocessing-findings.md),
   [`camera-test-log.md`](docs/camera-test-log.md),
+  [`speed-benchmark.md`](docs/speed-benchmark.md),
   [training best practices](models/ball_detection/TRAINING_BEST_PRACTICES.md).
 - **History** (frozen): `docs/history/` and the executed plans in `docs/superpowers/`.
 
