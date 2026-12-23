@@ -2,8 +2,8 @@
 
 Electronic line calling for tennis. Six global-shutter Pi cameras stream H.264 over RTP to
 a central computer, which records synchronized video, detects the ball (YOLO26s), finds
-bounces and calls IN or OUT. Today line calling runs offline on recorded takes; live calling
-is the next goal. Status and plan: [`docs/roadmap.md`](docs/roadmap.md).
+bounces and calls IN or OUT. Line calling runs on recorded takes, and live on one court half
+from the operator app (tested with simulated cameras, not yet with the real Pis). Status and plan: [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Hardware
 
@@ -17,11 +17,11 @@ is the next goal. Status and plan: [`docs/roadmap.md`](docs/roadmap.md).
 
 ```bash
 PY=~/.pyenv/versions/tennis-analysis-env/bin/python
-$PY -m pip install -e .   # once: installs the linecaller package and short commands (process-take, ...)
+$PY -m pip install -e ".[live]"   # once: the linecaller package, its live extras and short commands (process-take, ...)
 
 # 1. Record: discover the Pis, stream, press `c` to start/stop recording
-$PY -m linecaller.live.main --sync-strategy grid
-#    → recordings/<date>/<time>/camera_<id>_<position>.mp4
+$PY -m linecaller.live.main
+#    → recordings/<date>/<time>/raw/, then aligned camera_<id>_<position>.mp4 in the background after stop
 
 # 2. Calibrate the court once per session (click court points per camera)
 $PY -m linecaller.tools.calibrate_court <date>/<time>
@@ -36,6 +36,10 @@ $PY -m linecaller.tools.review_calls <date>/<time>
 $PY -m linecaller.tools.run_eval --session <date> --out eval/report.md
 ```
 
+**Operator app** (live calling, replay, calibration in the browser): build and start it as in
+[`app/README.md`](app/README.md), then open `http://<this machine>:8100`. Quit `linecaller.live.main`
+before live calling: only one program can receive the camera streams.
+
 Details for steps 2–5: [`docs/line-calling.md`](docs/line-calling.md). Replay a recording
 through the live program: `$PY -m linecaller.live.main --simulate --session-date <date>
 --session-time <time> --track`.
@@ -46,9 +50,9 @@ through the live program: `$PY -m linecaller.live.main --simulate --session-date
 |---|---|
 | `cameras_cpp/` | Pi camera app (C++, libcamera, hardware H.264, uvgRTP) |
 | `cameras/` | Legacy C + GStreamer camera app (only it has gain/exposure control) |
-| `linecaller/` | Python package: line calling (`core`, `detect`, `calls`), the live capture program (`live`), command-line tools (`tools`) ([`linecaller/README.md`](linecaller/README.md)) |
+| `linecaller/` | Python package: line calling (`core`, `detect`, `calls`), camera streams and recording (`live`), the fast detector (`speed`), command-line tools (`tools`) ([`linecaller/README.md`](linecaller/README.md)) |
 | `tests/` | Tests for `linecaller` (`pytest` from the repo root) |
-| `app/` | Operator app: FastAPI server (`app/server`) and React UI (`app/web`) |
+| `app/` | Operator app, including live calling: FastAPI server (`app/server`) and React UI (`app/web`) |
 | `eval/` | Labels (`bounces.json`) and the score report; the scorer is `linecaller/tools/run_eval.py` |
 | `calibration/` | Court calibration per session |
 | `models/ball_detection/` | YOLO model, training scripts ([model card](models/ball_detection/README.md)) |

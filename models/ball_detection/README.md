@@ -85,9 +85,13 @@ python linecaller/scripts/test_ball_detection.py <video.mp4> \
 
 ## Inference Parameters
 
-See `config.yaml` for tunable inference settings:
+The line-calling code does not read `config.yaml`. Its settings are set in code
+(`linecaller/detect/ball_detector.py`, `linecaller/speed/batch_detector.py`): confidence 0.45, IoU 0.45,
+`imgsz` 1280.
 
-- `confidence_threshold`: 0.25 matches platform default; raise to 0.5+ for fewer false positives
+`config.yaml` holds the model's own suggested values:
+
+- `confidence_threshold`: 0.5
 - `iou_threshold`: 0.7 (NMS threshold)
 - `max_detections`: 300 (per image)
 - `imgsz`: 1280 matches training; lower (e.g. 640) is ~4× faster but reduces small-ball recall
@@ -97,4 +101,4 @@ See `config.yaml` for tunable inference settings:
 - Trained on nearside court views only; farside may need a separate model
 - Camera feed is grayscale monochrome (global shutter; v2 training data was 90fps, the live system streams 60fps) — replicated to 3-channel at inference time
 - No color augmentation in training (`hsv_h=0, hsv_s=0`) — model already expects grayscale-like input
-- For a real-time pipeline at 60fps with 6 cameras, we infer at `imgsz=640` for speed (~14ms vs ~50ms at 1280)
+- Live calling also runs at `imgsz=1280` (fp16, one half's 3 cameras in one call, about 29 sets/s). At 640 px too many balls are lost (`docs/speed-benchmark.md`)
