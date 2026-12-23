@@ -66,6 +66,7 @@ export const settings = () => request<Settings>('GET', '/api/settings')
 export const putSettings = (body: { take?: string; mode?: string }) => request<Settings>('PUT', '/api/settings', body)
 
 export const startRun = (source: Source) => request<{ run_id: number }>('POST', '/api/runs', { source })
+export const startLive = (half: 'near' | 'far') => request<{ run_id: number }>('POST', '/api/live', { half })
 export const stopRun = () => request<RunState>('POST', '/api/runs/current/stop')
 export const currentRun = () => request<CurrentRun>('GET', '/api/runs/current')
 export const runs = () => request<RunRow[]>('GET', '/api/runs')

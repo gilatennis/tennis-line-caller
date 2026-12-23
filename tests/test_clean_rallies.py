@@ -15,8 +15,12 @@ from linecaller.calls import clean_rallies
 
 class RallyThresholdsTest(unittest.TestCase):
     def test_full_rig_unchanged(self):
-        for n in (3, 4, 5, 6):
+        for n in (4, 5, 6):
             self.assertEqual(clean_rallies.rally_thresholds(n), (clean_rallies.MIN_CAMS, clean_rallies.MIN_RALLY_CAMS))
+
+    def test_one_half_needs_two_of_its_three_cameras(self):
+        # live calling runs one half (3 cameras): one camera with a poor view must not hold a rally back
+        self.assertEqual(clean_rallies.rally_thresholds(3), (2, 2))
 
     def test_two_cameras_can_still_find_rallies(self):
         self.assertEqual(clean_rallies.rally_thresholds(2), (2, 2))

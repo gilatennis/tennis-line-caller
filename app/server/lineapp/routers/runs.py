@@ -14,6 +14,7 @@ from linecaller.core.calibration import load_calibration
 from linecaller.core.court_draw import draw_court_overlay
 
 from .. import settings, store, takes
+from ..camera_link import PortsBusy
 from ..config import Paths
 from ..deps import get_paths, get_run_manager, get_session
 from ..runs import RunManager, call_message
@@ -89,6 +90,32 @@ def start_run(
         raise HTTPException(422, str(e))
 
 
+class StartLive(BaseModel):
+    half: Literal["near", "far"]
+
+
+@router.post("/live", status_code=201)
+def start_live(
+    body: StartLive,
+    rm: RunManager = Depends(get_run_manager),
+    s: Session = Depends(get_session),
+    paths: Paths = Depends(get_paths),
+):
+    """Live calling on one half. Uses the chosen take's day calibration; blocks while the cameras start."""
+    take = store.get_setting(s, "take")
+    if not take:
+        raise HTTPException(422, "Choose a take from today first: live calling uses its calibration")
+    mode = settings.effective_mode(s, paths)
+    try:
+        return {"run_id": rm.start_live(take, mode, body.half)}
+    except PortsBusy as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:  # half not calibrated, bad mode
+        raise HTTPException(422, str(e))
+    except RuntimeError as e:  # too few cameras answered with a good clock
+        raise HTTPException(503, str(e))
+
+
 @router.post("/runs/current/stop")
 async def stop_run(rm: RunManager = Depends(get_run_manager)):
     if rm.snapshot()["state"] not in ("running", "stopping"):
@@ -129,6 +156,8 @@ def call_still(run_id: int, event: int, s: Session = Depends(get_session), paths
     call = next((c for c in store.list_calls(s, run_id) if c.event == event), None)
     if call is None:
         raise HTTPException(404, "call not found")
+    if run.source == "live":  # call.t counts from the live start; the take's video is another moment
+        raise HTTPException(404, "a live run has no pictures")
     d = takes.resolve(paths, run.take)
     cal_dir = takes.calib_dir(paths, run.take)
     cams = [int(c) for c in call.cams.split()]

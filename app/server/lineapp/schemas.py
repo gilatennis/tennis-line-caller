@@ -19,12 +19,23 @@ class RunStateMessage(BaseModel):
     fps: float | None
     status: Literal["running", "done", "stopped", "error"] | None
     error: str | None
+    half: str | None = None
+    live: "LiveSummary | None" = None
 
 
 class ProgressMessage(BaseModel):
     type: Literal["progress"] = "progress"
     frame: int
     n_frames: int
+    live: "LiveSummary | None" = None
+
+
+class LiveSummary(BaseModel):
+    frames: int
+    cameras: list[int]
+    searched_fps: float
+    lag_s: float | None
+    clock_off: list[int] = []  # cameras whose Pi clock is off: their frames are left out
 
 
 class CallMessage(BaseModel):

@@ -7,7 +7,6 @@ import argparse
 import os
 import sys
 
-import pandas as pd
 
 from linecaller.core import eval_labels as el
 from linecaller.core import schema

@@ -1,9 +1,14 @@
 # Operator app
 
-Web app for the line-calling system, with three tabs: **Live** (camera tiles, court map,
-calls, Start/Stop), **Calibrate** (click the court lines per camera) and **History** (past runs).
-Today Live replays a recorded take with the calls shown and announced. Design:
-`docs/superpowers/specs/2026-12-09-operator-app-design.md`.
+Web app for the line-calling system, with four tabs:
+
+- **Cameras:** find the Pis and see each camera's view, from the chosen take or the run in progress.
+- **Live calling:** call one court half live from the cameras.
+- **Takes:** choose or delete a recorded take, set singles or doubles, replay it with its calls, and see past runs.
+- **Calibrate:** click the court lines per camera.
+
+Calls are shown and announced in the browser. Design:
+`docs/superpowers/specs/2026-12-09-operator-app-design.md` (older than the current tabs).
 
 - `server/` — FastAPI (`lineapp`), SQLite for settings and runs
 - `web/` — React + Vite single page; the built `web/dist` is served by FastAPI
@@ -33,8 +38,31 @@ announces calls.
 
 ## Open it from the MacBook
 
-`http://<tailscale-ip>:8100` (or the machine's LAN IP). Pick a take, choose Singles or
-Doubles, open Live, press Start.
+`http://<tailscale-ip>:8100` (or the machine's LAN IP). To replay a take: open Takes,
+pick one, choose Singles or Doubles, and press a replay button.
+
+## Live calling
+
+Tested with fake Pis, not yet with the real ones (`docs/roadmap.md`).
+
+1. Quit `linecaller.live.main`: only one program can receive the camera streams.
+2. In Takes, choose a take from the same day. Live calling uses that day's court calibration
+   (`calibration/<date>/`) and the chosen singles/doubles.
+3. In Live calling, pick the near or far half and press **Start live calling**. The first start is
+   slow: it loads the detector.
+4. Press **Stop live calling** to end the run and stop the cameras.
+
+- One half at a time. At least 2 of its 3 cameras must be calibrated, answer, and have a good clock;
+  otherwise the start fails and says which camera is the problem.
+- A camera listed in the chosen take's `camera_moves` is left out: calibrate on a later take and choose that.
+- A start waits up to 20 s for the Pi clocks to settle. A camera whose clock is more than 5 ms off (by the
+  Pi's own report) or 2 s off (by its frames) is named on the page and its frames are left out until it settles.
+- A camera that goes silent for 5 s gets `play` again, so one that restarts comes back by itself.
+- Each run is saved in `app/server/live-runs/<run_id>/` (git-ignored): `run.json`, `detections.csv`,
+  `frames.csv`, `calls.csv`. If the folder exists (a new database restarts the numbers), it
+  becomes `<run_id>-2`. Live runs have no pictures in the run history.
+- `LINEAPP_RIG_FILE=<file>` uses another camera list than `cameras.json` (path from the repo root). The
+  fake live test uses it: `docs/line-calling.md` section 7.
 
 ## Development
 

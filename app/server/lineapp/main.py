@@ -50,7 +50,7 @@ def create_app(paths: Paths, speed: float | None = 1.0, gate: tuple[int, threadi
 
     @app.exception_handler(TakeNotFound)
     def take_not_found(request: Request, exc: TakeNotFound):
-        return JSONResponse({"detail": f"{exc.args[0]}: take not found"}, status_code=404)
+        return JSONResponse({"detail": f"{exc}: take not found"}, status_code=404)
 
     @app.exception_handler(RunBusy)
     def run_busy(request: Request, exc: RunBusy):

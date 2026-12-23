@@ -78,9 +78,12 @@ def fast_frames(d, fps=TUNED_FPS):
 def rally_thresholds(n_cams):
     """(min cams seeing a fast ball per frame, min cams per rally), capped at the cameras present.
 
-    Unchanged for a rig of >= MIN_RALLY_CAMS cameras; lets a smaller rig still find rallies.
+    Unchanged for a rig of more than MIN_RALLY_CAMS cameras. A rig of MIN_RALLY_CAMS or fewer
+    (one half in live calling) needs MIN_CAMS per rally: 3 of 3 let one camera with a poor view
+    hold back or discard real rallies (2026-09-15 takes, 32 labelled bounces, no false calls).
     """
-    return min(MIN_CAMS, n_cams), min(MIN_RALLY_CAMS, n_cams)
+    per_rally = MIN_RALLY_CAMS if n_cams > MIN_RALLY_CAMS else MIN_CAMS
+    return min(MIN_CAMS, n_cams), min(per_rally, n_cams)
 
 
 def find_rallies(seen, fps=TUNED_FPS):
@@ -128,7 +131,7 @@ def write_rallies(rallies, coverage, path, fps):
 
 
 def main():
-    sim = Path(sys.argv[1])
+    sim = Path(sys.argv[1]).resolve()
     fps = float(sys.argv[2]) if len(sys.argv) > 2 else float(take_fps(sim.parent))
     df = schema.read_detections(sim / "detections.csv")
     det = df[df.kind == "det"].copy()

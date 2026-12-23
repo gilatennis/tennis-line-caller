@@ -219,3 +219,98 @@ def test_call_still_unknown_event_404(unpaced):
     run_id, _ = _run_with_calls(unpaced)
     assert unpaced.get(f"/api/runs/{run_id}/calls/9999/still").status_code == 404
     assert unpaced.get("/api/runs/9999/calls/0/still").status_code == 404
+
+
+# --- live calling -------------------------------------------------------------------------------
+
+
+class _Link:
+    def __init__(self, error=None):
+        self.error, self.closed = error, False
+        self.cameras = [0, 1]
+        self.clock_off = {0: False, 1: False}
+
+    def open(self):
+        if self.error:
+            raise self.error
+
+    def close(self):
+        self.closed = True
+
+    def batches(self, stop):
+        while not stop.is_set():
+            stop.wait(0.005)
+        yield from ()
+
+    def previews(self, fps=30.0):
+        link = self
+
+        class P:
+            def frame(self, f):
+                return {}
+
+            def close(self):
+                link.close()
+
+        return P()
+
+
+def live_client(client, link):
+    client.app.state.run_manager.set_live_parts(link_factory=lambda cams: link,
+                                                detector_factory=lambda: (lambda ims: [[] for _ in ims]))
+    return client
+
+
+def test_live_start_and_stop(client):
+    from lineapp.camera_link import PortsBusy  # noqa: F401
+
+    link = _Link()
+    live_client(client, link)
+    select(client)
+    r = client.post("/api/live", json={"half": "near"})
+    assert r.status_code == 201
+    state = client.get("/api/runs/current").json()["state"]
+    assert (state["source"], state["half"], state["state"]) == ("live", "near", "running")
+    assert client.post("/api/runs/current/stop").status_code == 200
+    assert link.closed
+
+
+def test_live_errors(client):
+    from lineapp.camera_link import PortsBusy
+
+    select(client)
+    live_client(client, _Link())
+    r = client.post("/api/live", json={"half": "far"})
+    assert r.status_code == 422 and "needs calibrating" in r.json()["detail"]
+    live_client(client, _Link(PortsBusy("Camera ports [5000] are in use. Quit main.py first.")))
+    r = client.post("/api/live", json={"half": "near"})
+    assert r.status_code == 409 and "Quit main.py" in r.json()["detail"]
+    live_client(client, _Link(RuntimeError("No camera of this half answered. Check the Pis are on.")))
+    r = client.post("/api/live", json={"half": "near"})
+    assert r.status_code == 503 and "No camera" in r.json()["detail"]
+    assert client.post("/api/live", json={"half": "middle"}).status_code == 422
+
+
+def test_live_needs_a_chosen_take(client):
+    live_client(client, _Link())
+    select(client, take=None)
+    r = client.post("/api/live", json={"half": "near"})
+    assert r.status_code == 422 and "take" in r.json()["detail"]
+
+
+def test_a_live_run_has_no_stills(client):
+    """Its times count from the live start, so the chosen take's video shows another moment."""
+    from lineapp import store
+
+    select(client)
+    r = client.post("/api/runs", json={"source": "cache"})
+    assert r.status_code == 201
+    run_id = r.json()["run_id"]
+    client.app.state.run_manager.wait(30)
+    event = client.get(f"/api/runs/{run_id}").json()["calls"][0]["event"]
+    assert client.get(f"/api/runs/{run_id}/calls/{event}/still").status_code == 200
+    with client.app.state.run_manager._sf() as s:
+        store.get_run(s, run_id).source = "live"
+        s.commit()
+    r = client.get(f"/api/runs/{run_id}/calls/{event}/still")
+    assert r.status_code == 404 and "live" in r.json()["detail"]

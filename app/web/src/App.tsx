@@ -7,7 +7,8 @@ import * as api from './api'
 import Calibrate from './screens/Calibrate'
 import Takes from './screens/Takes'
 import CameraGrid, { createPreviewStore } from './components/CameraGrid'
-import { IDLE_RUN } from './setup'
+import { IDLE_RUN, liveRun } from './setup'
+import Replay from './screens/Replay'
 import type { Call, RunState, Settings, Take } from './types'
 
 export default function App() {
@@ -66,7 +67,7 @@ export default function App() {
             runId.current = state.run_id
             setRun(state)
           } else if (m.type === 'progress') {
-            setRun((r) => ({ ...r, frame: m.frame, n_frames: m.n_frames }))
+            setRun((r) => ({ ...r, frame: m.frame, n_frames: m.n_frames, live: m.live ?? r.live }))
           } else if (m.type === 'settings') {
             const { type: _t, ...s } = m
             void _t
@@ -107,6 +108,9 @@ export default function App() {
             sound={sound} onSound={onSound} error={error}
             onSelect={(t) => putSettings({ take: t })} onMode={(m) => putSettings({ mode: m })} onDelete={deleteTake}
           />
+        </div>
+        <div hidden={tab !== 'live'}>
+          <Replay live run={liveRun(run)} calls={calls} fresh={fresh} hasDetections={false} visible={tab === 'live'} />
         </div>
         {tab === 'calibrate' && <Calibrate take={take} running={running} calibrated={calibrated} onFit={() => setCalibrated((n) => n + 1)} />}
       </main>

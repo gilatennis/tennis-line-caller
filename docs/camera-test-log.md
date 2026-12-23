@@ -2,6 +2,9 @@
 
 Record of camera testing experiments and results.
 
+> These entries use the old camera numbers: 2 and 3 here are today's cameras 1 (NET_NEAR_LEFT) and
+> 2 (NET_NEAR_RIGHT). They were made with the legacy C app.
+
 ## Settings Tests
 
 | Date | Camera(s) | Resolution | FPS | Exposure (us) | Gain | Bitrate (kbps) | Result |

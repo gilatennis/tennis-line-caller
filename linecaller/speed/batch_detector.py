@@ -271,3 +271,19 @@ class BatchDetector:
         boxes = np.stack([cx - bw / 2, cy - bh / 2, bw, bh], 1)
         idx = cv2.dnn.NMSBoxes(boxes.tolist(), sc.tolist(), self.conf, self.iou)
         return [(float(cx[i]), float(cy[i]), float(sc[i])) for i in np.array(idx).reshape(-1)]
+
+
+LIVE_FRAME_SHAPE = (720, 1280)  # (h, w) of a decoded camera frame
+LIVE_SETTING = "fp16graph"  # names files made with live_ball_finder; change it when its settings change
+
+
+def live_ball_finder() -> "BatchDetector":
+    """The detector live calling runs (and the fake live check's reference with it): the offline
+    model and cut-offs, fp16, forward pass replayed as a GPU graph, a half's 3 cameras in one call
+    (padded to the 4 bucket). Warmed up here so no graph capture happens while frames arrive.
+    Speed bench, one side at 1280 px: 32.9 sets/s against 21 for plain fp32 torch."""
+    from linecaller.detect.offline_detect import MODEL
+
+    det = BatchDetector(str(MODEL), imgsz=1280, backend="torch-graph", half=True, batch=4)
+    det.warmup(LIVE_FRAME_SHAPE)
+    return det

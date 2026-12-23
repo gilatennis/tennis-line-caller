@@ -1,14 +1,15 @@
-# Processing (central computer)
+# linecaller (central computer)
 
-Receives the six camera streams, synchronizes them, records, and runs ball detection and
-tracking live. The offline line-calling pipeline lives in `tools/`; how to use it:
+The Python package behind everything on the central computer: camera streams and recording, ball
+detection, and line calling on recorded takes and live. Live calling is started from the operator app
+([`app/README.md`](../app/README.md)). How to run line calling on a take:
 [`docs/line-calling.md`](../docs/line-calling.md).
 
 ## Installation
 
 ```bash
-# Install Python dependencies
-pip install -r requirements.txt
+# Install the package and its Python dependencies (from the repo root)
+pip install -e ".[live]"
 
 # Install GStreamer (if not already installed)
 # Ubuntu/Debian:
@@ -26,14 +27,17 @@ sudo apt-get install -y \
 ## Live program
 
 ```bash
-python -m linecaller.live.main --sync-strategy grid          # discover, stream, display
-python -m linecaller.live.main --sync-strategy grid --track  # plus YOLO + Kalman tracking
+python -m linecaller.live.main                               # discover, stream, display, record
+python -m linecaller.live.main --sync-strategy grid --track  # synchronized view, plus YOLO + Kalman tracking
 python -m linecaller.live.main --simulate --session-date 2026-09-15 --session-time 11-05-57 --track
 ```
 
 Other flags: `--stream-fps` (default 60), `--status-port` (status page, default 8080),
-`--config` (default `cameras.json`), `--sync-debug`. Use `--sync-strategy grid` when recording:
-frame N in every file is the same instant, and each camera gets a `.capture_ns.csv` sidecar.
+`--config` (default `cameras.json`), `--sync-debug`. `--sync-strategy` only affects the live view.
+
+Recording saves each camera's H.264 as received in `<take>/raw/`. After stop, `align_take` runs in the
+background and writes the aligned `camera_*.mp4` files (frame N is the same instant in every file) with
+their `.capture_ns.csv` sidecars; its log is `<take>/align.log`.
 
 Keys (click the video window first): `q` quit, `p` play, `s` stop, `c` start/stop recording,
 `v` detection on/off, `d` discovery display, `r` rediscover, `h` help; in playback `Space`
@@ -48,11 +52,12 @@ page: [`docs/pi-setup.md`](../docs/pi-setup.md).
 
 | Subpackage | Modules |
 |---|---|
-| `core/` | `court.py`, `calibration.py`, `calib_session.py`, `court_draw.py`, `rig.py` (cameras.json), `timebase.py` (frame-rate scaling), `schema.py`, `match_settings.py` (`take.json`), `eval_labels.py` |
+| `core/` | `court.py`, `calibration.py`, `calib_session.py`, `camera_pose.py` (poses fitted to the court calibration), `court_draw.py`, `rig.py` (cameras.json), `timebase.py` (frame-rate scaling), `schema.py`, `match_settings.py` (`take.json`), `eval_labels.py` |
 | `detect/` | `ball_detector.py` (YOLO), `ball_tracker.py` (per-camera Kalman), `detection_types.py`, `offline_detect.py` |
-| `calls/` | `clean_rallies.py`, `bounce_2d.py`, `line_judge.py`, `call_lines.py`, `replay.py`, `replay_session.py`, `stream_motion.py`, `stream_rallies.py` |
-| `live/` | Live program: `main.py`, `app_state.py`, `command_handler.py`, `stream_pipeline.py`, `display_manager.py`; cameras: `camera_discovery.py`, `camera_status.py` (health table), `status_server.py` (status page), `camera_controller.py`, `bandwidth_monitor.py`; streams and sync: `stream_receiver.py` (GStreamer per camera), `sei_timestamp.py`, `synchronizer.py`, `ntp_server.py`, `recorder.py`, `simulation.py` |
-| `tools/` | `process_take.py` runs `offline_detect` → `clean_rallies` → `call_lines` → `render_demo.py`; also `calibrate_court.py`, `review_calls.py`, `replay_take.py`, `run_eval.py`, `fps_probe.py` (on-Pi frame rate), and `compare_calls.py` (diagnostic) |
+| `calls/` | `clean_rallies.py`, `bounce_2d.py`, `line_judge.py`, `call_lines.py`, `replay.py`, `replay_session.py`, `stream_motion.py`, `stream_rallies.py`; live: `live_source.py` (camera frames into the engine), `run_log.py` (what a live run saw) |
+| `speed/` | `batch_detector.py` (batched GPU detector; `live_ball_finder` is the one live calling uses); crop-search experiments: `crops.py`, `strategies.py`, `seeding.py`, `motion.py`, `scaled.py`, `timing.py` |
+| `live/` | Live program: `main.py`, `app_state.py`, `command_handler.py`, `stream_pipeline.py`, `display_manager.py`; cameras: `camera_discovery.py`, `camera_status.py` (health table), `status_server.py` (status page), `camera_controller.py`, `bandwidth_monitor.py`; streams and sync: `stream_receiver.py` (GStreamer per camera), `sei_timestamp.py`, `synchronizer.py`, `ntp_server.py`, `recorder.py`, `raw_recorder.py` (H.264 as received), `rtp_sender.py` (sends like a Pi, for tests and the fake Pis), `simulation.py` |
+| `tools/` | `process_take.py` runs `offline_detect` → `clean_rallies` → `call_lines` → `render_demo.py`; also `calibrate_court.py`, `review_calls.py`, `replay_take.py`, `run_eval.py`, `fps_probe.py` (on-Pi frame rate), `compare_calls.py` (diagnostic), `align_take.py` (raw recording → aligned videos), `migrate_take_json.py`. Fake live test: `make_fake60.py`, `fake_pis.py`, `check_fake_live.py`. Speed work: `speed_bench.py`, `miss_split.py`, `seed_check.py` |
 
 Also: `paths.py` (where `recordings/`, `cameras.json`, the model weights live) and `testing.py`
 (synthetic takes shared by `tests/` and the app's tests).
@@ -86,7 +91,7 @@ Run `python -m linecaller.live.camera_status` (or open the status page): every p
 If you see errors about "Could not find the Qt platform plugin", the program should automatically handle this by forcing the X11 backend. If issues persist, try setting the environment variable manually:
 ```bash
 export QT_QPA_PLATFORM=xcb
-python main.py
+python -m linecaller.live.main
 ```
 
 ### PyGObject `libffi` error on macOS

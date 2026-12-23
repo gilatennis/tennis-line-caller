@@ -7,7 +7,12 @@ export const IDLE_RUN: RunState = {
 
 /** The run as the chosen take's screen sees it: a finished replay of another take shows as idle. */
 export function runForTake(run: RunState, take: string | null): RunState {
-  return run.take == null || run.take === take ? run : IDLE_RUN
+  return run.source !== 'live' && (run.take == null || run.take === take) ? run : IDLE_RUN
+}
+
+/** The run the Live calling tab shows: a live run, else idle. */
+export function liveRun(run: RunState): RunState {
+  return run.source === 'live' ? run : IDLE_RUN
 }
 
 /** Lines must sit within this many pixels of the court for the calls to be trusted. */

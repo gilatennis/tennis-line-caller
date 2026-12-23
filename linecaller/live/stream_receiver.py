@@ -26,6 +26,9 @@ from gi.repository import Gst, GstApp  # noqa: E402  (after gi.require_version)
 DEFAULT_LIVE_FPS = 60.0
 
 
+UDP_BUFFER_BYTES = 4 * 1024 * 1024
+
+
 @dataclass
 class Frame:
     """Represents a video frame.
@@ -139,7 +142,10 @@ class CameraStreamReceiver(StreamReceiver):
     def _build_pipeline(self) -> None:
         """Build GStreamer pipeline for RTP/H264 reception."""
         pipeline_str = (
-            f"udpsrc port={self.camera.stream_port} ! "
+            # A keyframe arrives as a burst of ~100 packets (140 KB at 1400 B each). The kernel's
+            # default socket buffer (212 KB, ~90 packets after per-packet overhead) overflowed on
+            # it, and the decoder lost frames until it recovered. 4 MB; Linux caps it at rmem_max.
+            f"udpsrc port={self.camera.stream_port} buffer-size={UDP_BUFFER_BYTES} ! "
             # No payload= in caps: the camera (uvgRTP) uses dynamic payload type 106.
             # Hardcoding 96 broke negotiation and delivered 0 frames.
             "application/x-rtp,encoding-name=H264 ! "
@@ -476,9 +482,12 @@ class MultiStreamReceiver:
             receiver.start()
 
     def stop_all(self) -> None:
-        """Stop all stream receivers."""
-        for receiver in self.receivers.values():
-            receiver.stop()
+        """Stop all stream receivers; one that fails does not keep the others running."""
+        for camera_id, receiver in self.receivers.items():
+            try:
+                receiver.stop()
+            except Exception as e:
+                print(f"Camera {camera_id}: could not stop its receiver: {e!r}")
         self.receivers.clear()
         self._frame_objs.clear()
 

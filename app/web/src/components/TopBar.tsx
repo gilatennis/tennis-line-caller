@@ -3,9 +3,10 @@ import * as api from '../api'
 import { needsCalibrating, positionName } from '../setup'
 import type { CameraTile, RunState } from '../types'
 
-export type Tab = 'cameras' | 'takes' | 'calibrate'
+export type Tab = 'cameras' | 'live' | 'takes' | 'calibrate'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'cameras', label: 'Cameras' },
+  { id: 'live', label: 'Live calling' },
   { id: 'takes', label: 'Takes' },
   { id: 'calibrate', label: 'Calibrate' },
 ]

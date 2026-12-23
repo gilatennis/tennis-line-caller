@@ -209,11 +209,13 @@ def filter_flag(calls_df, flag):
     return calls_df[has].reset_index(drop=True)
 
 
-def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="127.0.0.1"):
+def make_server(take_dir, calib_dir, labels_path, port, blind, only=None, host="127.0.0.1", calls_path=None):
+    """calls_path: review these calls instead of the take's analysis/calls.csv (images cached next to it)."""
     take_dir = Path(take_dir)
     session, take = take_dir.parent.name, take_dir.name
-    cache = (take_dir / "analysis" / "review_cache").resolve()
-    calls = schema.read_calls(take_dir / "analysis" / "calls.csv")
+    calls_path = Path(calls_path) if calls_path else take_dir / "analysis" / "calls.csv"
+    cache = (calls_path.parent / "review_cache").resolve()
+    calls = schema.read_calls(calls_path)
     calls["cams"] = calls["cams"].astype("object")
     mode = calls_mode(calls, take_dir)
     calls = filter_flag(calls, only)
@@ -392,6 +394,7 @@ def main():
     ap.add_argument("--extract-only", action="store_true")
     ap.add_argument("--calib", help="calibration folder (default calibration/<date>)")
     ap.add_argument("--labels", default=eval_labels.DEFAULT_PATH)
+    ap.add_argument("--calls", help="review this calls.csv instead of the take's analysis/calls.csv")
     ap.add_argument("--only", metavar="FLAG", help="review only events with this flag, e.g. single_camera")
     ap.add_argument(
         "--host", default="127.0.0.1", help="address to listen on, e.g. this machine's Tailscale IP (default 127.0.0.1)"
@@ -414,10 +417,12 @@ def main():
             half=scale_count(HALF, take_fps(take_dir)),
         )
         return
-    srv = make_server(take_dir, calib, a.labels, a.port, blind=not a.show_call, only=a.only, host=a.host)
+    srv = make_server(
+        take_dir, calib, a.labels, a.port, blind=not a.show_call, only=a.only, host=a.host, calls_path=a.calls
+    )
     host = "localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host
     only = (
-        f", only={a.only}: {len(filter_flag(schema.read_calls(take_dir / 'analysis' / 'calls.csv'), a.only))} events"
+        f", only={a.only}: {len(filter_flag(schema.read_calls(a.calls or take_dir / 'analysis' / 'calls.csv'), a.only))} events"
         if a.only
         else ""
     )

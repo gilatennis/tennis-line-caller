@@ -15,7 +15,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 from linecaller.calls.call_lines import _rows
 from linecaller.calls.replay_session import (  # noqa: F401

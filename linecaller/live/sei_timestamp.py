@@ -62,20 +62,37 @@ def de_emulate(data: bytes) -> bytes:
     return bytes(out)
 
 
+_SEI_WINDOW = 64  # >= 26 RBSP bytes + emulation-prevention bytes
+
+
 def parse_sei_capture_ns(payload: bytes) -> Optional[int]:
     """Return capture_ns if an owned user_data_unregistered SEI NAL is present.
 
-    `payload` is a NAL-aligned byte buffer (e.g. a buffer probed off
-    rtph264depay). The first NAL is the SEI, but we scan to be lenient about
-    other SEI/access-unit content preceding it.
+    `payload` is a byte buffer probed off rtph264depay: Annex-B NALs separated
+    by start codes (00 00 01 / 00 00 00 01), or a single NAL-aligned NAL with
+    no start code. NALs are located with bytes.find (C speed); only SEI NALs
+    (type 6) are de-emulated (first 64 bytes) and checked, so cost does not
+    scale with Python per-byte work on large slice NALs.
     """
-    i = 0
-    while i + 3 < len(payload):
-        if (payload[i] & 0x1F) == 6 and payload[i + 1] == 0x05:
-            rbsp = de_emulate(payload[i + 1 :])
+    find = payload.find
+    n = len(payload)
+    if n and payload[0] != 0:
+        pos = 0  # NAL-aligned: begins with the NAL header (never a zero byte)
+    else:
+        sc = find(b"\x00\x00\x01")
+        pos = 0 if sc < 0 else sc + 3
+    while pos < n:
+        nxt = find(b"\x00\x00\x01", pos)
+        if (payload[pos] & 0x1F) == 6:
+            # Bounded window, not up to the next start code: a correctly escaped
+            # SEI never contains 00 00 01, but an unescaped test/legacy buffer
+            # might, and only the first 26 RBSP bytes are read anyway.
+            rbsp = de_emulate(payload[pos + 1 : pos + 1 + _SEI_WINDOW])
             if len(rbsp) >= 2 + 16 + 8 and rbsp[0] == 0x05 and rbsp[1] == 0x18 and rbsp[2:18] == SEI_UUID:
                 return int.from_bytes(rbsp[18:26], "big")
-        i += 1
+        if nxt < 0:
+            break
+        pos = nxt + 3
     return None
 
 

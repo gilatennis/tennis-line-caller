@@ -91,6 +91,7 @@ h3 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
 
 /* Replay */
 .live-controls, .live-progress { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .75rem; }
+.half-choice { border: 0; margin: 0; padding: 0; display: flex; gap: .75rem; }
 .live-progress progress { width: 320px; accent-color: var(--court); }
 .live-progress span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .live-main { display: flex; gap: 1.25rem; align-items: flex-start; flex-wrap: wrap; }

@@ -146,3 +146,67 @@ $PY -m linecaller.tools.run_eval --takes 11-05-57 --calls analysis/replay/calls.
 - **Delay:** about 1.1 s median for a mid-rally bounce. Most of that is the ±0.5 s window
   the parked-ball filter needs.
 
+
+## 7. Fake live test
+
+Live calling end to end on this machine, without the Pis: fake Pis stream a recorded take on
+loopback like the real cameras, the app calls it live, and a check compares the run with the
+take's trusted calls. One run per take and half.
+
+1. Convert the take once (writes `<take>/fake60/`):
+   ```bash
+   $PY -m linecaller.tools.make_fake60 <date>/<time>
+   ```
+2. Quit `main.py` (only one program may hold the stream ports), then start the app with the
+   fake camera config (`cameras.fake.json` is written by `fake_pis` in step 3; the app reads
+   it only when a run starts):
+   ```bash
+   cd app/server && LINEAPP_RIG_FILE=cameras.fake.json $PY -m lineapp
+   ```
+3. Start the fakes, before pressing Start in the app:
+   ```bash
+   $PY -m linecaller.tools.fake_pis <date>/<time> --half near
+   ```
+4. In the web app, choose the take in Takes, then the same half in Live calling, and press Start;
+   watch calls arrive. A camera in the take's `camera_moves` is left out (camera 0 on 11-18-43).
+5. When the fakes reach the end of the file (`fake_pis` exits), press Stop. The run is saved
+   in `app/server/live-runs/<run_id>/`.
+6. Check the run:
+   ```bash
+   $PY -m linecaller.tools.check_fake_live <date>/<time> <run_id>
+   ```
+   It prints (a) engine: the run's own saved detections replayed give exactly its calls;
+   (b) reference: the trusted `analysis/detections.csv`, with the same frames and cameras
+   blanked as live skipped, gives the same calls within `compare_calls`' pass marks (≥ 98%
+   matched, ≤ 2% extra, ≥ 98% same call and rejection) and every frame maps to the take at the
+   same offset; (c) cost: calls lost to the skips, share of frames searched, missing camera
+   images, bounce-to-call delay, and live and trusted calls scored against `eval/bounces.json`.
+   Exit code 0 only if (a) and (b) pass. If (b) fails, build the reference from detection on
+   the converted 60 fps files: if that passes, the loss is the re-encode, not the pipeline.
+   `--reference converted` builds it with the live detector and GStreamer decoding (cached in
+   `fake60/detections_gst_<setting>_phase<p>_cams<ids>.csv`, keyed by the detector setting).
+
+Results of the 2026-12-22 runs on all 4 halves of 09-15: `roadmap.md` ("Fake live test").
+Those runs were scripted: the same steps as above, with the take set through `PUT /api/settings`,
+the run started with `POST /api/live` and stopped with `POST /api/runs/current/stop`.
+
+To relabel calls a run makes that the trusted pipeline never showed you:
+`$PY -m linecaller.tools.review_calls <date>/<time> --calls <calls.csv>` (labels still go to the
+take in `eval/bounces.json`; images are cached next to the calls file).
+
+## 8. Live calling with the real cameras
+
+**Not yet run on the real Pis**; section 7 is the only test so far. Calls one court half live from the
+operator app.
+
+1. Have a court calibration for today: record a short take, then calibrate it (section 1). The cameras
+   must not move afterwards: live calling does not handle a moved camera.
+2. Quit `main.py`, then start the app without `LINEAPP_RIG_FILE`:
+   ```bash
+   cd app/server && $PY -m lineapp
+   ```
+3. In the web app, choose today's take in Takes, then open Live calling, pick the half and press Start.
+4. Press Stop to end the run. It is saved in `app/server/live-runs/<run_id>/`.
+
+At least 2 of the half's 3 cameras must be calibrated. Limits and what the page shows:
+`app/README.md`, "Live calling".

@@ -8,7 +8,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import pandas as pd
 
 from linecaller.core import court, rig, schema
 from linecaller.core.calibration import court_to_image, load_calibration

@@ -15,7 +15,7 @@ FROZEN = ("docs/history/", "docs/superpowers/plans/", "docs/superpowers/specs/",
 files = [f for f in subprocess.run(["git", "ls-files", "*.md", "*.py", "*.sh"],
                                    capture_output=True, text=True, check=True).stdout.split()
          if not f.startswith(FROZEN) and os.path.exists(f) and f != "scripts/check_docs.sh"]
-GENERATED = {"report.md"}  # outputs written by tools, not docs
+GENERATED = {"report.md", "seed_check.md"}  # outputs written by tools, not docs
 ref = re.compile(r"(?<![\w/.:-])((?:\.{1,2}/)?[\w.-]+(?:/[\w.-]+)*\.md)\b")
 bad = []
 for f in files:

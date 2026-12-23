@@ -1,5 +1,4 @@
 import json
-import shutil
 from pathlib import Path
 
 import cv2
@@ -52,6 +51,7 @@ def paths(tmp_path) -> Paths:
         rig_file=tmp_path / "cameras.json",
         db=tmp_path / "app.db",
         web_dist=tmp_path / "web" / "dist",
+        live_runs=tmp_path / "live-runs",
     )
 
 
